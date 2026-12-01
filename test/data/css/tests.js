@@ -53,6 +53,8 @@ exports.test_data = {
       }],
       tests: [
         { fragment: true, input: '', output: '{{eof}}' },
+        // a lone at-sign at end of input must not crash (gh: Python IndexError)
+        { fragment: true, input: '@', output: '@{{eof}}' },
         { fragment: true, input: '   .tabs{}', output: '   .tabs {}{{eof}}' },
         { fragment: true, input: '   \n\n.tabs{}\n\n\n\n', output: '   .tabs {}{{eof}}' },
         { fragment: true, input: '\n', output: '{{eof}}' }

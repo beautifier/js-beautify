@@ -294,7 +294,7 @@ class Beautifier:
                         re.compile(r"[: ,;{}()[\]\/='\"]")
                     )
 
-                    if variableOrRule[-1] in ": ":
+                    if variableOrRule and variableOrRule[-1] in ": ":
                         # we have a variable or pseudo-class, add it and
                         # insert one space before continuing
                         variableOrRule = self.eatString(": ").rstrip()
