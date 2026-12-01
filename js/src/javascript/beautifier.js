@@ -525,7 +525,11 @@ Beautifier.prototype.handle_start_expr = function(current_token) {
     if (this._flags.last_token.type === TOKEN.WORD || this._flags.last_token.text === ')') {
       // this is array index specifier, break immediately
       // a[x], fn()[x]
-      if (reserved_array(this._flags.last_token, line_starters)) {
+      var static_class_member = this._flags.last_word === 'static' &&
+        this._flags.parent && this._flags.parent.class_start_block &&
+        this._flags.last_token.previous &&
+        in_array(this._flags.last_token.previous.text, ['{', ';', '}', ',']);
+      if (reserved_array(this._flags.last_token, line_starters) || static_class_member) {
         this._output.space_before_token = true;
       }
       this.print_token(current_token);

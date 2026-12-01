@@ -208,6 +208,22 @@ exports.test_data = {
         }
       ]
     }, {
+      name: "Static computed class members",
+      description: "Keep a space between the static modifier and a computed member name.",
+      tests: [
+        {
+          input: 'class X {static [Symbol.hasInstance](x) {return true}}',
+          output: [
+            'class X {',
+            '    static [Symbol.hasInstance](x) {',
+            '        return true',
+            '    }',
+            '}'
+          ]
+        },
+        { unchanged: 'obj.static[x];' }
+      ]
+    }, {
       name: "ES7 Decorators",
       description: "Permit ES7 decorators, which are invoked with a leading \"@\".",
       tests: [
