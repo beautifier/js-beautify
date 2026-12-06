@@ -82,6 +82,8 @@ Output options:
       --indent-empty-lines         Keep indentation on empty lines
  -r,  --replace                    Write output in-place, replacing input
  -o,  --outfile=FILE               Specify a file to output to (default stdout)
+      --check                      Only check if input is already beautified. Writes nothing,
+                                   lists inputs that would change, exits 1 if any would change
 
 Rarely needed options:
 
@@ -112,6 +114,7 @@ def main():
                 "stdin",
                 "outfile=",
                 "replace",
+                "check",
                 "indent-size=",
                 "indent-char=",
                 "eol=",
@@ -136,6 +139,7 @@ def main():
 
     outfile_param = "stdout"
     replace = False
+    check = False
 
     for opt, arg in opts:
         if opt in ("--stdin", "-i"):
@@ -144,6 +148,8 @@ def main():
             outfile = arg
         elif opt in ("--replace", "-r"):
             replace = True
+        elif opt in ("--check",):
+            check = True
         elif opt in ("--version", "-v"):
             return print(__version__)
         elif opt in ("--help", "--usage", "-h"):
@@ -174,6 +180,8 @@ def main():
         elif opt in ("--editorconfig",):
             css_options.editorconfig = True
 
+    all_beautified = True
+
     try:
         filepaths, replace = get_filepaths_from_params(filepath_params, replace)
         for filepath in filepaths:
@@ -185,6 +193,14 @@ def main():
             css_options = integrate_editorconfig_options(
                 filepath, css_options, outfile, "js"
             )
+
+            if check:
+                # --check never writes: compare the beautified output with the input
+                original = read_input(filepath)
+                pretty = beautify(original, css_options)
+                if not check_beautified_output(original, pretty, css_options, filepath):
+                    all_beautified = False
+                continue
 
             pretty = beautify_file(filepath, css_options)
 
@@ -202,6 +218,9 @@ def main():
 
     except Exception as ex:
         print(ex, file=sys.stderr)
+        return 1
+
+    if not all_beautified:
         return 1
 
     # Success
