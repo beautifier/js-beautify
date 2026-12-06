@@ -117,6 +117,8 @@ Output options:
  --quiet                           Suppress info about a file if nothing was changed.
  -r,  --replace                    Write output in-place, replacing input
  -o,  --outfile=FILE               Specify a file to output to (default stdout)
+      --check                      Only check if input is already beautified. Writes nothing,
+                                   lists inputs that would change, exits 1 if any would change
  -f,  --keep-function-indentation  Do not re-indent function bodies defined in var lines.
  -x,  --unescape-strings           Decode printable chars encoded in \\xNN notation.
  -X,  --e4x                        Pass E4X xml literals through untouched
@@ -160,6 +162,7 @@ def main():
             "f:s:c:e:o:rdEPjab:kil:xhtvXnCO:w:m:",
             [
                 "brace-style=",
+                "check",
                 "comma-first",
                 "disable-preserve-newlines",
                 "e4x",
@@ -205,6 +208,7 @@ def main():
 
     outfile_param = "stdout"
     replace = False
+    check = False
 
     for opt, arg in opts:
         if opt in ("--file", "-f"):
@@ -217,6 +221,8 @@ def main():
             outfile_param = arg
         elif opt in ("--replace", "-r"):
             replace = True
+        elif opt in ("--check",):
+            check = True
         elif opt in ("--indent-size", "-s"):
             js_options.indent_size = int(arg)
         elif opt in ("--indent-char", "-c"):
@@ -271,6 +277,8 @@ def main():
         elif opt in ("--help", "--usage", "-h"):
             return usage()
 
+    all_beautified = True
+
     try:
         filepaths, replace = get_filepaths_from_params(filepath_params, replace)
         for filepath in filepaths:
@@ -282,6 +290,14 @@ def main():
             js_options = integrate_editorconfig_options(
                 filepath, js_options, outfile, "js"
             )
+
+            if check:
+                # --check never writes: compare the beautified output with the input
+                original = read_input(filepath)
+                pretty = beautify(original, js_options)
+                if not check_beautified_output(original, pretty, js_options, filepath):
+                    all_beautified = False
+                continue
 
             pretty = beautify_file(filepath, js_options)
 
@@ -299,6 +315,9 @@ def main():
 
     except Exception as ex:
         print(ex, file=sys.stderr)
+        return 1
+
+    if not all_beautified:
         return 1
 
     # Success

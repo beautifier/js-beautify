@@ -39,7 +39,9 @@ from jsbeautifier.javascript.beautifier import Beautifier
 
 __all__ = [
     "MissingInputStreamError",
+    "read_input",
     "process_file",
+    "check_beautified_output",
     "get_filepaths_from_params",
     "integrate_editorconfig_options",
     "write_beautified_output",
@@ -88,7 +90,7 @@ def set_file_editorconfig_opts(filename, js_options):
         print("Error loading EditorConfig.  Ignoring.", file=sys.stderr)
 
 
-def process_file(file_name, opts, beautify_code):
+def read_input(file_name):
     input_string = ""
     if file_name == "-":  # stdin
         if sys.stdin.isatty():
@@ -107,7 +109,25 @@ def process_file(file_name, opts, beautify_code):
         stream = open(file_name, newline="", encoding="UTF-8")
         input_string = stream.read()
 
-    return beautify_code(input_string, opts)
+    return input_string
+
+
+def process_file(file_name, opts, beautify_code):
+    return beautify_code(read_input(file_name), opts)
+
+
+def check_beautified_output(original, pretty, local_options, filepath):
+    """Used by --check: report the input if beautifying would change it.
+
+    Returns True when the input is already beautified. Nothing is written.
+    """
+    if original == pretty:
+        return True
+
+    if not getattr(local_options, "keep_quiet", False):
+        name = "stdin" if filepath == "-" else filepath
+        print("would beautify " + name, file=sys.stdout)
+    return False
 
 
 def mkdir_p(path):
