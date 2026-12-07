@@ -133,6 +133,7 @@ var path = require('path'),
         "files": ["glob", Array],
         "outfile": path,
         "replace": Boolean,
+        'check': Boolean,
         "quiet": Boolean,
         "type": ["js", "css", "html"],
         "config": path,
@@ -355,6 +356,7 @@ function usage(err) {
         'CLI Options:',
         '  -f, --file       Input file(s) (Pass \'-\' for stdin)',
         '  -r, --replace    Write output in-place, replacing input',
+        '--check                            Exit with code 1 if any file would be modified (does not write)',
         '  -o, --outfile    Write output to file (default stdout)',
         '  --config         Path to config file',
         '  --type           [js|css|html] ["js"]',
@@ -434,7 +436,13 @@ function processInputSync(filepath) {
         config = this.cfg,
         outfile = config.outfile,
         input;
-
+    if (config.check) {
+            if (input !== output) {
+                console.error('Code style issues found in ' + filepath);
+                process.exitCode = 1;
+            }
+            return;
+        }
     // -o passed with no value overwrites
     if (outfile === true || config.replace) {
         outfile = filepath;
