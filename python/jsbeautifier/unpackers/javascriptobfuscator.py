@@ -44,8 +44,11 @@ def smartsplit(code):
 
 def detect(code):
     """Detects if `code` is JavascriptObfuscator.com packed."""
-    # prefer `is not` idiom, so that a true boolean is returned
-    return re.search(r"^var _0x[a-f0-9]+ ?\= ?\[", code) is not None
+    matches = re.search(r"^var (_0x[a-f\d]+) ?\= ?\[(.*?)\];", code)
+    if not matches:
+        return False
+    rest = code[len(matches.group(0)) :]
+    return re.search(matches.group(1) + r"\[\d+\]", rest) is not None
 
 
 def unpack(code):
