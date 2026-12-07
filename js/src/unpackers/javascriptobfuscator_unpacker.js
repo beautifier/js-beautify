@@ -52,7 +52,7 @@ var JavascriptObfuscator = {
         var strings = JavascriptObfuscator._smart_split(matches[2]);
         str = str.substring(matches[0].length);
         for (var k in strings) {
-          str = str.replace(new RegExp(var_name + '\\[' + k + '\\]', 'g'),
+          str = str.split(var_name + '[' + k + ']').join(
             JavascriptObfuscator._fix_quotes(JavascriptObfuscator._unescape(strings[k])));
         }
       }
@@ -125,6 +125,27 @@ var JavascriptObfuscator = {
     t.expect('var _0xaaaa = ["a", "b"]', true);
     t.expect('var _0xaaaa=["a", "b"]', true);
     t.expect('var _0x1234=["a","b"]', true);
+    t.test_function(JavascriptObfuscator.unpack, 'JavascriptObfuscator.unpack');
+    t.expect(
+      'var _0xbe98 = ["\\x63\\x75\\x72\\x72\\x65\\x6e\\x63\\x79\\x53\\x79\\x6d\\x62\\x6f\\x6c", "\\x24"];\n' +
+      'var a = {};\n' +
+      "a['\\x61'] = '\\x31';\n" +
+      "a['\\x62'] = 0x2;\n" +
+      'a[_0xbe98[0]] = _0xbe98[1];\n' +
+      "a['\\x63'] = 0x3;",
+      '\nvar a = {};\n' +
+      "a['\\x61'] = '\\x31';\n" +
+      "a['\\x62'] = 0x2;\n" +
+      "a['currencySymbol'] = '$';\n" +
+      "a['\\x63'] = 0x3;"
+    );
+    t.expect('var _0x1234=["\\x24"];a=_0x1234[0];b=1;', "a='$';b=1;");
+    t.expect('var _0x1234=["\\x24\\x24"];a=_0x1234[0];b=1;', "a='$$';b=1;");
+    t.expect('var _0x1234=["\\x24\\x26"];a=_0x1234[0];b=1;', "a='$&';b=1;");
+    t.expect('var _0x1234=["\\x24\\x60"];prefix;_0x1234[0];suffix;', "prefix;'$`';suffix;");
+    t.expect('var _0x1234=["\\x24\\x27"];prefix;_0x1234[0];suffix;', "prefix;'$\\'';suffix;");
+    t.expect('var _0x1234=["$","$$","$&","$`","$\'"];a=[_0x1234[0],_0x1234[1],_0x1234[2],_0x1234[3],_0x1234[4]];b=1;',
+      "a=['$','$$','$&','$`','$\\''];b=1;");
     return t;
   }
 
