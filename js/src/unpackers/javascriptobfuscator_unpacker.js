@@ -52,8 +52,8 @@ var JavascriptObfuscator = {
         var strings = JavascriptObfuscator._smart_split(matches[2]);
         str = str.substring(matches[0].length);
         for (var k in strings) {
-          str = str.replace(new RegExp(var_name + '\\[' + k + '\\]', 'g'),
-            JavascriptObfuscator._fix_quotes(JavascriptObfuscator._unescape(strings[k])));
+          var replacement = JavascriptObfuscator._fix_quotes(JavascriptObfuscator._unescape(strings[k])).replace(/\$/g, '$$$$');
+          str = str.replace(new RegExp(var_name + '\\[' + k + '\\]', 'g'), replacement);
         }
       }
     }
@@ -125,6 +125,10 @@ var JavascriptObfuscator = {
     t.expect('var _0xaaaa = ["a", "b"]', true);
     t.expect('var _0xaaaa=["a", "b"]', true);
     t.expect('var _0x1234=["a","b"]', true);
+    t.test_function(JavascriptObfuscator.unpack, 'JavascriptObfuscator.unpack');
+    t.expect('var _0xbe98=["\\x63","\\x24"];a[_0xbe98[0]]=_0xbe98[1];b=3;', 'a[\'c\']=\'$\';b=3;');
+    t.expect('var _0xaaaa=["\\x24\\x26"];x=_0xaaaa[0];', 'x=\'$&\';');
+    t.expect('var _0xaaaa=["\\x24\\x24"];x=_0xaaaa[0];', 'x=\'$$\';');
     return t;
   }
 
