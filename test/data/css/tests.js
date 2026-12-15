@@ -1421,6 +1421,30 @@ exports.test_data = {
           ]
         },
         {
+          comment: "#2341 - a map must not outdent subsequent declarations",
+          unchanged: [
+            '.theme {',
+            '    $colors: (',
+            '        light: red,',
+            '        dark: blue',
+            '    );',
+            '    color: red;',
+            '}'
+          ]
+        },
+        {
+          comment: "#2341 - a map with !default ends before the next function",
+          unchanged: [
+            '.theme {',
+            '    $colors: (',
+            '        $light: (red, orange),',
+            '        dark: rgb(1, 2, 3)',
+            '    ) !default;',
+            '    grid-template-columns: repeat(2, 60px);',
+            '}'
+          ]
+        },
+        {
           unchanged: [
             'div {',
             '    &:not(:first-of-type) {',

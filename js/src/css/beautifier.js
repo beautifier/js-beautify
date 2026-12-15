@@ -264,7 +264,7 @@ Beautifier.prototype.beautify = function() {
       }
 
       // might be sass variable
-      if (parenLevel === 0 && variable.indexOf(':') !== -1) {
+      if (!insideScssMap && parenLevel === 0 && variable.indexOf(':') !== -1) {
         insidePropertyValue = true;
         this.indent();
       }
@@ -472,7 +472,7 @@ Beautifier.prototype.beautify = function() {
         this.print_string(this._ch);
 
         // handle scss/sass map
-        if (insidePropertyValue && previous_ch === "$" && this._options.selector_separator_newline) {
+        if (!insideScssMap && insidePropertyValue && previous_ch === "$" && this._options.selector_separator_newline) {
           this._output.add_new_line();
           insideScssMap = true;
         } else {
@@ -485,11 +485,14 @@ Beautifier.prototype.beautify = function() {
       if (parenLevel) {
         parenLevel--;
         this.outdent();
-      }
-      if (insideScssMap && this._input.peek() === ";" && this._options.selector_separator_newline) {
+      } else if (insideScssMap) {
         insideScssMap = false;
+        // Align ')' with the variable, then let the semicolon or brace end the declaration.
         this.outdent();
         this._output.add_new_line();
+        this.print_string(this._ch);
+        this.indent();
+        continue;
       }
       this.print_string(this._ch);
     } else if (this._ch === ',') {
