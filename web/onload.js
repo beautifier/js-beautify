@@ -1,4 +1,5 @@
 /*jshint node:false, jquery:true, strict:false */
+/*global BeautifierEditor*/
 $(function() {
 
   read_settings_from_cookie();
@@ -11,16 +12,16 @@ $(function() {
   var textArea = $('#source')[0];
   $('#source').val(default_text);
 
-  if (the.use_codemirror && typeof CodeMirror !== 'undefined') {
+  if (the.use_codemirror && typeof BeautifierEditor !== 'undefined') {
 
-    the.editor = CodeMirror.fromTextArea(textArea, {
+    the.editor = BeautifierEditor.fromTextArea(textArea, {
       lineNumbers: true
     });
 
     set_editor_mode();
     the.editor.focus();
 
-    $('.CodeMirror').click(function() {
+    $(the.editor.getWrapperElement()).click(function() {
       if (the.editor.getValue() === default_text) {
         the.editor.setValue('');
       }

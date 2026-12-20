@@ -5,7 +5,7 @@ var the = {
   beautifier_file: window.location.href.match(/debug/) ? 'beautifier' : './beautifier.min',
   beautifier: null,
   beautify_in_progress: false,
-  editor: null // codemirror editor
+  editor: null // code editor (see web/src/editor.js)
 };
 
 requirejs.config({
@@ -37,7 +37,7 @@ function set_editor_mode() {
     } else if (language === 'css') {
       mode = 'css';
     }
-    the.editor.setOption("mode", mode);
+    the.editor.setMode(mode);
   }
 }
 
@@ -355,7 +355,7 @@ function getSubmitIssueBody(trucate) {
 
 function copyText() {
   if (the.editor) {
-    the.editor.execCommand('selectAll');
+    the.editor.selectAll();
     var currentText = the.editor.getValue();
     var copyArea = $('<textarea />')
       .text(currentText)
@@ -374,7 +374,7 @@ function copyText() {
 
 function selectAll() {
   if (the.editor) {
-    the.editor.execCommand('selectAll');
+    the.editor.selectAll();
   } else {
     $('#source').select();
   }
@@ -405,13 +405,19 @@ function changeToFileContent(input) {
   }
 }
 
+function setEditorDarkMode(dark) {
+  if (the.editor) {
+    the.editor.setDark(dark);
+  }
+}
+
 function setPreferredColorScheme() {
   var themeToggleBtn = document.querySelector('#theme-toggle-btn');
   themeToggleBtn.addEventListener('change', switchTheme, false);
   var isPreferredColorSchemeDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
   if (isPreferredColorSchemeDark) {
     themeToggleBtn.checked = true;
-    $('.CodeMirror').addClass('cm-s-darcula');
+    setEditorDarkMode(true);
     $('body').addClass('dark-mode');
     $('.logo').children('img').attr("src", "web/banner-dark.svg");
   }
@@ -419,11 +425,11 @@ function setPreferredColorScheme() {
 
 function switchTheme(themeToggleEvent) {
   if (themeToggleEvent.target.checked) {
-    $('.CodeMirror').addClass('cm-s-darcula');
+    setEditorDarkMode(true);
     $('body').addClass('dark-mode');
     $('.logo').children('img').attr("src", "web/banner-dark.svg");
   } else {
-    $('.CodeMirror').removeClass('cm-s-darcula');
+    setEditorDarkMode(false);
     $('body').removeClass('dark-mode');
     $('.logo').children('img').attr("src", "web/banner-light.svg");
   }
