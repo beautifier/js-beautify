@@ -17,6 +17,7 @@ help:
 	@echo "    alltest   - test both implementations, js and python"
 	@echo "    pytest    - test python implementation"
 	@echo "    jstest    - test javascript implementation"
+	@echo "    uitest    - test the web page in a browser (playwright)"
 
 ci: all git-status-clear
 
@@ -47,6 +48,12 @@ pytest: depends py python/dist/*
 		./jsbeautifier/tests/shell-test.sh
 
 alltest: jstest pytest
+
+# Browser tests for the web page (index.html). Requires a Playwright browser:
+#   npx playwright install chromium
+uitest: generate-tests js/lib/*.js
+	@echo Testing web page in browser...
+	$(NPM) run test:ui
 
 package: js py build/*.tgz python/dist/*
 
@@ -164,5 +171,5 @@ clean:
 	git clean -xfd
 #######################################################
 
-.PHONY: all beautify clean depends generate-tests git-status-clear help serve update
+.PHONY: all beautify clean depends generate-tests git-status-clear help serve uitest update
 

@@ -19,7 +19,9 @@
     "js/index.js",
     "js/src/"
   ],
-  "scripts": {},
+  "scripts": {
+    "test:ui": "playwright test -c test/ui"
+  },
   "bugs": "https://github.com/beautifier/js-beautify/issues",
   "homepage": "https://beautifier.io/",
   "repository": {
@@ -60,6 +62,7 @@
     "serialize-javascript": "^7.0.6"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "ansi-regex": "^6.4.0",
     "benchmark": "^2.1.4",
     "codemirror": "^5.65.21",

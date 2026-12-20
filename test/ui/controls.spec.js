@@ -1,0 +1,192 @@
+const fs = require('fs');
+const {
+  test, expect, DEFAULT_TEXT, openPage, editor, editorText, editorSelection, setEditorText,
+  clickBeautify, expected
+} = require('./fixtures');
+
+test.describe('buttons', () => {
+  test('Clear empties the editor', async ({ page }) => {
+    await openPage(page);
+    expect(await editorText(page)).toBe(DEFAULT_TEXT);
+    await page.getByRole('button', { name: 'Clear' }).click();
+    await expect.poll(() => editorText(page)).toBe('');
+  });
+
+  test('Select All selects the whole editor content', async ({ page }) => {
+    await openPage(page);
+    await setEditorText(page, 'a();\nb();\nc();');
+    await page.keyboard.press('ArrowDown'); // collapse selection
+    await page.getByRole('button', { name: 'Select All' }).click();
+    await expect.poll(() => editorSelection(page)).toBe('a();\nb();\nc();');
+  });
+
+  test('Copy to Clipboard copies the editor content', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await openPage(page);
+    await setEditorText(page, 'copy_me(1, 2);');
+    await page.getByRole('button', { name: 'Copy to Clipboard' }).click();
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('copy_me(1, 2);');
+    // The temporary textarea used for copying is removed again.
+    await expect(page.locator('body > textarea')).toHaveCount(0);
+  });
+
+  test('Download saves the editor content with a language-specific name', async ({ page }) => {
+    await openPage(page);
+    await setEditorText(page, 'a{color:red}');
+    await page.locator('#language').selectOption('css');
+    await expect.poll(() => editorText(page)).toBe('a {\n    color: red\n}');
+    const downloadPromise = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Download' }).click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toBe('beautified.css');
+    const file = await download.path();
+    expect(fs.readFileSync(file, 'utf8')).toBe('a {\n    color: red\n}');
+  });
+
+  test('choosing a file loads it into the editor', async ({ page }) => {
+    await openPage(page);
+    const content = 'function fromFile(){return "ok"}';
+    await page.locator('input[type=file]').setInputFiles({
+      name: 'input.js',
+      mimeType: 'text/javascript',
+      buffer: Buffer.from(content)
+    });
+    await expect.poll(() => editorText(page)).toBe(content);
+    await clickBeautify(page);
+    expect(await editorText(page)).toBe(expected('js', content, { indent_size: 4 }));
+  });
+
+  // The "Report a problem" button lives in a container hidden by CSS, so the
+  // handler is invoked directly.
+  test('"Report a problem" opens a prefilled GitHub issue', async ({ page, context }) => {
+    await context.route('https://github.com/**', (route) => route.fulfill({ status: 200, body: 'ok' }));
+    await openPage(page);
+    await setEditorText(page, 'if(a){b()}');
+    await clickBeautify(page);
+    const popupPromise = page.waitForEvent('popup');
+    await page.evaluate(() => submitIssue());
+    const popup = await popupPromise;
+    const url = new URL(popup.url());
+    expect(url.origin + url.pathname).toBe('https://github.com/beautifier/js-beautify/issues/new');
+    const body = url.searchParams.get('body');
+    expect(body).toContain('if(a){b()}');
+    expect(body).toContain('if (a) {\n    b()\n}');
+    expect(body).toContain('Beautify JavaScript');
+    expect(body).toContain('"indent_size": "4"');
+  });
+});
+
+test.describe('dark mode', () => {
+  test('toggle switches editor theme, page style and logo', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light' });
+    await openPage(page);
+    const logo = page.locator('.logo img');
+    await expect(page.locator('body')).not.toHaveClass(/dark-mode/);
+    await expect(editor(page)).not.toHaveClass(/cm-s-darcula/);
+    await expect(logo).toHaveAttribute('src', 'web/banner-light.svg');
+
+    await page.locator('#theme-toggle-label').click();
+    await expect(page.locator('#theme-toggle-btn')).toBeChecked();
+    await expect(page.locator('body')).toHaveClass(/dark-mode/);
+    await expect(editor(page)).toHaveClass(/cm-s-darcula/);
+    await expect(logo).toHaveAttribute('src', 'web/banner-dark.svg');
+
+    await page.locator('#theme-toggle-label').click();
+    await expect(page.locator('#theme-toggle-btn')).not.toBeChecked();
+    await expect(page.locator('body')).not.toHaveClass(/dark-mode/);
+    await expect(editor(page)).not.toHaveClass(/cm-s-darcula/);
+    await expect(logo).toHaveAttribute('src', 'web/banner-light.svg');
+  });
+
+  test('follows prefers-color-scheme: dark on load', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await openPage(page);
+    await expect(page.locator('#theme-toggle-btn')).toBeChecked();
+    await expect(page.locator('body')).toHaveClass(/dark-mode/);
+    await expect(editor(page)).toHaveClass(/cm-s-darcula/);
+    await expect(page.locator('.logo img')).toHaveAttribute('src', 'web/banner-dark.svg');
+  });
+});
+
+test.describe('settings persistence', () => {
+  test('options are saved to cookies and restored on reload', async ({ page, context }) => {
+    await openPage(page);
+    await page.locator('#tabsize').selectOption('2');
+    await page.locator('#brace-style').selectOption('end-expand');
+    await page.locator('#max-preserve-newlines').selectOption('1');
+    await page.locator('#wrap-line-length').selectOption('80');
+    await page.locator('#language').selectOption('css');
+    await page.locator('#comma-first').check();
+    await page.locator('#space-before-conditional').uncheck();
+    await page.locator('#additional-options').fill('{"indent_level": 0}');
+    await clickBeautify(page);
+
+    const cookies = Object.fromEntries((await context.cookies()).map((c) => [c.name, c.value]));
+    expect(cookies).toMatchObject({
+      'tabsize': '2',
+      'brace-style': 'end-expand',
+      'max-preserve-newlines': '1',
+      'wrap-line-length': '80',
+      'language': 'css',
+      'comma-first': 'on',
+      'space-before-conditional': 'off',
+      'e4x': 'off'
+    });
+    expect(decodeURIComponent(cookies['additional-options'])).toBe('{"indent_level": 0}');
+
+    await openPage(page);
+    await expect(page.locator('#tabsize')).toHaveValue('2');
+    await expect(page.locator('#brace-style')).toHaveValue('end-expand');
+    await expect(page.locator('#max-preserve-newlines')).toHaveValue('1');
+    await expect(page.locator('#wrap-line-length')).toHaveValue('80');
+    await expect(page.locator('#language')).toHaveValue('css');
+    await expect(page.locator('#comma-first')).toBeChecked();
+    await expect(page.locator('#space-before-conditional')).not.toBeChecked();
+    await expect(page.locator('#e4x')).not.toBeChecked();
+    await expect(page.locator('#additional-options')).toHaveValue('{"indent_level": 0}');
+  });
+});
+
+test.describe('plain textarea mode (?without-codemirror)', () => {
+  test('uses a plain textarea that can beautify', async ({ page }) => {
+    await openPage(page, 'without-codemirror');
+    await expect(page.locator('.CodeMirror, .cm-editor')).toHaveCount(0);
+    const source = page.locator('#source');
+    await expect(source).toBeVisible();
+    await expect(source).toHaveValue(DEFAULT_TEXT);
+
+    // Sample text is cleared on focus and restored on blur when left empty.
+    await source.click();
+    await expect(source).toHaveValue('');
+    await page.locator('h2', { hasText: 'Options' }).click();
+    await expect(source).toHaveValue(DEFAULT_TEXT);
+
+    await source.fill('if(a){b()}');
+    await clickBeautify(page);
+    await expect(source).toHaveValue('if (a) {\n    b()\n}');
+    expect(await editorText(page)).toBe('if (a) {\n    b()\n}');
+
+    await page.getByRole('button', { name: 'Clear' }).click();
+    await expect(source).toHaveValue('');
+  });
+});
+
+test.describe('in-page test runner', () => {
+  // The "Run the tests" link lives in a container hidden by CSS, so its
+  // handler (which uses $.when/$.getScript) is invoked directly.
+  test('run_tests() runs the library test suite in the browser', async ({ page }) => {
+    test.slow();
+    await openPage(page);
+    await page.evaluate(() => run_tests());
+    await expect.poll(() => page.$eval('#testresults', (el) => el.textContent), { timeout: 30000 })
+      .toMatch(/(All\s\d+\stests\spassed|\d+\stests\sfailed)\.$/);
+    expect(await page.$eval('#testresults', (el) => getComputedStyle(el).display)).not.toBe('none');
+    const results = (await page.$eval('#testresults', (el) => el.textContent)).replace(/\u00a0/g, ' ');
+    // Pre-existing failure on main, unrelated to the page: one
+    // P_A_C_K_E_R.run_tests() case (non-ASCII packed string) fails in the
+    // browser. That suite is not run by the node/python CI.
+    const KNOWN_FAILURES = ['P_A_C_K_E_R.unpack'];
+    const failed = [...results.matchAll(/==== (\S+) =+/g)].map((m) => m[1]);
+    expect(failed.filter((name) => !KNOWN_FAILURES.includes(name))).toEqual([]);
+  });
+});
