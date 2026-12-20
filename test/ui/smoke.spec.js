@@ -8,6 +8,9 @@ test.describe('page load', () => {
     await expect(page).toHaveTitle('Online JavaScript beautifier');
     // Third-party libraries loaded from the CDN.
     expect(await page.evaluate(() => typeof window.jQuery)).toBe('function');
+    // jQuery registers itself as an AMD module when a loader is present, but
+    // must still expose the `$` global the page scripts use.
+    expect(await page.evaluate(() => window.$ === window.jQuery)).toBe(true);
     expect(await page.evaluate(() => typeof window.CodeMirror)).not.toBe('undefined');
     expect(await page.evaluate(() => typeof window.Cookies)).toBe('object');
     // Unpackers loaded from js/lib/unpackers.
