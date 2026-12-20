@@ -20,17 +20,17 @@ $(function() {
     set_editor_mode();
     the.editor.focus();
 
-    $('.CodeMirror').click(function() {
+    $('.CodeMirror').on('click', function() {
       if (the.editor.getValue() === default_text) {
         the.editor.setValue('');
       }
     });
   } else {
-    $('#source').bind('click focus', function() {
+    $('#source').on('click focus', function() {
       if ($(this).val() === default_text) {
         $(this).val('');
       }
-    }).bind('blur', function() {
+    }).on('blur', function() {
       if (!$(this).val()) {
         $(this).val(default_text);
       }
@@ -39,7 +39,7 @@ $(function() {
 
   setPreferredColorScheme();
 
-  $(window).bind('keydown', function(e) {
+  $(window).on('keydown', function(e) {
     if ((e.ctrlKey || e.metaKey) && e.keyCode === 13) {
       beautify();
     }
@@ -49,10 +49,10 @@ $(function() {
     $(".submit em").text("(cmd-enter)");
   }
 
-  $('.submit').click(beautify);
-  $('select').change(beautify);
-  $(':checkbox').change(beautify);
-  $('#additional-options').change(beautify);
+  $('.submit').on('click', beautify);
+  $('select').on('change', beautify);
+  $(':checkbox').on('change', beautify);
+  $('#additional-options').on('change', beautify);
 
 
 
