@@ -541,7 +541,8 @@ Beautifier.prototype.beautify = function() {
       }
     } else if ((this._ch === '>' || this._ch === '+' || this._ch === '~') && !insidePropertyValue && parenLevel === 0) {
       //handle combinator spacing
-      if (this._options.space_around_combinator) {
+      // '~=' is an attribute selector operator, not a combinator
+      if (this._options.space_around_combinator && !(this._ch === '~' && this._input.peek() === '=')) {
         this._output.space_before_token = true;
         this.print_string(this._ch);
         this._output.space_before_token = true;

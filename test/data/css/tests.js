@@ -273,7 +273,13 @@ exports.test_data = {
             '    width: calc(100% + 45px);',
             '}'
           ]
-        }
+        },
+        {
+          comment: "Issue #2052 -- '~=' in an attribute selector is not a combinator",
+          unchanged: 'a[class~="b"] {}'
+        },
+        { input: 'a[class ~= "b"]{}', output: 'a[class~="b"] {}' },
+        { input: 'a[class~=b]~c[class~="d" i]>e{}', output: 'a[class~=b]{{space}}~{{space}}c[class~="d" i]{{space}}>{{space}}e {}' }
       ]
     }, {
       name: "Issue 1373 -- Correct spacing around [attribute~=value]",
