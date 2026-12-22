@@ -645,6 +645,19 @@ exports.test_data = {
           '</script>'
         ]
       }, {
+        comment: 'importmap holds JSON and should beautify like other json script types',
+        input: '<script type="importmap">{"imports":{"three":"x","three/addons/":"y"}}</script>',
+        output: [
+          '<script type="importmap">',
+          '    {',
+          '        "imports": {',
+          '            "three": "x",',
+          '            "three/addons/": "y"',
+          '        }',
+          '    }',
+          '</script>'
+        ]
+      }, {
         unchanged: '<style type="text/unknown"><tag></tag></style>'
       }, {
         input: '<style type="text/css"><tag></tag></style>',
@@ -1723,6 +1736,58 @@ exports.test_data = {
         unchanged: '<span>{{condition < 0 ? "result1" : "result2"}}</span>'
       }, {
         unchanged: '<span>{{condition1 && condition2 && condition3 && condition4 < 0 ? "resForTrue" : "resForFalse"}}</span>'
+      }, {
+        comment: "Issue #2045 - {{#tr}} helper inside a table must not pop the HTML <tr> from the tag stack",
+        input_: [
+          '<table>',
+          '<tr>',
+          '<td>',
+          '{{#tr}}translated{{/tr}}',
+          '</td>',
+          '</tr>',
+          '</table>'
+        ],
+        output: [
+          '<table>',
+          '    <tr>',
+          '        <td>',
+          '            {{#tr}}translated{{/tr}}',
+          '        </td>',
+          '    </tr>',
+          '</table>'
+        ]
+      }, {
+        comment: "Issue #2045 - {{#li}} helper inside a list item must not pop the HTML <li> from the tag stack",
+        input_: [
+          '<ul>',
+          '<li>',
+          '{{#li}}item{{/li}}',
+          '</li>',
+          '</ul>'
+        ],
+        output: [
+          '<ul>',
+          '    <li>',
+          '        {{#li}}item{{/li}}',
+          '    </li>',
+          '</ul>'
+        ]
+      }, {
+        comment: "Issue #2045 - {{#option}} helper inside an option must not pop the HTML <option> from the tag stack",
+        input_: [
+          '<select>',
+          '<option>',
+          '{{#option}}text{{/option}}',
+          '</option>',
+          '</select>'
+        ],
+        output: [
+          '<select>',
+          '    <option>',
+          '        {{#option}}text{{/option}}',
+          '    </option>',
+          '</select>'
+        ]
       }
     ]
   }, {
@@ -3837,6 +3902,568 @@ exports.test_data = {
         '        <time-decimals>27</time-decimals>',
         '    </span>',
         '</span>'
+      ]
+    }]
+  }, {
+    name: "Indenting angular control flow with indent size 2",
+    description: "https://github.com/beautify-web/js-beautify/issues/2219",
+    template: "^^^ $$$",
+    options: [
+      { name: "templating", value: "'angular'" },
+      { name: "indent_size", value: "2" }
+    ],
+    tests: [{
+      input: [
+        '@if (a > b) {',
+        '{{a}} is greater than {{b}}',
+        '}',
+        '',
+        '@if (a > b) {',
+        '{{a}} is greater than {{b}}',
+        '} @else if (b > a) {',
+        '{{a}} is less than {{b}}',
+        '} @else {',
+        '{{a}} is equal to {{b}}',
+        '}',
+        '',
+        '@for (item of items; track item.name) {',
+        '<li> {{ item.name }} </li>',
+        '} @empty {',
+        '<li> There are no items. </li>',
+        '}',
+        '',
+        '@switch (condition) {',
+        '@case (caseA) { ',
+        'Case A.',
+        '}',
+        '@case (caseB) {',
+        'Case B.',
+        '}',
+        '@default {',
+        'Default case.',
+        '}',
+        '}'
+      ],
+      output: [
+        '@if (a > b) {',
+        '  {{a}} is greater than {{b}}',
+        '}',
+        '',
+        '@if (a > b) {',
+        '  {{a}} is greater than {{b}}',
+        '} @else if (b > a) {',
+        '  {{a}} is less than {{b}}',
+        '} @else {',
+        '  {{a}} is equal to {{b}}',
+        '}',
+        '',
+        '@for (item of items; track item.name) {',
+        '  <li> {{ item.name }} </li>',
+        '} @empty {',
+        '  <li> There are no items. </li>',
+        '}',
+        '',
+        '@switch (condition) {',
+        '  @case (caseA) {',
+        '    Case A.',
+        '  }',
+        '  @case (caseB) {',
+        '    Case B.',
+        '  }',
+        '  @default {',
+        '    Default case.',
+        '  }',
+        '}'
+      ]
+    }]
+  }, {
+    name: "Indenting angular control flow with default indent size",
+    description: "https://github.com/beautify-web/js-beautify/issues/2219",
+    template: "^^^ $$$",
+    options: [
+      { name: "templating", value: "'angular'" }
+    ],
+    tests: [{
+      input: [
+        '@if (a > b) {',
+        '{{a}} is greater than {{b}}',
+        '}',
+        '',
+        '@if (a > b) {',
+        '{{a}} is greater than {{b}}',
+        '} @else if (b > a) {',
+        '{{a}} is less than {{b}}',
+        '} @else {',
+        '{{a}} is equal to {{b}}',
+        '}',
+        '',
+        '@for (item of items; track item.name) {',
+        '<li> {{ item.name }} </li>',
+        '} @empty {',
+        '<li> There are no items. </li>',
+        '}',
+        '',
+        '@switch (condition) {',
+        '@case (caseA) { ',
+        'Case A.',
+        '}',
+        '@case (caseB) {',
+        'Case B.',
+        '}',
+        '@default {',
+        'Default case.',
+        '}',
+        '}'
+      ],
+      output: [
+        '@if (a > b) {',
+        '    {{a}} is greater than {{b}}',
+        '}',
+        '',
+        '@if (a > b) {',
+        '    {{a}} is greater than {{b}}',
+        '} @else if (b > a) {',
+        '    {{a}} is less than {{b}}',
+        '} @else {',
+        '    {{a}} is equal to {{b}}',
+        '}',
+        '',
+        '@for (item of items; track item.name) {',
+        '    <li> {{ item.name }} </li>',
+        '} @empty {',
+        '    <li> There are no items. </li>',
+        '}',
+        '',
+        '@switch (condition) {',
+        '    @case (caseA) {',
+        '        Case A.',
+        '    }',
+        '    @case (caseB) {',
+        '        Case B.',
+        '    }',
+        '    @default {',
+        '        Default case.',
+        '    }',
+        '}'
+      ]
+    }, {
+      input: [
+        '@if (a > b) {',
+        '       {{a}} is greater than {{b}}',
+        '     }',
+        '',
+        '   @if (a > b) {',
+        ' {{a}} is greater than {{b}}',
+        '     } @else if (b > a) {',
+        '       {{a}} is less than {{b}}',
+        '     } @else {',
+        '       {{a}} is equal to {{b}}',
+        '}',
+        '',
+        '   @for (item of items; track item.name) {',
+        '             <li> {{ item.name }} </li>',
+        '       } @empty {',
+        '     <li> There are no items. </li>',
+        '   }',
+        '',
+        ' @switch (condition) {',
+        '@case (caseA) { ',
+        'Case A.',
+        '       }',
+        '       @case (caseB) {',
+        'Case B.',
+        '   }',
+        ' @default {',
+        'Default case.',
+        '}',
+        '     }'
+      ],
+      output: [
+        '@if (a > b) {',
+        '    {{a}} is greater than {{b}}',
+        '}',
+        '',
+        '@if (a > b) {',
+        '    {{a}} is greater than {{b}}',
+        '} @else if (b > a) {',
+        '    {{a}} is less than {{b}}',
+        '} @else {',
+        '    {{a}} is equal to {{b}}',
+        '}',
+        '',
+        '@for (item of items; track item.name) {',
+        '    <li> {{ item.name }} </li>',
+        '} @empty {',
+        '    <li> There are no items. </li>',
+        '}',
+        '',
+        '@switch (condition) {',
+        '    @case (caseA) {',
+        '        Case A.',
+        '    }',
+        '    @case (caseB) {',
+        '        Case B.',
+        '    }',
+        '    @default {',
+        '        Default case.',
+        '    }',
+        '}'
+      ]
+    }, {
+      input: [
+        '@if( {value: true}; as val) {',
+        '<div>{{val.value}}</div>',
+        '}'
+      ],
+      output: [
+        '@if( {value: true}; as val) {',
+        '    <div>{{val.value}}</div>',
+        '}'
+      ]
+    }, {
+      input: [
+        '@if( {value: true}; as val) {',
+        '<div>',
+        '@defer {',
+        '{{val.value}}',
+        '}',
+        '</div>',
+        '}'
+      ],
+      output: [
+        '@if( {value: true}; as val) {',
+        '    <div>',
+        '        @defer {',
+        '            {{val.value}}',
+        '        }',
+        '    </div>',
+        '}'
+      ]
+    }, {
+      unchanged: [
+        '<div> @if(true) { {{"{}" + " }"}} } </div>'
+      ]
+    }, {
+      input: [
+        '<div>',
+        '@for (item of items; track item.id; let idx = $index, e = $even) {',
+        'Item #{{ idx }}: {{ item.name }}',
+        '<p>',
+        'Item #{{ idx }}: {{ item.name }}',
+        '</p>',
+        '}',
+        '</div>'
+      ],
+      output: [
+        '<div>',
+        '    @for (item of items; track item.id; let idx = $index, e = $even) {',
+        '        Item #{{ idx }}: {{ item.name }}',
+        '        <p>',
+        '            Item #{{ idx }}: {{ item.name }}',
+        '        </p>',
+        '    }',
+        '</div>'
+      ]
+    }, {
+      input: [
+        '<div>',
+        '@for (item of items; track item.id; let idx = $index, e = $even) {',
+        '{{{value: true} | json}}',
+        '<p>',
+        'Item #{{ idx }}: {{ item.name }}',
+        '</p>',
+        '{{ {value: true} }}',
+        '<div>',
+        '@if(true) {',
+        '{{ {value: true} }}',
+        ' }',
+        '',
+        'Placeholder',
+        '</div>',
+        '}',
+        '</div>'
+      ],
+      output: [
+        '<div>',
+        '    @for (item of items; track item.id; let idx = $index, e = $even) {',
+        '        {{{value: true} | json}}',
+        '        <p>',
+        '            Item #{{ idx }}: {{ item.name }}',
+        '        </p>',
+        '        {{ {value: true} }}',
+        '        <div>',
+        '            @if(true) {',
+        '                {{ {value: true} }}',
+        '            }',
+        '',
+        '            Placeholder',
+        '        </div>',
+        '    }',
+        '</div>'
+      ]
+    }, {
+      comment: 'If no whitespace before @, then don\'t indent',
+      input: [
+        'My email is loremipsum@if.com (only for work).',
+        'loremipsum@if {',
+        '<p>',
+        'Text',
+        '</p>',
+        '}'
+      ],
+      output: [
+        'My email is loremipsum@if.com (only for work).',
+        'loremipsum@if {',
+        '<p>',
+        '    Text',
+        '</p>',
+        '}'
+      ]
+    }, {
+      comment: 'Check if control flow is indented well if we have oneliners with no space before the closing token',
+      input: [
+        '{{b}} @if (a > b) {is less than}@else{is greater than or equal to} {{a}}',
+        '<div>',
+        'Hello there',
+        '</div>',
+        '<div>',
+        '{{b}} @if (a > b) {is less than}@else{',
+        'is greater than or equal to} {{a}}',
+        'Hello there',
+        '</div>'
+      ],
+      output: [
+        '{{b}} @if (a > b) {is less than}@else{is greater than or equal to} {{a}}',
+        '<div>',
+        '    Hello there',
+        '</div>',
+        '<div>',
+        '    {{b}} @if (a > b) {is less than}@else{',
+        '        is greater than or equal to} {{a}}',
+        '    Hello there',
+        '</div>'
+      ]
+    }, {
+      comment: 'Multiline conditions should also be recognized and indented correctly',
+      input: [
+        '@if(',
+        'condition1',
+        '&& condition2',
+        ') {',
+        'Text inside if',
+        '}'
+      ],
+      output: [
+        '@if(',
+        'condition1',
+        '&& condition2',
+        ') {',
+        '    Text inside if',
+        '}'
+      ]
+    }, {
+      comment: 'Indentation should work if opening brace is in new line',
+      input: [
+        '@if( condition )',
+        '{',
+        'Text inside if',
+        '}'
+      ],
+      output: [
+        '@if( condition )',
+        '{',
+        '    Text inside if',
+        '}'
+      ]
+    }, {
+      comment: 'Indentation should work if condition is in new line',
+      input: [
+        '@if',
+        '( condition )',
+        '{',
+        'Text inside if',
+        '} @else if',
+        '(condition2)',
+        '{',
+        '<div>',
+        'Text',
+        '</div>',
+        '}'
+      ],
+      output: [
+        '@if',
+        '( condition )',
+        '{',
+        '    Text inside if',
+        '} @else if',
+        '(condition2)',
+        '{',
+        '    <div>',
+        '        Text',
+        '    </div>',
+        '}'
+      ]
+    }, {
+      comment: 'CSS @media should remain unchanged',
+      unchanged: [
+        '<style type="text/css">',
+        '    @media only screen and (min-width:480px) {',
+        '        .mj-column-per-100 {',
+        '            width: 100% !important;',
+        '            max-width: 100%;',
+        '        }',
+        '    }',
+        '</style>'
+      ]
+    }, {
+      comment: 'CSS @media, the inside of <script> tag and control flows should be indented correctly',
+      fragment: true,
+      input: [
+        '<head>',
+        '<style type="text/css">',
+        '@media only screen and (min-width:480px) {',
+        '.mj-column-per-100 {',
+        'width: 100% !important;',
+        'max-width: 100%;',
+        '}',
+        '}',
+        '</style>',
+        '<script>',
+        'if(someExpression) {',
+        'callFunc();',
+        '}',
+        '</script>',
+        '</head>',
+        '<body>',
+        '<div>',
+        '@if(someOtherExpression) {',
+        'Text',
+        '}',
+        '</div>',
+        '</body>'
+      ],
+      output: [
+        '<head>',
+        '    <style type="text/css">',
+        '        @media only screen and (min-width:480px) {',
+        '            .mj-column-per-100 {',
+        '                width: 100% !important;',
+        '                max-width: 100%;',
+        '            }',
+        '        }',
+        '    </style>',
+        '    <script>',
+        '        if (someExpression) {',
+        '            callFunc();',
+        '        }',
+        '    </script>',
+        '</head>',
+        '<body>',
+        '    <div>',
+        '        @if(someOtherExpression) {',
+        '            Text',
+        '        }',
+        '    </div>',
+        '</body>'
+      ]
+    }]
+  }, {
+    name: "No indenting for angular control flow should be done if angular templating is not set",
+    description: "https://github.com/beautify-web/js-beautify/issues/2219",
+    template: "^^^ $$$",
+    tests: [{
+      unchanged: [
+        '@if (a > b) {',
+        '{{a}} is greater than {{b}}',
+        '}',
+        '',
+        '@if (a > b) {',
+        '{{a}} is greater than {{b}}',
+        '} @else if (b > a) {',
+        '{{a}} is less than {{b}}',
+        '} @else {',
+        '{{a}} is equal to {{b}}',
+        '}',
+        '',
+        '@for (item of items; track item.name) {',
+        '<li> {{ item.name }} </li>',
+        '} @empty {',
+        '<li> There are no items. </li>',
+        '}',
+        '',
+        '@switch (condition) {',
+        '@case (caseA) {',
+        'Case A.',
+        '}',
+        '@case (caseB) {',
+        'Case B.',
+        '}',
+        '@default {',
+        'Default case.',
+        '}',
+        '}'
+      ]
+    }, {
+      unchanged: [
+        '@if( {value: true}; as val) {',
+        '<div>{{val.value}}</div>',
+        '}'
+      ]
+    }, {
+      input: [
+        '@if( {value: true}; as val) {',
+        '<div>',
+        '@defer {',
+        '{{val.value}}',
+        '}',
+        '</div>',
+        '}'
+      ],
+      output: [
+        '@if( {value: true}; as val) {',
+        '<div>',
+        '    @defer {',
+        '    {{val.value}}',
+        '    }',
+        '</div>',
+        '}'
+      ]
+    }, {
+      unchanged: [
+        '<div> @if(true) { {{"{}" + " }"}} } </div>'
+      ]
+    }, {
+      input: [
+        '<div>',
+        '@for (item of items; track item.id; let idx = $index, e = $even) {',
+        'Item #{{ idx }}: {{ item.name }}',
+        '<p>',
+        'Item #{{ idx }}: {{ item.name }}',
+        '</p>',
+        '}',
+        '</div>'
+      ],
+      output: [
+        '<div>',
+        '    @for (item of items; track item.id; let idx = $index, e = $even) {',
+        '    Item #{{ idx }}: {{ item.name }}',
+        '    <p>',
+        '        Item #{{ idx }}: {{ item.name }}',
+        '    </p>',
+        '    }',
+        '</div>'
+      ]
+    }, {
+      comment: 'CSS @media should remain unchanged',
+      unchanged: [
+        '<style type="text/css">',
+        '    @media only screen and (min-width:480px) {',
+        '        .mj-column-per-100 {',
+        '            width: 100% !important;',
+        '            max-width: 100%;',
+        '        }',
+        '    }',
+        '</style>'
       ]
     }]
   }, {

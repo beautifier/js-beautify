@@ -2,7 +2,7 @@ PROJECT_ROOT=$(subst \,/,$(dir $(realpath $(firstword $(MAKEFILE_LIST)))))
 BUILD_DIR=$(PROJECT_ROOT)build
 SCRIPT_DIR=$(PROJECT_ROOT)tools
 SHELL=/bin/bash
-PYTHON=$(SCRIPT_DIR)/python
+PYTHON=$(SCRIPT_DIR)/python-dev python
 NODE=$(SCRIPT_DIR)/node
 NPM=$(SCRIPT_DIR)/npm
 
@@ -17,6 +17,7 @@ help:
 	@echo "    alltest   - test both implementations, js and python"
 	@echo "    pytest    - test python implementation"
 	@echo "    jstest    - test javascript implementation"
+	@echo "    uitest    - test the web page in a browser (playwright)"
 
 ci: all git-status-clear
 
@@ -48,6 +49,12 @@ pytest: depends py python/dist/*
 
 alltest: jstest pytest
 
+# Browser tests for the web page (index.html). Requires a Playwright browser:
+#   npx playwright install chromium
+uitest: generate-tests js/lib/*.js
+	@echo Testing web page in browser...
+	$(NPM) run test:ui
+
 package: js py build/*.tgz python/dist/*
 
 
@@ -74,7 +81,7 @@ beautify:
 #######################################################
 
 # javascript bundle generation
-js/lib/*.js: $(BUILD_DIR)/node $(BUILD_DIR)/generate $(wildcard js/src/*) $(wildcard js/src/**/*) $(wildcard web/*.js) js/index.js tools/template/* webpack.config.js
+js/lib/*.js: $(BUILD_DIR)/node $(BUILD_DIR)/generate $(wildcard js/src/*) $(wildcard js/src/**/*) $(wildcard web/*.js) $(wildcard web/src/*.js) js/index.js tools/template/* webpack.config.js
 	$(SCRIPT_DIR)/build.sh js
 
 
@@ -146,7 +153,8 @@ $(BUILD_DIR)/virtualenv: | $(BUILD_DIR)
 	virtualenv build/python-rel
 	$(SCRIPT_DIR)/python-dev python -m pip install --upgrade pip || exit 0
 	$(SCRIPT_DIR)/python-rel python -m pip install --upgrade pip || exit 0
-	$(SCRIPT_DIR)/python-dev3 pip install black
+	$(SCRIPT_DIR)/python-dev pip install setuptools black
+	$(SCRIPT_DIR)/python-rel pip install setuptools
 	@touch $(BUILD_DIR)/virtualenv
 
 
@@ -163,5 +171,5 @@ clean:
 	git clean -xfd
 #######################################################
 
-.PHONY: all beautify clean depends generate-tests git-status-clear help serve update
+.PHONY: all beautify clean depends generate-tests git-status-clear help serve uitest update
 
