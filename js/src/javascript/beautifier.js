@@ -104,15 +104,16 @@ function split_linebreaks(s) {
   //return s.split(/\x0d\x0a|\x0a/);
 
   s = s.replace(acorn.allLineBreaks, '\n');
-  var out = [],
-    idx = s.indexOf("\n");
+  var out = [];
+  var start = 0;
+  var idx = s.indexOf("\n", start);
   while (idx !== -1) {
-    out.push(s.substring(0, idx));
-    s = s.substring(idx + 1);
-    idx = s.indexOf("\n");
+    out.push(s.substring(start, idx));
+    start = idx + 1;
+    idx = s.indexOf("\n", start);
   }
-  if (s.length) {
-    out.push(s);
+  if (start < s.length) {
+    out.push(s.substring(start));
   }
   return out;
 }
@@ -123,6 +124,23 @@ function is_array(mode) {
 
 function is_expression(mode) {
   return in_array(mode, [MODE.Expression, MODE.ForInitializer, MODE.Conditional]);
+}
+
+function has_newline_before(token) {
+  if (token.newlines) {
+    return true;
+  }
+  if (token.comments_before) {
+    var index = 0;
+    var comment = token.comments_before.peek(index);
+    while (comment) {
+      if (comment.newlines || acorn.newline.test(comment.text)) {
+        return true;
+      }
+      comment = token.comments_before.peek(++index);
+    }
+  }
+  return false;
 }
 
 function all_lines_start_with(lines, c) {
@@ -185,6 +203,7 @@ Beautifier.prototype.create_flags = function(flags_base, mode) {
     inline_frame: false,
     if_block: false,
     else_block: false,
+    class_start_block: false, // class A { INSIDE HERE } or class B extends C { INSIDE HERE }
     do_block: false,
     do_while: false,
     import_block: false,
@@ -487,7 +506,7 @@ Beautifier.prototype.start_of_statement = function(current_token) {
   start = start || (this._flags.last_token.type === TOKEN.END_EXPR && (this._previous_flags.mode === MODE.ForInitializer || this._previous_flags.mode === MODE.Conditional));
   start = start || (this._flags.last_token.type === TOKEN.WORD && this._flags.mode === MODE.BlockStatement &&
     !this._flags.in_case &&
-    !(current_token.text === '--' || current_token.text === '++') &&
+    !(current_token.text === '--' || current_token.text === '++' || (current_token.text === '!' && has_newline_before(current_token))) &&
     this._last_last_text !== 'function' &&
     current_token.type !== TOKEN.WORD && current_token.type !== TOKEN.RESERVED);
   start = start || (this._flags.mode === MODE.ObjectLiteral && (
@@ -597,6 +616,8 @@ Beautifier.prototype.handle_start_expr = function(current_token) {
             (peek_back_two.text === '*' && (peek_back_three.text === '{' || peek_back_three.text === ','))) {
             this._output.space_before_token = true;
           }
+        } else if (this._flags.parent && this._flags.parent.class_start_block) {
+          this._output.space_before_token = true;
         }
       }
     } else {
@@ -691,10 +712,10 @@ Beautifier.prototype.handle_start_block = function(current_token) {
     )) {
     // We don't support TypeScript,but we didn't break it for a very long time.
     // We'll try to keep not breaking it.
-    if (!in_array(this._last_last_text, ['class', 'interface'])) {
-      this.set_mode(MODE.ObjectLiteral);
-    } else {
+    if (in_array(this._last_last_text, ['class', 'interface']) && !in_array(second_token.text, [':', ','])) {
       this.set_mode(MODE.BlockStatement);
+    } else {
+      this.set_mode(MODE.ObjectLiteral);
     }
   } else if (this._flags.last_token.type === TOKEN.OPERATOR && this._flags.last_token.text === '=>') {
     // arrow function: (param1, paramN) => { statements }
@@ -709,6 +730,12 @@ Beautifier.prototype.handle_start_block = function(current_token) {
     this.set_mode(MODE.ObjectLiteral);
   } else {
     this.set_mode(MODE.BlockStatement);
+  }
+
+  if (this._flags.last_token) {
+    if (reserved_array(this._flags.last_token.previous, ['class', 'extends'])) {
+      this._flags.class_start_block = true;
+    }
   }
 
   var empty_braces = !next_token.comments_before && next_token.text === '}';
@@ -756,7 +783,7 @@ Beautifier.prototype.handle_start_block = function(current_token) {
       }
     }
     if (this._flags.last_token.type !== TOKEN.OPERATOR && this._flags.last_token.type !== TOKEN.START_EXPR) {
-      if (this._flags.last_token.type === TOKEN.START_BLOCK && !this._flags.inline_frame) {
+      if (in_array(this._flags.last_token.type, [TOKEN.START_BLOCK, TOKEN.SEMICOLON]) && !this._flags.inline_frame) {
         this.print_newline();
       } else {
         this._output.space_before_token = true;
@@ -780,7 +807,7 @@ Beautifier.prototype.handle_end_block = function(current_token) {
     this.restore_mode();
   }
 
-  var empty_braces = this._flags.last_token.type === TOKEN.START_BLOCK;
+  var empty_braces = !current_token.comments_before && this._flags.last_token.type === TOKEN.START_BLOCK;
 
   if (this._flags.inline_frame && !empty_braces) { // try inline_frame (only set if this._options.braces-preserve-inline) first
     this._output.space_before_token = true;
@@ -810,7 +837,7 @@ Beautifier.prototype.handle_word = function(current_token) {
   if (current_token.type === TOKEN.RESERVED) {
     if (in_array(current_token.text, ['set', 'get']) && this._flags.mode !== MODE.ObjectLiteral) {
       current_token.type = TOKEN.WORD;
-    } else if (current_token.text === 'import' && this._tokens.peek().text === '(') {
+    } else if (current_token.text === 'import' && in_array(this._tokens.peek().text, ['(', '.'])) {
       current_token.type = TOKEN.WORD;
     } else if (in_array(current_token.text, ['as', 'from']) && !this._flags.import_block) {
       current_token.type = TOKEN.WORD;
@@ -882,7 +909,9 @@ Beautifier.prototype.handle_word = function(current_token) {
   }
 
   if (this._flags.last_token.type === TOKEN.COMMA || this._flags.last_token.type === TOKEN.START_EXPR || this._flags.last_token.type === TOKEN.EQUALS || this._flags.last_token.type === TOKEN.OPERATOR) {
-    if (!this.start_of_object_property()) {
+    if (!this.start_of_object_property() && !(
+        // start of object property is different for numeric values with +/- prefix operators
+        in_array(this._flags.last_token.text, ['+', '-']) && this._last_last_text === ':' && this._flags.parent.mode === MODE.ObjectLiteral)) {
       this.allow_wrap_or_preserved_newline(current_token);
     }
   }
@@ -1146,16 +1175,15 @@ Beautifier.prototype.handle_operator = function(current_token) {
 
   if (this.start_of_statement(current_token)) {
     // The conditional starts the statement if appropriate.
+  } else if (current_token.text === '!' && has_newline_before(current_token) && !is_expression(this._flags.mode) && !is_array(this._flags.mode) &&
+    (this._flags.last_token.type !== TOKEN.OPERATOR || in_array(this._flags.last_token.text, ['--', '++'])) &&
+    this._flags.last_token.type !== TOKEN.EQUALS) {
+    // A prefix-only operator cannot continue the preceding expression.
+    this.handle_whitespace_and_comments(current_token);
+    this.print_newline();
   } else {
     var preserve_statement_flags = !isGeneratorAsterisk;
     this.handle_whitespace_and_comments(current_token, preserve_statement_flags);
-  }
-
-  if (reserved_array(this._flags.last_token, special_words)) {
-    // "return" had a special handling in TK_WORD. Now we need to return the favor
-    this._output.space_before_token = true;
-    this.print_token(current_token);
-    return;
   }
 
   // hack for actionscript's import .*;
@@ -1166,6 +1194,12 @@ Beautifier.prototype.handle_operator = function(current_token) {
 
   if (current_token.text === '::') {
     // no spaces around exotic namespacing syntax operator
+    this.print_token(current_token);
+    return;
+  }
+
+  if (in_array(current_token.text, ['-', '+']) && this.start_of_object_property()) {
+    // numeric value with +/- symbol in front as a property
     this.print_token(current_token);
     return;
   }
@@ -1285,7 +1319,11 @@ Beautifier.prototype.handle_operator = function(current_token) {
     // http://www.ecma-international.org/ecma-262/5.1/#sec-7.9.1
     // if there is a newline between -- or ++ and anything else we should preserve it.
     if (current_token.newlines && (current_token.text === '--' || current_token.text === '++' || current_token.text === '~')) {
-      this.print_newline(false, true);
+      var new_line_needed = reserved_array(this._flags.last_token, special_words) && current_token.newlines;
+      if (new_line_needed && (this._previous_flags.if_block || this._previous_flags.else_block)) {
+        this.restore_mode();
+      }
+      this.print_newline(new_line_needed, true);
     }
 
     if (this._flags.last_token.text === ';' && is_expression(this._flags.mode)) {
@@ -1302,7 +1340,7 @@ Beautifier.prototype.handle_operator = function(current_token) {
       // a++ + ++b;
       // a - -b
       space_before = in_array(current_token.text, ['--', '-', '++', '+']) && in_array(this._flags.last_token.text, ['--', '-', '++', '+']);
-      // + and - are not unary when preceeded by -- or ++ operator
+      // + and - are not unary when preceded by -- or ++ operator
       // a-- + b
       // a * +b
       // a - -b
@@ -1423,6 +1461,10 @@ Beautifier.prototype.handle_dot = function(current_token) {
     // The conditional starts the statement if appropriate.
   } else {
     this.handle_whitespace_and_comments(current_token, true);
+  }
+
+  if (this._flags.last_token.text.match('^[0-9]+$')) {
+    this._output.space_before_token = true;
   }
 
   if (reserved_array(this._flags.last_token, special_words)) {

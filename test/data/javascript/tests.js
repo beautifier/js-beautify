@@ -112,6 +112,61 @@ exports.test_data = {
     { name: "jslint_happy", value: "false" }
   ],
   groups: [{
+      name: "Preserve statement boundaries before logical not",
+      description: "Issue #1694",
+      matrix: [{
+        options: [{ name: "preserve_newlines", value: "true" }]
+      }, {
+        options: [{ name: "preserve_newlines", value: "false" }]
+      }],
+      tests: [{
+        input: 'var a = true\n!function foo(b) { a = b; }(false)',
+        output: 'var a = true\n! function foo(b) {\n    a = b;\n}(false)'
+      }, {
+        unchanged: 'a\n!b'
+      }, {
+        unchanged: 'a++\n!b'
+      }, {
+        input: 'var a = true\n/* note */!a',
+        output: 'var a = true\n/* note */\n!a'
+      }, {
+        input: 'a\n/* note */!b',
+        output: 'a\n/* note */\n!b'
+      }, {
+        unchanged: 'return /* note */ !x'
+      }, {
+        input: 'function f() { return\n!false; }',
+        output: 'function f() {\n    return\n    !false;\n}'
+      }, {
+        input: 'function f() { if (true) return\n!false; }',
+        output: 'function f() {\n    if (true) return\n    !false;\n}'
+      }, {
+        input: 'function f() { if (false) return; else return\n!false; }',
+        output: 'function f() {\n    if (false) return;\n    else return\n    !false;\n}'
+      }, {
+        unchanged: 'return !x'
+      }, {
+        unchanged: 'x = !y'
+      }, {
+        unchanged: 'for (; !x; !y) {}'
+      }]
+    }, {
+      name: "Logical not inside arrays without preserved newlines",
+      options: [{ name: "preserve_newlines", value: "false" }],
+      tests: [{
+        input: '[\n!x]',
+        output: '[!x]'
+      }, {
+        input: '[[\n!x]]',
+        output: '[\n    [!x]\n]'
+      }, {
+        input: '[x,\n!y]',
+        output: '[x, !y]'
+      }, {
+        input: 'var a = [\n!x]',
+        output: 'var a = [!x]'
+      }]
+    }, {
       name: "Unicode Support",
       description: "",
       tests: [{
@@ -137,6 +192,30 @@ exports.test_data = {
       }, {
         input_: "var' + unicode_char(160) + unicode_char(3232) + '_' + unicode_char(3232) + ' = \"hi\";",
         output: "var ' + unicode_char(3232) + '_' + unicode_char(3232) + ' = \"hi\";"
+      }, {
+        comment: 'Issue #2159: Invalid prettification of object with unicode escape character as object key - test scenario: object with unicode as key',
+        input: '{\\\\u{1d4b6}:"ascr"}',
+        output: [
+          '{',
+          '    \\\\u{1d4b6}: "ascr"',
+          '}'
+        ]
+      }, {
+        unchanged: [
+          "var \\\\u{E4}\\\\u{ca0}\\\\u{0cA0}\\\\u{000000Ca0} = {",
+          "    \\\\u{ca0}rgerlich: true",
+          "};"
+        ]
+      }]
+    }, {
+      name: "Unescape strings",
+      description: "unescape_strings should not unescape line/paragraph separators, which are line terminators in JavaScript",
+      options: [
+        { name: "unescape_strings", value: "true" }
+      ],
+      tests: [{
+        comment: 'Issue #2141: unescape_strings must not unescape \\\\u2028/\\\\u2029, which would put a raw line terminator inside the string',
+        unchanged: 'i.exports = "\\\\t\\\\n\\\\x0B\\\\f\\\\r \\\\u2028\\\\u2029"'
       }]
     }, {
       name: "Test template and continuation strings",
@@ -755,6 +834,25 @@ exports.test_data = {
           output: 'a = f[{{s}}b{{s}}];'
         },
         {
+          comment: 'Issue #1151 - inside class methods',
+          input: [
+            'export default class Test extends Component {',
+            '    render() {',
+            '        someOther();',
+            '        return null;',
+            '    }',
+            '}'
+          ],
+          output: [
+            'export default class Test extends Component {',
+            '    render({{e}}) {',
+            '        someOther({{e}});',
+            '        return null;',
+            '    }',
+            '}'
+          ]
+        },
+        {
           input: [
             '{',
             '    files: a[][ {',
@@ -1194,6 +1292,21 @@ exports.test_data = {
             '        !but_this_can,',
             '    proper: "first_token_should_never_wrap" +',
             '        "but_this_can"',
+            '}'
+          ]
+        },
+        {
+          comment: "Issue #1932 - Javascript object property with -/+ symbol wraps issue",
+          input: [
+            '{',
+            '            "1234567891234567891234567891234": -433,',
+            '            "abcdefghijklmnopqrstuvwxyz12345": +11',
+            '}'
+          ],
+          output: [
+            '{',
+            '    "1234567891234567891234567891234": -433,',
+            '    "abcdefghijklmnopqrstuvwxyz12345": +11',
             '}'
           ]
         },
@@ -1805,6 +1918,9 @@ exports.test_data = {
           '    x >=',
           '    y <= z > aa <',
           '    ab;',
+          'res ??= a;',
+          'res ||= b;',
+          'res &&= c;',
           'ac +',
           '    -ad'
         ]
@@ -1878,6 +1994,9 @@ exports.test_data = {
           '    == x',
           '    >= y <= z > aa',
           '    < ab;',
+          'res ??= a;',
+          'res ||= b;',
+          'res &&= c;',
           'ac',
           '    + -ad'
         ]
@@ -1953,6 +2072,9 @@ exports.test_data = {
           '    == x >=',
           '    y <= z > aa <',
           '    ab;',
+          'res ??= a;',
+          'res ||= b;',
+          'res &&= c;',
           'ac +',
           '    -ad'
         ]
@@ -2950,6 +3072,24 @@ exports.test_data = {
           ]
         },
         {
+          comment: 'object literal containing only a block comment - closing brace on its own line',
+          input: 'var a = {/* c */}',
+          output: [
+            'var a = {',
+            '    /* c */',
+            '}'
+          ]
+        },
+        {
+          comment: 'block statement containing only a block comment - closing brace on its own line',
+          input: 'if (x) {/* c */}',
+          output: [
+            'if (x) {',
+            '    /* c */',
+            '}'
+          ]
+        },
+        {
           comment: '#713 and #964',
           unchanged: [
             'Meteor.call("foo", bar, function(err, result) {',
@@ -3164,6 +3304,71 @@ exports.test_data = {
           output: 'switch (x) {\n{{c}}case -1:\n{{c}}    break;\n{{c}}case !y: {\n{{c}}    break;\n{{c}}\}\n}'
         },
         {
+          comment: "Issue #1622 - basic class with function definitions",
+          input: [
+            'class blah {',
+            '    constructor() {',
+            '        this.doStuff()',
+            '    }',
+            '    doStuff() {',
+            '        console.log("stuff")',
+            '    }',
+            '}'
+          ],
+          output: [
+            'class blah {',
+            '    constructor{{nf}}() {',
+            '        this.doStuff()',
+            '    }',
+            '    doStuff{{nf}}() {',
+            '        console.log("stuff")',
+            '    }',
+            '}'
+          ]
+        },
+        {
+          comment: "Issue #1622 - class with extends and function definitions",
+          input: [
+            'class blah extends something {',
+            '    constructor() {',
+            '        this.zz = 2 + 2;',
+            '    }',
+            '    someOtherFunction() {',
+            'this.y = 1;',
+            '    }',
+            '}'
+          ],
+          output: [
+            'class blah extends something {',
+            '    constructor{{nf}}() {',
+            '        this.zz = 2 + 2;',
+            '    }',
+            '    someOtherFunction{{nf}}() {',
+            '        this.y = 1;',
+            '    }',
+            '}'
+          ]
+        },
+        {
+          comment: "Issue #1622 - class/extends as a property",
+          input: [
+            'var a.class = {',
+            ' ...abc(),',
+            '}',
+            'b.extends({',
+            ' bb.s(),',
+            '})'
+          ],
+          output: [
+            'var a.class = {',
+            '    ...abc(),',
+            '}',
+            'b.extends({',
+            '    bb.s(),',
+            '})'
+          ]
+        },
+        {
           comment: 'typical greasemonkey start',
           fragment: true,
           unchanged: '// comment 2\n(function{{f}}()'
@@ -3275,12 +3480,194 @@ exports.test_data = {
             'var test = 1;'
           ]
         }, {
+          comment: "Issue #1852 - semicolon followed by block statement",
+          unchanged: [
+            '(function() {',
+            '    some_code_here();',
+            '    {',
+            '        /* IE11 let bug bypass */',
+            '        let index;',
+            '        for (index in a) {',
+            '            a[index];',
+            '        }',
+            '    }',
+            '})();'
+          ]
+        }, {
+          comment: "Issue #1852 - semicolon followed by block statement 2",
+          input: [
+            'let x = { A: 1 }; { console.log("hello"); }'
+          ],
+          output: [
+            'let x = {',
+            '    A: 1',
+            '};',
+            '{',
+            '    console.log("hello");',
+            '}'
+          ]
+        }, {
+          comment: "Issue #772",
+          input: [
+            'this.initAttributes([',
+            '"name",',
+            '["parent", null, "parentName"],',
+            '"length",',
+            '["id", this.name],',
+            ']);'
+          ],
+          output: [
+            'this.initAttributes([',
+            '    "name",',
+            '    ["parent", null, "parentName"],',
+            '    "length",',
+            '    ["id", this.name],',
+            ']);'
+          ]
+        }, {
           comment: "Issue #1663",
           unchanged: [
             '{',
             '    /* howdy',
             '    ',
             '    */',
+            '}'
+          ]
+        },
+        {
+          comment: "#1095 - Return without semicolon followed by prefix on a new line",
+          input: [
+            'function x(){',
+            'return',
+            '++a',
+            '}',
+            '',
+            'while(true) {',
+            'return',
+            '--b',
+            '}'
+          ],
+          output: [
+            'function x() {',
+            '    return',
+            '    ++a',
+            '}',
+            '',
+            'while (true) {',
+            '    return',
+            '    --b',
+            '}'
+          ]
+        },
+        {
+          comment: "#1095",
+          input: [
+            'function test(){',
+            'if(x) return',
+            '++x',
+            'var y= 1;',
+            '}',
+            'function t1(){',
+            'if(cc) return;',
+            'else return',
+            '--cc',
+            '}'
+          ],
+          output: [
+            'function test() {',
+            '    if (x) return',
+            '    ++x',
+            '    var y = 1;',
+            '}',
+            '',
+            'function t1() {',
+            '    if (cc) return;',
+            '    else return',
+            '    --cc',
+            '}'
+          ]
+        },
+        {
+          comment: "#1095 - Return with semicolon followed by a prefix on a new line",
+          input: [
+            'function x(){',
+            'return; ++a',
+            '}',
+            '',
+            'while(true){return; --b',
+            '}'
+          ],
+          output: [
+            'function x() {',
+            '    return;',
+            '    ++a',
+            '}',
+            '',
+            'while (true) {',
+            '    return;',
+            '    --b',
+            '}'
+          ]
+        },
+        {
+          comment: "#1838 - handle class and interface word as an object property",
+          unchanged: [
+            '{',
+            '    class: {',
+            '        a: 1,',
+            '        b: 2,',
+            '        c: 3,',
+            '    }',
+            '    interface: {',
+            '        a: 1,',
+            '        b: 2,',
+            '        c: 3,',
+            '    }',
+            '}'
+          ]
+        },
+        {
+          comment: "#1838 - handle class word as an object property but with space after colon",
+          input: [
+            '{',
+            '    class : { a: 1,',
+            'b: 2,c : 3',
+            '    }',
+            '}'
+          ],
+          output: [
+            '{',
+            '    class: {',
+            '        a: 1,',
+            '        b: 2,',
+            '        c: 3',
+            '    }',
+            '}'
+          ]
+        },
+        {
+          comment: "#1838 - handle class word as an object property but without spaces",
+          input: '{class:{a:1,b:2,c:3,}}',
+          output: [
+            '{',
+            '    class: {',
+            '        a: 1,',
+            '        b: 2,',
+            '        c: 3,',
+            '    }',
+            '}'
+          ]
+        },
+        {
+          comment: "#1838 - handle class word as a nested object property",
+          input: '{x:{a:1,class:2,c:3,}}',
+          output: [
+            '{',
+            '    x: {',
+            '        a: 1,',
+            '        class: 2,',
+            '        c: 3,',
+            '    }',
             '}'
           ]
         },
@@ -4403,6 +4790,11 @@ exports.test_data = {
           output: 'frontend = Async(() => import("../frontend").then(m => m.default))'
         },
         {
+          comment: "Issue #1978 - import.meta syntax support",
+          input: 'let       x =      import.meta',
+          output: 'let x = import.meta'
+        },
+        {
           comment: "Issue 858 - from is a keyword only after import",
           unchanged: [
             'if (from < to) {',
@@ -4532,6 +4924,99 @@ exports.test_data = {
             '    }',
             ')'
           ]
+        },
+        {
+          comment: "Issue ##1846 - in keyword in class method causes indentation problem",
+          input: [
+            'class {',
+            '  get a() {',
+            '\n',
+            '  }',
+            '\n',
+            '  in() {',
+            '\n',
+            '  }',
+            '\n',
+            '  b() {',
+            '\n',
+            '  }',
+            '}'
+          ],
+          output: [
+            'class {',
+            '    get a() {',
+            '\n',
+            '    }',
+            '\n',
+            '    in() {',
+            '\n',
+            '    }',
+            '\n',
+            '    b() {',
+            '\n',
+            '    }',
+            '}'
+          ]
+        },
+        {
+          comment: "Related to Issue ##1846 - Do not indent 'in' keyword if not a class method",
+          input: [
+            'function test() {',
+            'for x in nums {}',
+            '"make" in car',
+            '3 in number;',
+            '}'
+          ],
+          output: [
+            'function test() {',
+            '    for x in nums {}',
+            '    "make" in car',
+            '    3 in number;',
+            '}'
+          ]
+        },
+        {
+          comment: "Related to Issue ##1846 - of keyword in class method causes indentation problem",
+          input: [
+            'class {',
+            '  get a() {',
+            '\n',
+            '  }',
+            '\n',
+            '  of() {',
+            '\n',
+            '  }',
+            '\n',
+            '  b() {',
+            '\n',
+            '  }',
+            '}'
+          ],
+          output: [
+            'class {',
+            '    get a() {',
+            '\n',
+            '    }',
+            '\n',
+            '    of() {',
+            '\n',
+            '    }',
+            '\n',
+            '    b() {',
+            '\n',
+            '    }',
+            '}'
+          ]
+        },
+        {
+          comment: 'Issue #1950: Do not remove whitespace after number - test scenario: number before a dot',
+          input: '1000000000000001000 .toFixed(0)!==1000000000000001024',
+          output: '1000000000000001000 .toFixed(0) !== 1000000000000001024'
+        },
+        {
+          comment: 'Issue #1950: Do not remove whitespace after number - test scenario: variable ends with a number before a dot',
+          input: 'a.b21 . performAction()',
+          output: 'a.b21.performAction()'
         }
       ]
     }, {
@@ -5005,6 +5490,52 @@ exports.test_data = {
         }
       ]
     }, {
+      name: "Record data type",
+      description: "",
+      tests: [{
+          comment: 'regular record with primitive',
+          input: 'a = #{ b:"c", d:1, e:true };',
+          output: [
+            'a = #{',
+            '    b: "c",',
+            '    d: 1,',
+            '    e: true',
+            '};'
+          ]
+        },
+        {
+          comment: 'nested record',
+          input: 'a = #{b:#{ c:1,d:2,}, e:"f"};',
+          output: [
+            'a = #{',
+            '    b: #{',
+            '        c: 1,',
+            '        d: 2,',
+            '    },',
+            '    e: "f"',
+            '};'
+          ]
+        },
+        {
+          comment: '# not directly followed by { is not handled as record',
+          unchanged: [
+            'a = # {',
+            '    b: 1,',
+            '    d: true',
+            '};'
+          ]
+        },
+        {
+          comment: 'example of already valid and beautified record',
+          unchanged: [
+            'a = #{',
+            '    b: 1,',
+            '    d: true',
+            '};'
+          ]
+        }
+      ]
+    }, {
       // =======================================================
       // New tests groups should be added above this line.
       // Everything below is a work in progress - converting
@@ -5442,6 +5973,14 @@ exports.test_data = {
           comment: 'Issue #1896: Handle newlines with bitwise ~ operator',
           input: 'if (foo) {\nvar bar = 1;\n~bar ? 0 : 1\n }',
           output: 'if (foo) {\n    var bar = 1;\n    ~bar ? 0 : 1\n}'
+        },
+
+        {
+          comment: 'Issue #2128 - NPE in python implementation',
+          fragment: true,
+          unchanged: [
+            ') / a / g'
+          ]
         }
       ]
     }

@@ -53,6 +53,8 @@ exports.test_data = {
       }],
       tests: [
         { fragment: true, input: '', output: '{{eof}}' },
+        // a lone at-sign at end of input must not crash (gh: Python IndexError)
+        { fragment: true, input: '@', output: '@{{eof}}' },
         { fragment: true, input: '   .tabs{}', output: '   .tabs {}{{eof}}' },
         { fragment: true, input: '   \n\n.tabs{}\n\n\n\n', output: '   .tabs {}{{eof}}' },
         { fragment: true, input: '\n', output: '{{eof}}' }
@@ -387,6 +389,38 @@ exports.test_data = {
         {
           input: '@media print {.tab{}}',
           output: '@media print{{curly_separator}}{\n    .tab{{curly_separator2}}{}\n}'
+        },
+        {
+          comment: 'Media query range operators should preserve spaces on both sides',
+          unchanged: '@media (width >= 90rem){{curly_separator}}{\n    .foo{{curly_separator2}}{}\n}'
+        },
+        {
+          comment: 'Media query range operators should preserve spaces on both sides',
+          unchanged: '@media (width <= 90rem){{curly_separator}}{\n    .foo{{curly_separator2}}{}\n}'
+        },
+        {
+          comment: 'Media query range operators - minified input should have spaces enforced around operator',
+          input: '@media (width>=90rem){.foo{}}',
+          output: '@media (width >= 90rem){{curly_separator}}{\n    .foo{{curly_separator2}}{}\n}'
+        },
+        {
+          comment: 'Media query range operators - minified input should have spaces enforced around operator',
+          input: '@media (width<=90rem){.foo{}}',
+          output: '@media (width <= 90rem){{curly_separator}}{\n    .foo{{curly_separator2}}{}\n}'
+        },
+        {
+          comment: 'Media query range operators - both operators in one range',
+          input: '@media (400px<=width<=700px){.foo{}}',
+          output: '@media (400px <= width <= 700px){{curly_separator}}{\n    .foo{{curly_separator2}}{}\n}'
+        },
+        {
+          comment: 'Media query range operators - already spaced range stays unchanged',
+          unchanged: '@media (400px <= width <= 700px){{curly_separator}}{\n    .foo{{curly_separator2}}{}\n}'
+        },
+        {
+          comment: 'Range operator inside parentheses in a Less guard',
+          input: '.a when (@x>=1){.b{}}',
+          output: '.a when (@x >= 1){{curly_separator}}{\n    .b{{curly_separator2}}{}\n}'
         },
         {
           comment: 'This is bug #1489',
@@ -1360,9 +1394,8 @@ exports.test_data = {
             '}',
             '.set {',
             '    each(@set, {',
-            '            @{key}-@{index}: @value;',
-            '        }',
-            '    );',
+            '        @{key}-@{index}: @value;',
+            '    });',
             '}'
           ]
         },
@@ -1388,6 +1421,64 @@ exports.test_data = {
           unchanged: '&:first-of-type:not(:last-child) {}'
         },
         {
+          comment: "#1236 - maps standard",
+          unchanged: [
+            '$theme-colors: (',
+            '    primary: $blue,',
+            '    secondary: "gray-600"',
+            ');'
+          ]
+        },
+        {
+          comment: "#1236 - maps single line",
+          input: '$theme-colors:(primary: $blue,     secondary: "$gray-600");',
+          output: [
+            '$theme-colors: (',
+            '    primary: $blue,',
+            '    secondary: "$gray-600"',
+            ');'
+          ]
+        },
+        {
+          comment: "#1236 - maps with functions",
+          input: [
+            '$maps:(x: 80px,     y: "something",    ',
+            'z: calc(10 + 10)',
+            ');'
+          ],
+          output: [
+            '$maps: (',
+            '    x: 80px,',
+            '    y: "something",',
+            '    z: calc(10 + 10)',
+            ');'
+          ]
+        },
+        {
+          comment: "#2341 - a map must not outdent subsequent declarations",
+          unchanged: [
+            '.theme {',
+            '    $colors: (',
+            '        light: red,',
+            '        dark: blue',
+            '    );',
+            '    color: red;',
+            '}'
+          ]
+        },
+        {
+          comment: "#2341 - a map with !default ends before the next function",
+          unchanged: [
+            '.theme {',
+            '    $colors: (',
+            '        $light: (red, orange),',
+            '        dark: rgb(1, 2, 3)',
+            '    ) !default;',
+            '    grid-template-columns: repeat(2, 60px);',
+            '}'
+          ]
+        },
+        {
           unchanged: [
             'div {',
             '    &:not(:first-of-type) {',
@@ -1407,6 +1498,31 @@ exports.test_data = {
         { unchanged: 'a ::b {}' },
         { unchanged: 'a:b {}' },
         { unchanged: 'a::b {}' },
+        {
+          comment: "Issue #2563: newline or tab before a colon is still a descendant combinator",
+          input: 'a\n:hover { color: red }',
+          output: [
+            'a :hover {',
+            '    color: red',
+            '}'
+          ]
+        },
+        {
+          input: 'ul\n\t::marker { color: red }',
+          output: [
+            'ul ::marker {',
+            '    color: red',
+            '}'
+          ]
+        },
+        {
+          input: 'h1\t:any-link { color: red }',
+          output: [
+            'h1 :any-link {',
+            '    color: red',
+            '}'
+          ]
+        },
         {
           input: 'a {}, a::b {}, a   ::b {}, a:b {}, a   :b {}',
           output: 'a {}\n, a::b {}\n, a ::b {}\n, a:b {}\n, a :b {}'
@@ -1461,9 +1577,131 @@ exports.test_data = {
           '}'
         ]
       }, {
+        comment: "#1236 - SCSS/SASS Maps with selector_separator_newline = false",
+        unchanged: '$font-weights: ("regular": 400, "medium": 500, "bold": 700);'
+      }, {
         unchanged: [
           '.fa-rotate-270 {',
           '    filter: progid:DXImageTransform.Microsoft.BasicImage(rotation=3);',
+          '}'
+        ]
+      }, {
+        comment: "#2056 - Extra space before !important added",
+        unchanged: [
+          '.x {',
+          '    $d: a !default;',
+          '}'
+        ]
+      }, {
+        unchanged: [
+          '.x {',
+          '    $d: a !default;',
+          '    @if $x !=0 {',
+          '        color: $var !important;',
+          '    }',
+          '}'
+        ]
+      }, {
+        comment: "#2223 - Do not remove space after scss comparison operators",
+        unchanged: [
+          '@if $positions == 10 {',
+          '    .a {',
+          '        left: $i * if($i != $positions, 10%, 15%);',
+          '        top: if($a >= $b, 1px, 2px);',
+          '        bottom: if($a <= $b, 1px, 2px);',
+          '    }',
+          '}'
+        ]
+      }, {
+        input: [
+          '@if $x ==10 {',
+          '    a[data-x = "y"] {',
+          '        color: red;',
+          '    }',
+          '}'
+        ],
+        output: [
+          '@if $x ==10 {',
+          '    a[data-x="y"] {',
+          '        color: red;',
+          '    }',
+          '}'
+        ]
+      }, {
+        comment: "#2051 - css format removes space after quoted value",
+        unchanged: [
+          'q {',
+          '    quotes: \\\'"\\\' \\\'"\\\' "\\\'" "\\\'";',
+          '    quotes: "some" \\\'thing\\\' "different";',
+          '    quotes: \\\'some\\\' "thing" \\\'different\\\';',
+          '}'
+        ]
+      }]
+    }, {
+      name: "Regression tests - with default options",
+      description: "",
+      tests: [{
+        comment: "Issue #1798 - space after strings in preserved",
+        unchanged: '@use "variables" as *;'
+      }, {
+        comment: "Issue #1976 - support the new @forwards syntax",
+        input: [
+          '@forwards "a" with (',
+          '   $a: 2',
+          ');'
+        ],
+        output: '@forwards "a" with ($a: 2);'
+      }]
+    }, {
+      name: "Issue #1817",
+      description: "",
+      tests: [{
+        comment: "ensure that properties that are expected to have multiline values persist new lines",
+        unchanged: [
+          '.grid {',
+          '    grid-template:',
+          '        "top-bar top-bar" 100px',
+          '        "left-bar center" 100px;',
+          '}'
+        ]
+      }, {
+        comment: "property values that have string followed by other identifiers should persist spacing",
+        input: [
+          '.grid {grid-template: "top-bar" 100px;}'
+        ],
+        output: [
+          '.grid {',
+          '    grid-template: "top-bar" 100px;',
+          '}'
+        ]
+      }, {
+        input: [
+          'div {',
+          'grid-template-areas: "a"',
+          ' "b" ',
+          '                    "c";',
+          '}'
+        ],
+        output: [
+          'div {',
+          '    grid-template-areas: "a"',
+          '        "b"',
+          '        "c";',
+          '}'
+        ]
+      }, {
+        input: [
+          'div {',
+          'grid-template: "a a a" 20%',
+          ' [main-top] "b b b" 1fr',
+          '                    "b b b" auto;',
+          '}'
+        ],
+        output: [
+          'div {',
+          '    grid-template: "a a a" 20%',
+          '        [main-top] "b b b" 1fr',
+          '        "b b b" auto;',
           '}'
         ]
       }]
@@ -1733,6 +1971,20 @@ exports.test_data = {
           '}'
         ]
       }, {
+        comment: 'mixins call with object notation, and brace_style="expand"',
+        input: [
+          '.example({',
+          '    color:red;',
+          '});'
+        ],
+        output: [
+          '.example(',
+          '    {',
+          '        color:red;',
+          '    }',
+          ');'
+        ]
+      }, {
         comment: 'integration test of newline_between_rules, imports, and brace_style="expand"',
         input: '.a{} @import "custom.css";.rule{}',
         output: [
@@ -1757,6 +2009,37 @@ exports.test_data = {
           'strong {',
           '    &:extend(a:hover);',
           '}'
+        ]
+      }, {
+        unchanged: [
+          '.test {',
+          '    .example({',
+          '        color:red;',
+          '    });',
+          '}'
+        ]
+      }, {
+        unchanged: [
+          '.example2({',
+          '    display:none;',
+          '});'
+        ]
+      }, {
+        unchanged: [
+          '.aa {',
+          '    .mq-medium(a, {',
+          '        background: red;',
+          '    });',
+          '}'
+        ]
+      }, {
+        unchanged: [
+          '@selectors: blue, green, red;',
+          'each(@selectors, {',
+          '    .sel-@{value} {',
+          '        a: b;',
+          '    }',
+          '});'
         ]
       }, {
         comment: 'Ensure simple closing parens do not break behavior',
@@ -1819,6 +2102,23 @@ exports.test_data = {
         unchanged: 'p {\n\n    color: blue;\n}'
       }, {
         unchanged: 'p {\n    color: blue;\n}'
+      }]
+    }, {
+      name: "Issue #2012, #2147",
+      description: "Avoid whitespace between first colon and next character in non nested at-rules",
+      options: [],
+      tests: [{
+        unchanged: '@extend .btn-blue:hover;'
+      }, {
+        unchanged: '@import url("chrome://communicator/skin/");'
+      }, {
+        unchanged: '@apply w-4 lg:w-10 space-y-3 lg:space-x-12;'
+      }, {
+        unchanged: [
+          'h3 {',
+          '    @apply flex flex-col lg:flex-row space-y-3 lg:space-x-12 items-start;',
+          '}'
+        ]
       }]
     }, {
 

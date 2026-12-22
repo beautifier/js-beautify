@@ -1,11 +1,11 @@
 /*jshint strict:false, node:false */
-/*exported run_tests, read_settings_from_cookie, beautify, submitIssue, copyText, selectAll, clearAll, changeToFileContent*/
+/*exported run_tests, read_settings_from_cookie, beautify, submitIssue, copyText, selectAll, clearAll, changeToFileContent, setPreferredColorScheme*/
 var the = {
   use_codemirror: !window.location.href.match(/without-codemirror/),
   beautifier_file: window.location.href.match(/debug/) ? 'beautifier' : './beautifier.min',
   beautifier: null,
   beautify_in_progress: false,
-  editor: null // codemirror editor
+  editor: null // code editor (see web/src/editor.js)
 };
 
 requirejs.config({
@@ -37,7 +37,7 @@ function set_editor_mode() {
     } else if (language === 'css') {
       mode = 'css';
     }
-    the.editor.setOption("mode", mode);
+    the.editor.setMode(mode);
   }
 }
 
@@ -69,11 +69,12 @@ function run_tests() {
 function read_settings_from_cookie() {
   $('#tabsize').val(any(Cookies.get('tabsize'), '4'));
   $('#brace-style').val(any(Cookies.get('brace-style'), 'collapse'));
-  $('#detect-packers').prop('checked', Cookies.get('detect-packers') !== 'off');
+  $('#detect-packers').prop('checked', Cookies.get('detect-packers') === 'on');
   $('#max-preserve-newlines').val(any(Cookies.get('max-preserve-newlines'), '5'));
   $('#keep-array-indentation').prop('checked', Cookies.get('keep-array-indentation') === 'on');
   $('#break-chained-methods').prop('checked', Cookies.get('break-chained-methods') === 'on');
   $('#indent-scripts').val(any(Cookies.get('indent-scripts'), 'normal'));
+  $('#wrap-attributes').val(any(Cookies.get('wrap-attributes'), 'auto'));
   $('#additional-options').val(any(Cookies.get('additional-options'), '{}'));
   $('#space-before-conditional').prop('checked', Cookies.get('space-before-conditional') !== 'off');
   $('#wrap-line-length').val(any(Cookies.get('wrap-line-length'), '0'));
@@ -104,6 +105,7 @@ function store_settings_to_cookie() {
   Cookies.set('end-with-newline', $('#end-with-newline').prop('checked') ? 'on' : 'off', opts);
   Cookies.set('wrap-line-length', $('#wrap-line-length').val(), opts);
   Cookies.set('indent-scripts', $('#indent-scripts').val(), opts);
+  Cookies.set('wrap-attributes', $('#wrap-attributes').val(), opts);
   Cookies.set('additional-options', $('#additional-options').val(), opts);
   Cookies.set('indent-inner-html', $('#indent-inner-html').prop('checked') ? 'on' : 'off', opts);
   Cookies.set('comma-first', $('#comma-first').prop('checked') ? 'on' : 'off', opts);
@@ -150,6 +152,40 @@ function unpacker_filter(source) {
   return leading_comments + source;
 }
 
+/* exported downloadBeautifiedCode */
+function downloadBeautifiedCode() {
+  var content = the.editor ? the.editor.getValue() : $('#source').val();
+
+  // Getting the selected language to determine the file extension
+  var language = $('#language').val();
+  var fileExtension = "txt"; // Default extension
+
+  // Setting the  file extension based on the selected language
+  if (language === 'html') {
+    fileExtension = 'html';
+  } else if (language === 'css') {
+    fileExtension = 'css';
+  } else if (language === 'js') {
+    fileExtension = 'js';
+  }
+
+  // Creating a Blob object with the content
+  var blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+
+  // Creating a temporary anchor element to trigger the download
+  var link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  try {
+    link.download = "beautified." + fileExtension; // Dynamic file name based on extension
+
+    // Triggering the download
+    link.click();
+  } finally {
+    // Cleanup
+    URL.revokeObjectURL(link.href);
+  }
+}
+
 
 function beautify() {
   if (the.beautify_in_progress) {
@@ -177,6 +213,7 @@ function beautify() {
   opts.keep_array_indentation = $('#keep-array-indentation').prop('checked');
   opts.break_chained_methods = $('#break-chained-methods').prop('checked');
   opts.indent_scripts = $('#indent-scripts').val();
+  opts.wrap_attributes = $('#wrap-attributes').val();
   opts.brace_style = $('#brace-style').val() + ($('#brace-preserve-inline').prop('checked') ? ",preserve-inline" : "");
   opts.space_before_conditional = $('#space-before-conditional').prop('checked');
   opts.unescape_strings = $('#unescape-strings').prop('checked');
@@ -243,7 +280,7 @@ function mergeObjects(allOptions, additionalOptions) {
 }
 
 function submitIssue() {
-  var url = 'https://github.com/beautify-web/js-beautify/issues/new?';
+  var url = 'https://github.com/beautifier/js-beautify/issues/new?';
 
   var encoded = encodeURIComponent(getSubmitIssueBody()).replace(/%20/g, "+");
   if (encoded.length > 7168) {
@@ -318,36 +355,38 @@ function getSubmitIssueBody(trucate) {
 
 function copyText() {
   if (the.editor) {
-    the.editor.execCommand('selectAll');
+    the.editor.selectAll();
     var currentText = the.editor.getValue();
     var copyArea = $('<textarea />')
       .text(currentText)
-      .attr('readonly', '')
+      .attr('readonly', 'readonly')
       .css({ 'position': 'absolute', 'left': '-9999px' });
 
     $('body').append(copyArea);
-    copyArea.select();
+    copyArea.trigger('select');
     document.execCommand('copy');
     copyArea.remove();
   } else {
-    $('#source').select();
+    $('#source').trigger('select');
     document.execCommand('copy');
   }
 }
 
 function selectAll() {
   if (the.editor) {
-    the.editor.execCommand('selectAll');
+    the.editor.selectAll();
   } else {
-    $('#source').select();
+    $('#source').trigger('select');
   }
 }
 
 function clearAll() {
   if (the.editor) {
     the.editor.setValue('');
+    the.editor.focus();
   } else {
     $('#source').val('');
+    $('#source').trigger('focus');
   }
 }
 
@@ -363,5 +402,35 @@ function changeToFileContent(input) {
         $('#source').val(event.target.result);
       }
     };
+  }
+}
+
+function setEditorDarkMode(dark) {
+  if (the.editor) {
+    the.editor.setDark(dark);
+  }
+}
+
+function setPreferredColorScheme() {
+  var themeToggleBtn = document.querySelector('#theme-toggle-btn');
+  themeToggleBtn.addEventListener('change', switchTheme, false);
+  var isPreferredColorSchemeDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  if (isPreferredColorSchemeDark) {
+    themeToggleBtn.checked = true;
+    setEditorDarkMode(true);
+    $('body').addClass('dark-mode');
+    $('.logo').children('img').attr("src", "web/banner-dark.svg");
+  }
+}
+
+function switchTheme(themeToggleEvent) {
+  if (themeToggleEvent.target.checked) {
+    setEditorDarkMode(true);
+    $('body').addClass('dark-mode');
+    $('.logo').children('img').attr("src", "web/banner-dark.svg");
+  } else {
+    setEditorDarkMode(false);
+    $('body').removeClass('dark-mode');
+    $('.logo').children('img').attr("src", "web/banner-light.svg");
   }
 }

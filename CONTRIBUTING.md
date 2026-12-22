@@ -7,12 +7,12 @@ If you find a bug, please report it, including environment and examples of curre
 ## How to Make Changes (Implement Fixes and New Features)
 Fixes and enhancements are totally welcome.  We prefer you to file an issue before filing a PR, as this gives us chance to discuss design details, but feel free to dive right in.
 
-### 0. Prereqisites for development
+### 0. Prerequisites for development
 
 * bash
 * make
-* nodejs - v10.x (with npm)
-* python - v2.7.x or v3.x (with pip)
+* nodejs - v22.22.2 or later (with npm)
+* python - v3.11 or later (with pip)
 
 If you encounter issues and cannot build, come chat on gitter.im.  We're happy to help.
 
@@ -85,7 +85,7 @@ This project has been around for a while.  While some parts have improved signif
 into disrepair and were mothballed. All branches named `attic-*` are significantly out of date and kept for reference purposes only.
 
 ### PHP
-`attic-php` contains a PHP implmenetation of the beautifier.
+`attic-php` contains a PHP implementation of the beautifier.
 If you're interested in using it feel free.
 If you plan to enhance it, please consider joining this project, and updating this version to match current functionality.
 
@@ -136,4 +136,33 @@ so if you publish a Python release, you publish a Node release as well.
 To publish a Beta or RC (Release Candidate), add `-beta1` or `-rc1` to the end of the version, incrementing the number on the end as needed.
 
 
+
+## Version Numbering Policy
+
+This project follows semantic versioning for API compatibility, with additional guidance for formatting changes.
+
+### What each version number means
+
+* Major (`x.0.0`): API compatibility changes. We reserve major versions for intentional API-incompatible changes.
+* Minor (`x.y.0`): Significant formatting fixes, behavior improvements, or new features/options that may affect output.
+* Patch (`x.y.z`): Small, low-risk fixes that should not cause side effects.
+
+### Output compatibility expectations
+
+Formatting output for the same input may change in minor and patch releases.
+For this project, output compatibility is not equivalent to API compatibility:
+
+* API compatibility is represented by major versions.
+* Formatting correctness and behavior improvements are delivered in minor/patch releases based on scope and risk.
+
+### Rules for introducing formatting behavior changes
+
+* Fixes for strictly incorrect formatting should be enabled by default.
+* New formatting features should be introduced as options and must default to off, so valid input formatting does not change unexpectedly.
+* We avoid unnecessary output churn and treat invalid input handling as best-effort.
+
+### Guidance for consumers
+
+If your workflows are sensitive to output differences, pin exact versions or use conservative ranges.
+Using broad ranges (for example, `^x.y.z`) may pull in output-affecting updates by design.
 

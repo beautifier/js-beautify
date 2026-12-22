@@ -32,7 +32,6 @@ from ..core.directives import Directives
 from ..core.pattern import Pattern
 from ..core.templatablepattern import TemplatablePattern
 
-
 __all__ = ["TOKEN", "Tokenizer", "TokenTypes"]
 
 
@@ -69,13 +68,15 @@ digit = re.compile(r"[0-9]")
 
 positionable_operators = frozenset(
     (
-        ">>> === !== " + "<< && >= ** != == <= >> || ?? |> " + "< / - + > : & % ? ^ | *"
+        ">>> === !== &&= ??= ||= "
+        + "<< && >= ** != == <= >> || ?? |> "
+        + "< / - + > : & % ? ^ | *"
     ).split(" ")
 )
 
 punct = (
     ">>>= "
-    + "... >>= <<= === >>> !== **= "
+    + "... >>= <<= === >>> !== **= &&= ??= ||= "
     + "=> ^= :: /= << <= == && -= >= >> != -- += ** || ?? ++ %= &= *= |= |> "
     + "= ! ? > < : / ^ - + * & % ~ |"
 )
@@ -111,6 +112,8 @@ reserved_words = line_starters | frozenset(
         "await",
         "from",
         "as",
+        "class",
+        "extends",
     ]
 )
 
@@ -119,7 +122,7 @@ reserved_word_pattern = re.compile(r"^(?:" + "|".join(reserved_words) + r")$")
 directives_core = Directives(r"/\*", r"\*/")
 
 xmlRegExp = re.compile(
-    r'[\s\S]*?<(\/?)([-a-zA-Z:0-9_.]+|{[\s\S]+?}|!\[CDATA\[[\s\S]*?\]\]|)(\s+{[\s\S]+?}|\s+[-a-zA-Z:0-9_.]+|\s+[-a-zA-Z:0-9_.]+\s*=\s*(\'[^\']*\'|"[^"]*"|{[\s\S]+?}))*\s*(/?)\s*>'
+    r'[\s\S]*?<(\/?)([-a-zA-Z:0-9_.]+|{[^}]+?}|!\[CDATA\[[^\]]*?\]\]|)(\s*{[^}]+?}|\s+[-a-zA-Z:0-9_.]+|\s+[-a-zA-Z:0-9_.]+\s*=\s*(\'[^\']*\'|"[^"]*"|{([^{}]|{[^}]+?})+?}))*\s*(\/?)\s*>'
 )
 
 
@@ -127,15 +130,9 @@ class TokenizerPatterns(BaseTokenizerPatterns):
     def __init__(self, input_scanner, acorn, options):
         BaseTokenizerPatterns.__init__(self, input_scanner)
 
-        # This is not pretty, but given how we did the version import
-        # it is the only way to do this without having setup.py fail on a missing
-        # six dependency.
-        six = __import__("six")
-
-        # IMPORTANT: This string must be run through six to handle \u chars
         self.whitespace = self.whitespace.matching(
-            six.u(r"\u00A0\u1680\u180e\u2000-\u200a\u202f\u205f\u3000\ufeff"),
-            six.u(r"\u2028\u2029"),
+            r"\u00A0\u1680\u180e\u2000-\u200a\u202f\u205f\u3000\ufeff",
+            r"\u2028\u2029",
         )
 
         pattern = Pattern(input_scanner)
@@ -146,7 +143,7 @@ class TokenizerPatterns(BaseTokenizerPatterns):
         )
         self.number = pattern.matching(number_pattern)
         self.punct = pattern.matching(punct_pattern)
-        self.comment = pattern.starting_with(r"//").until(six.u(r"[\n\r\u2028\u2029]"))
+        self.comment = pattern.starting_with(r"//").until(r"[\n\r\u2028\u2029]")
         self.block_comment = pattern.starting_with(r"/\*").until_after(r"\*/")
         self.html_comment_start = pattern.matching(r"<!--")
         self.html_comment_end = pattern.matching(r"-->")
@@ -155,8 +152,8 @@ class TokenizerPatterns(BaseTokenizerPatterns):
 
         self.xml = pattern.matching(xmlRegExp)
 
-        self.single_quote = templatable.until(six.u(r"['\\\n\r\u2028\u2029]"))
-        self.double_quote = templatable.until(six.u(r'["\\\n\r\u2028\u2029]'))
+        self.single_quote = templatable.until(r"['\\\n\r\u2028\u2029]")
+        self.double_quote = templatable.until(r'["\\\n\r\u2028\u2029]')
         self.template_text = templatable.until(r"[`\\$]")
         self.template_expression = templatable.until(r"[`}\\]")
 
@@ -216,6 +213,9 @@ class Tokenizer(BaseTokenizer):
 
         token = token or self._read_non_javascript(c)
         token = token or self._read_string(c)
+        token = token or self._read_pair(
+            c, self._input.peek(1)
+        )  # Issue #2062 hack for record type '#{'
         token = token or self._read_word(previous_token)
         token = token or self._read_singles(c)
         token = token or self._read_comment(c)
@@ -253,6 +253,18 @@ class Tokenizer(BaseTokenizer):
 
         return token
 
+    def _read_pair(self, c, d):
+        token = None
+
+        if c == "#" and d == "{":
+            token = self._create_token(TOKEN.START_BLOCK, c + d)
+
+        if token is not None:
+            self._input.next()
+            self._input.next()
+
+        return token
+
     def _read_word(self, previous_token):
         resulting_string = self._patterns.identifier.read()
 
@@ -265,7 +277,10 @@ class Tokenizer(BaseTokenizer):
                     and (previous_token.text == "set" or previous_token.text == "get")
                 )
             ) and reserved_word_pattern.match(resulting_string):
-                if resulting_string == "in" or resulting_string == "of":
+                if (resulting_string == "in" or resulting_string == "of") and (
+                    previous_token.type == TOKEN.WORD
+                    or previous_token.type == TOKEN.STRING
+                ):
                     # in and of are operators, need to hack
                     return self._create_token(TOKEN.OPERATOR, resulting_string)
 
@@ -320,7 +335,6 @@ class Tokenizer(BaseTokenizer):
         return None
 
     def _read_regexp(self, c, previous_token):
-
         if c == "/" and self.allowRegExOrXML(previous_token):
             # handle regexp
             resulting_string = self._input.next()
@@ -403,7 +417,6 @@ class Tokenizer(BaseTokenizer):
         resulting_string = ""
 
         if c == "#":
-
             # she-bang
             if self._is_first_token():
                 resulting_string = self._patterns.shebang.read()
@@ -449,7 +462,6 @@ class Tokenizer(BaseTokenizer):
             self._input.back()
 
         elif c == "<" and self._is_first_token():
-
             if self._patterns.html_comment_start.read():
                 c = "<!--"
                 while self._input.hasNext() and not self._input.testChar(
@@ -504,6 +516,7 @@ class Tokenizer(BaseTokenizer):
             or (
                 previous_token.type == TOKEN.END_EXPR
                 and previous_token.text == ")"
+                and previous_token.opened != None
                 and previous_token.opened.previous.type == TOKEN.RESERVED
                 and previous_token.opened.previous.text in {"if", "while", "for"}
             )
@@ -559,7 +572,7 @@ class Tokenizer(BaseTokenizer):
         #         return String.fromCharCode(parseInt(val, 16));
         #     })
         # However, dealing with '\xff', '\\xff', '\\\xff' makes this more fun.
-        out = self.acorn.six.u("")
+        out = ""
         escaped = 0
 
         input_scan = InputScanner(s)
@@ -581,6 +594,8 @@ class Tokenizer(BaseTokenizer):
                 matched = input_scan.match(re.compile(r"x([0-9A-Fa-f]{2})"))
             elif input_scan.peek() == "u":
                 matched = input_scan.match(re.compile(r"u([0-9A-Fa-f]{4})"))
+                if not matched:
+                    matched = input_scan.match(re.compile(r"u\{([0-9A-Fa-f]+)\}"))
             else:
                 out += "\\"
                 if input_scan.hasNext():
@@ -601,11 +616,18 @@ class Tokenizer(BaseTokenizer):
             elif escaped >= 0x00 and escaped < 0x20:
                 # leave 0x00...0x1f escaped
                 out += "\\" + matched.group(0)
-                continue
+            elif escaped == 0x2028 or escaped == 0x2029:
+                # leave U+2028 LINE SEPARATOR and U+2029 PARAGRAPH SEPARATOR escaped.
+                # They are line terminators, and a raw one inside a string literal is
+                # not valid in older JavaScript (before ES2019) or in JSON-like contexts.
+                out += "\\" + matched.group(0)
+            elif escaped > 0x10FFFF:
+                # If the escape sequence is out of bounds, keep the original sequence and continue conversion
+                out += "\\" + matched.group(0)
             elif escaped == 0x22 or escaped == 0x27 or escaped == 0x5C:
                 # single-quote, apostrophe, backslash - escape these
                 out += "\\" + chr(escaped)
             else:
-                out += self.acorn.six.unichr(escaped)
+                out += chr(escaped)
 
         return out
