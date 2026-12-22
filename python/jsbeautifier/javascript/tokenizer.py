@@ -506,7 +506,35 @@ class Tokenizer(BaseTokenizer):
         TOKEN.COMMA,
     }
 
+    def __is_postfix_increment(self, operator_token):
+        # postfix only if the token before ends an operand: identifier, ")" or "]".
+        # No line break is allowed before a postfix operator, so "a\n++/re/" is a prefix use.
+        before = operator_token.previous
+        if before is None or operator_token.newlines > 0:
+            return False
+        if before.type == TOKEN.WORD:
+            return True
+        if before.type == TOKEN.END_EXPR:
+            if before.text == "]":
+                return True
+            # the ")" closing "if (...)", "while (...)", "for (...)" is followed by a statement
+            return before.text == ")" and not (
+                before.opened is not None
+                and before.opened.previous is not None
+                and before.opened.previous.type == TOKEN.RESERVED
+                and before.opened.previous.text in {"if", "while", "for"}
+            )
+        return False
+
     def allowRegExOrXML(self, previous_token):
+        # A postfix "++" or "--" ends an operand, so a following "<" or "/" is an operator.
+        # A prefix "++" or "--" is followed by an operand, so a regex or xml literal may follow it.
+        if (
+            previous_token.type == TOKEN.OPERATOR
+            and previous_token.text in {"++", "--"}
+            and self.__is_postfix_increment(previous_token)
+        ):
+            return False
         return (
             (
                 previous_token.type == TOKEN.RESERVED

@@ -367,8 +367,35 @@ Tokenizer.prototype._read_string = function(c) {
   return null;
 };
 
+Tokenizer.prototype._is_postfix_increment = function(operator_token) {
+  // postfix only if the token before ends an operand: identifier, ")" or "]".
+  // No line break is allowed before a postfix operator, so "a\n++/re/" is a prefix use.
+  var before = operator_token.previous;
+  if (!before || operator_token.newlines > 0) {
+    return false;
+  }
+  if (before.type === TOKEN.WORD) {
+    return true;
+  }
+  if (before.type === TOKEN.END_EXPR) {
+    if (before.text === ']') {
+      return true;
+    }
+    // the ")" closing "if (...)", "while (...)", "for (...)" is followed by a statement, not an operator
+    return before.text === ')' && !(before.opened && before.opened.previous &&
+      before.opened.previous.type === TOKEN.RESERVED && in_array(before.opened.previous.text, ['if', 'while', 'for']));
+  }
+  return false;
+};
+
 Tokenizer.prototype._allow_regexp_or_xml = function(previous_token) {
   // regex and xml can only appear in specific locations during parsing
+  // A postfix "++" or "--" ends an operand, so a following "<" or "/" is an operator.
+  // A prefix "++" or "--" is followed by an operand, so a regex or xml literal may follow it.
+  if (previous_token.type === TOKEN.OPERATOR && (previous_token.text === '++' || previous_token.text === '--') &&
+    this._is_postfix_increment(previous_token)) {
+    return false;
+  }
   return (previous_token.type === TOKEN.RESERVED && in_array(previous_token.text, ['return', 'case', 'throw', 'else', 'do', 'typeof', 'yield'])) ||
     (previous_token.type === TOKEN.END_EXPR && previous_token.text === ')' &&
       previous_token.opened && previous_token.opened.previous.type === TOKEN.RESERVED && in_array(previous_token.opened.previous.text, ['if', 'while', 'for'])) ||

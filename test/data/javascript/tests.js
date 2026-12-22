@@ -344,6 +344,19 @@ exports.test_data = {
         { unchanged: 'x ** -2' }
       ]
     }, {
+      name: "Slash and less-than after increment and decrement",
+      description: "Postfix ++/-- end an operand so / and < are operators; prefix ++/-- are followed by an operand",
+      tests: [
+        { input: 'a = b++/2/c;', output: 'a = b++ / 2 / c;' },
+        { input: 'a = b--/2/c;', output: 'a = b-- / 2 / c;' },
+        { input: 'b[0]--/2/c', output: 'b[0]-- / 2 / c' },
+        { input: 'f(x)++/2/c', output: 'f(x) ++ / 2 / c' },
+        { input: 'for(;i--<n;){}', output: 'for (; i-- < n;) {}' },
+        { input: 'str =A++<22 ? "</x>" : "";', output: 'str = A++ < 22 ? "</x>" : "";' },
+        { comment: 'prefix use is followed by an operand, here a regex', unchanged: 'x = ++/re/.lastIndex;' },
+        { comment: 'a line break before ++ makes it a prefix operator', unchanged: 'x = y;\n++/re/.lastIndex;' }
+      ]
+    }, {
       name: "Spread operator",
       description: "Spread operator",
       options: [
@@ -2690,6 +2703,11 @@ exports.test_data = {
           output: 'xml = <![CDATA[ b="c"><d/><e v={z}>\n foo</e>x/]]>;'
         },
         { input: 'xml=<![CDATA[]]>;', output: 'xml = <![CDATA[]]>;' },
+        {
+          comment: 'less-than after postfix ++ is not an xml literal',
+          input: 'str =A++<22 ? "</x>" : "";',
+          output: 'str = A++ < 22 ? "</x>" : "";'
+        },
         { input: 'xml=<a b="c"><![CDATA[d/></a></{}]]></a>;', output: 'xml = <a b="c"><![CDATA[d/></a></{}]]></a>;' },
 
         {
