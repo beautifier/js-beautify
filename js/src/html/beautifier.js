@@ -682,6 +682,14 @@ var TagOpenParserToken = function(options, parent, raw_token) {
           this.tag_check = raw_token.text.split('>')[1];
         }
       }
+
+      // handle whitespace before the tag name: "{{ else}}" or "{{~ else}}"
+      if (/^{{~?$/.test(raw_token.text) && raw_token.next) {
+        this.tag_check = raw_token.next.text.split(/[\s}]/)[0];
+      }
+
+      // whitespace control is not part of the tag name: "{{else~}}" or "{{/if~}}"
+      this.tag_check = this.tag_check.replace(/~$/, '');
     }
 
     this.tag_check = this.tag_check.toLowerCase();
@@ -706,7 +714,7 @@ var TagOpenParserToken = function(options, parent, raw_token) {
     // handlebars tags that don't start with # or ^ are single_tags, and so also start and end.
     // if they start with # or ^, they are still considered single tags if indenting of handlebars is set to false
     this.is_end_tag = this.is_end_tag ||
-      (this.tag_start_char === '{' && (!options.indent_handlebars || this.text.length < 3 || (/[^#\^]/.test(this.text.charAt(handlebar_starts)))));
+      (this.tag_start_char === '{' && (!options.indent_handlebars || !(/[#\^]/.test(this.text.charAt(handlebar_starts)))));
   }
 };
 

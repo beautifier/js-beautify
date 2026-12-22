@@ -3905,6 +3905,172 @@ exports.test_data = {
         '    {{translate "offText"}}',
         '{{/if}}'
       ]
+    }, {
+      comment: "Issue #2074 - whitespace control and spaces around the tag name",
+      input: [
+        '<p>',
+        '{{~#each list ~}}',
+        '<span>',
+        '{{~#if a ~}}',
+        'a',
+        '{{~ else if b ~}}',
+        'b',
+        '{{~ else ~}}',
+        'c',
+        '{{~/if~}}',
+        '</span>',
+        '{{~/each~}}',
+        '</p>'
+      ],
+      output: [
+        '<p>',
+        '    {{~#each list ~}}',
+        '        <span>',
+        '            {{~#if a ~}}',
+        '                a',
+        '            {{~ else if b ~}}',
+        '                b',
+        '            {{~ else ~}}',
+        '                c',
+        '            {{~/if~}}',
+        '        </span>',
+        '    {{~/each~}}',
+        '</p>'
+      ]
+    }, {
+      input: [
+        '{{#if a}}',
+        'a',
+        '{{else~}}',
+        'b',
+        '{{/if~}}',
+        '<p>c</p>'
+      ],
+      output: [
+        '{{#if a}}',
+        '    a',
+        '{{else~}}',
+        '    b',
+        '{{/if~}}',
+        '<p>c</p>'
+      ]
+    }, {
+      input: [
+        '{{#if a}}',
+        'a',
+        '{{ else}}',
+        'b',
+        '{{/if~}}',
+        '<p>c</p>'
+      ],
+      output: [
+        '{{#if a}}',
+        '    a',
+        '{{ else}}',
+        '    b',
+        '{{/if~}}',
+        '<p>c</p>'
+      ]
+    }, {
+      input: [
+        '{{#if a}}',
+        'a',
+        '{{ else~}}',
+        'b',
+        '{{/if~}}',
+        '<p>c</p>'
+      ],
+      output: [
+        '{{#if a}}',
+        '    a',
+        '{{ else~}}',
+        '    b',
+        '{{/if~}}',
+        '<p>c</p>'
+      ]
+    }, {
+      input: [
+        '{{#if a}}',
+        'a',
+        '{{~else~}}',
+        'b',
+        '{{/if~}}',
+        '<p>c</p>'
+      ],
+      output: [
+        '{{#if a}}',
+        '    a',
+        '{{~else~}}',
+        '    b',
+        '{{/if~}}',
+        '<p>c</p>'
+      ]
+    }, {
+      input: [
+        '{{#if a}}',
+        'a',
+        '{{~ else}}',
+        'b',
+        '{{/if~}}',
+        '<p>c</p>'
+      ],
+      output: [
+        '{{#if a}}',
+        '    a',
+        '{{~ else}}',
+        '    b',
+        '{{/if~}}',
+        '<p>c</p>'
+      ]
+    }, {
+      input: [
+        '{{#if a}}',
+        'a',
+        '{{~ else~}}',
+        'b',
+        '{{/if~}}',
+        '<p>c</p>'
+      ],
+      output: [
+        '{{#if a}}',
+        '    a',
+        '{{~ else~}}',
+        '    b',
+        '{{/if~}}',
+        '<p>c</p>'
+      ]
+    }, {
+      input: [
+        '{{#if a}}',
+        'a',
+        '{{ else if b}}',
+        'b',
+        '{{/if~}}',
+        '<p>c</p>'
+      ],
+      output: [
+        '{{#if a}}',
+        '    a',
+        '{{ else if b}}',
+        '    b',
+        '{{/if~}}',
+        '<p>c</p>'
+      ]
+    }, {
+      input: [
+        '{{#>row~}}',
+        '<p>a</p>',
+        '{{~/row~}}',
+        '{{~ field ~}}',
+        '<p>b</p>'
+      ],
+      output: [
+        '{{#>row~}}',
+        '    <p>a</p>',
+        '{{~/row~}}',
+        '{{~ field ~}}',
+        '<p>b</p>'
+      ]
     }]
   }, {
     name: "Corrects Partial Behavior Involving Whitespace",
