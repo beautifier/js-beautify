@@ -385,6 +385,11 @@ Beautifier.prototype.allow_wrap_or_preserved_newline = function(current_token, f
       // between them and the following expression.
       return;
     }
+    if (this._flags.last_token.is_unary_prefix) {
+      // Never wrap between a prefix unary operator and its operand.
+      // A wrap before the operator is still allowed.
+      return;
+    }
     this._output.set_wrap_point();
   }
 };
@@ -1162,6 +1167,30 @@ Beautifier.prototype.handle_comma = function(current_token) {
   }
 };
 
+Beautifier.prototype.is_unary_prefix_operator = function(current_token, isUnary) {
+  var text = current_token.text;
+  var last_token = this._flags.last_token;
+  if (text === '!' || text === '~') {
+    return true;
+  }
+  if (text === '-' || text === '+') {
+    return isUnary || in_array(last_token.text, ['typeof', 'void', 'delete', 'await', 'in', 'of', 'instanceof']);
+  }
+  if (text === '++' || text === '--') {
+    // postfix when it directly follows an operand on the same line,
+    // unless it is directly followed by another operand (then it must be prefix)
+    var follows_operand = in_array(last_token.type, [TOKEN.WORD, TOKEN.END_EXPR, TOKEN.STRING]) &&
+      !reserved_array(last_token, line_starters);
+    if (!follows_operand || current_token.newlines) {
+      return true;
+    }
+    var next_token = this._tokens.peek();
+    return !!next_token && !next_token.newlines &&
+      in_array(next_token.type, [TOKEN.WORD, TOKEN.START_EXPR, TOKEN.STRING]);
+  }
+  return false;
+};
+
 Beautifier.prototype.handle_operator = function(current_token) {
   var isGeneratorAsterisk = current_token.text === '*' &&
     (reserved_array(this._flags.last_token, ['function', 'yield']) ||
@@ -1172,6 +1201,10 @@ Beautifier.prototype.handle_operator = function(current_token) {
     in_array(this._flags.last_token.text, line_starters) ||
     this._flags.last_token.text === ','
   );
+
+  // Remember prefix unary operators so that no line wrap is ever inserted
+  // between them and their operand (see allow_wrap_or_preserved_newline).
+  current_token.is_unary_prefix = this.is_unary_prefix_operator(current_token, isUnary);
 
   if (this.start_of_statement(current_token)) {
     // The conditional starts the statement if appropriate.
@@ -1359,6 +1392,10 @@ Beautifier.prototype.handle_operator = function(current_token) {
   }
 
   this._output.space_before_token = this._output.space_before_token || space_before;
+  if (current_token.is_unary_prefix && this._flags.last_token.is_unary_prefix) {
+    // a - -b: do not wrap between the two unary operators
+    this._output.non_breaking_space = true;
+  }
   this.print_token(current_token);
   this._output.space_before_token = space_after;
 };

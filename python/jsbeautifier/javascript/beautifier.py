@@ -327,12 +327,13 @@ class Beautifier:
         if shouldPreserveOrForce:
             self.print_newline(preserve_statement_flags=True)
         elif self._options.wrap_line_length > 0:
-            if (
-                reserved_array(self._flags.last_token, self._newline_restricted_tokens)
-                or self._flags.last_token.type == TOKEN.OPERATOR
-            ):
+            if reserved_array(self._flags.last_token, self._newline_restricted_tokens):
                 # These tokens should never have a newline inserted between
                 # them and the following expression.
+                return
+            if self._flags.last_token.is_unary_prefix:
+                # Never wrap between a prefix unary operator and its operand.
+                # A wrap before the operator is still allowed.
                 return
             self._output.set_wrap_point()
 
@@ -1321,6 +1322,39 @@ class Beautifier:
             # to turn into a newline after the comma, which we will fixup later
             self.allow_wrap_or_preserved_newline(current_token)
 
+    def is_unary_prefix_operator(self, current_token, isUnary):
+        text = current_token.text
+        last_token = self._flags.last_token
+        if text in ["!", "~"]:
+            return True
+        if text in ["-", "+"]:
+            return bool(isUnary) or last_token.text in [
+                "typeof",
+                "void",
+                "delete",
+                "await",
+                "in",
+                "of",
+                "instanceof",
+            ]
+        if text in ["++", "--"]:
+            # postfix when it directly follows an operand on the same line,
+            # unless it is directly followed by another operand (then it must be prefix)
+            follows_operand = last_token.type in [
+                TOKEN.WORD,
+                TOKEN.END_EXPR,
+                TOKEN.STRING,
+            ] and not reserved_array(last_token, Tokenizer.line_starters)
+            if not follows_operand or current_token.newlines:
+                return True
+            next_token = self._tokens.peek()
+            return bool(
+                next_token
+                and not next_token.newlines
+                and next_token.type in [TOKEN.WORD, TOKEN.START_EXPR, TOKEN.STRING]
+            )
+        return False
+
     def handle_operator(self, current_token):
         isGeneratorAsterisk = current_token.text == "*" and (
             reserved_array(self._flags.last_token, ["function", "yield"])
@@ -1334,6 +1368,12 @@ class Beautifier:
             in [TOKEN.START_BLOCK, TOKEN.START_EXPR, TOKEN.EQUALS, TOKEN.OPERATOR]
             or self._flags.last_token.text in Tokenizer.line_starters
             or self._flags.last_token.text == ","
+        )
+
+        # Remember prefix unary operators so that no line wrap is ever inserted
+        # between them and their operand (see allow_wrap_or_preserved_newline).
+        current_token.is_unary_prefix = self.is_unary_prefix_operator(
+            current_token, isUnary
         )
 
         if self.start_of_statement(current_token):
@@ -1553,6 +1593,10 @@ class Beautifier:
 
         if space_before:
             self._output.space_before_token = True
+
+        if current_token.is_unary_prefix and self._flags.last_token.is_unary_prefix:
+            # a - -b: do not wrap between the two unary operators
+            self._output.non_breaking_space = True
 
         self.print_token(current_token)
 
