@@ -396,6 +396,7 @@ HTML Beautifier Options:
   --indent-empty-lines               Keep indentation on empty lines
   --templating                       List of templating languages (auto,none,django,erb,handlebars,php,smarty,angular) ["auto"] auto = none in JavaScript, all in html
   --element-brace-style              Add a newline before tag closing brackets [collapse|end-expand] ["collapse"]
+  --space-before-self-closing-tag    Add a space before /> in self-closing tags, as in <br /> (use --no-space-before-self-closing-tag for <br/>) [true]
 ```
 
 ## Directives

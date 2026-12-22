@@ -138,7 +138,8 @@ var path = require('path'),
         "type": ["js", "css", "html"],
         "config": path,
         "editorconfig": Boolean,
-        "element_brace_style": ["collapse", "end-expand"]
+        "element_brace_style": ["collapse", "end-expand"],
+        "space_before_self_closing_tag": Boolean
     },
     // dasherizeShorthands provides { "indent-size": ["--indent_size"] }
     // translation, allowing more convenient dashes in CLI arguments
@@ -183,6 +184,8 @@ var path = require('path'),
         "E": ["--extra_liners"],
         // no one-character shorthand for "element_brace_style"; accept the dashed form
         "element-brace-style": ["--element_brace_style"],
+        // no one-character shorthand for "space_before_self_closing_tag"; accept the dashed form
+        "space-before-self-closing-tag": ["--space_before_self_closing_tag"],
         // non-dasherized hybrid shortcuts
         "good-stuff": [
             "--keep_array_indentation",
@@ -420,6 +423,7 @@ function usage(err) {
             msg.push('  -E, --extra_liners                List of tags (defaults to [head,body,/html] that should have an extra newline');
             msg.push('  --unformatted_content_delimiter   Keep text content together between this string [""]');
             msg.push('  --element-brace-style             Add a newline before tag closing brackets [collapse|end-expand] ["collapse"]');
+            msg.push('  --space-before-self-closing-tag   Add a space before /> in self-closing tags [true]');
             break;
         case "css":
             msg.push('  -b, --brace-style                       [collapse|expand] ["collapse"]');

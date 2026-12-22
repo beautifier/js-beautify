@@ -4827,6 +4827,257 @@ exports.test_data = {
       ]
     }]
   }, {
+    name: "space_before_self_closing_tag default",
+    description: "https://github.com/beautifier/js-beautify/issues/654",
+    template: "^^^ $$$",
+    tests: [{
+      comment: 'default keeps the space before />',
+      fragment: true,
+      input: '<img class="a"    /><br/>',
+      output: '<img class="a" /><br />'
+    }, {
+      fragment: true,
+      unchanged: '<img src="a" alt="b" />'
+    }, {
+      comment: 'unquoted value',
+      fragment: true,
+      unchanged: '<img src=a />'
+    }]
+  }, {
+    name: "space_before_self_closing_tag true",
+    description: "https://github.com/beautifier/js-beautify/issues/654",
+    template: "^^^ $$$",
+    options: [
+      { name: "space_before_self_closing_tag", value: "true" }
+    ],
+    tests: [{
+      fragment: true,
+      input: '<img class="a"    />',
+      output: '<img class="a" />'
+    }]
+  }, {
+    name: "space_before_self_closing_tag false",
+    description: "https://github.com/beautifier/js-beautify/issues/654",
+    template: "^^^ $$$",
+    options: [
+      { name: "space_before_self_closing_tag", value: "false" }
+    ],
+    tests: [{
+      comment: 'void element',
+      fragment: true,
+      input: '<img class="a"    />',
+      output: '<img class="a"/>'
+    }, {
+      comment: 'void element without attributes',
+      fragment: true,
+      input: '<br />',
+      output: '<br/>'
+    }, {
+      comment: 'already without a space',
+      fragment: true,
+      unchanged: '<br/>'
+    }, {
+      comment: 'non-void and custom elements',
+      fragment: true,
+      input: [
+        '<div class="a" />',
+        '<my-element a="1" />'
+      ],
+      output: [
+        '<div class="a"/>',
+        '<my-element a="1"/>'
+      ]
+    }, {
+      comment: 'svg',
+      fragment: true,
+      input: '<svg><path d="M0 0" /></svg>',
+      output: [
+        '<svg>',
+        '    <path d="M0 0"/>',
+        '</svg>'
+      ]
+    }, {
+      comment: 'a plain > is never affected',
+      fragment: true,
+      input: '<img src="a" >',
+      output: '<img src="a">'
+    }, {
+      comment: 'unquoted value keeps the space so the slash is not part of the value',
+      fragment: true,
+      unchanged: '<img src=a />'
+    }, {
+      comment: 'unquoted value followed by a quoted attribute',
+      fragment: true,
+      input: '<img src=a b="c" />',
+      output: '<img src=a b="c"/>'
+    }, {
+      comment: 'unquoted templated value keeps the space',
+      fragment: true,
+      unchanged: '<img src={{x}} />'
+    }, {
+      comment: 'templating inside the tag',
+      fragment: true,
+      input: '<img {{x}} />',
+      output: '<img {{x}}/>'
+    }, {
+      comment: 'templated quoted value',
+      fragment: true,
+      input: '<img src="{{x}}" />',
+      output: '<img src="{{x}}"/>'
+    }]
+  }, {
+    name: "space_before_self_closing_tag false with wrap_attributes auto",
+    description: "https://github.com/beautifier/js-beautify/issues/654",
+    template: "^^^ $$$",
+    options: [
+      { name: "wrap_attributes", value: "'auto'" },
+      { name: "space_before_self_closing_tag", value: "false" }
+    ],
+    tests: [{
+      fragment: true,
+      input: '<img src="a" alt="b" />',
+      output: '<img src="a" alt="b"/>'
+    }, {
+      fragment: true,
+      input: '<br />',
+      output: '<br/>'
+    }]
+  }, {
+    name: "space_before_self_closing_tag false with wrap_attributes force",
+    description: "https://github.com/beautifier/js-beautify/issues/654",
+    template: "^^^ $$$",
+    options: [
+      { name: "wrap_attributes", value: "'force'" },
+      { name: "space_before_self_closing_tag", value: "false" }
+    ],
+    tests: [{
+      fragment: true,
+      input: '<img src="a" alt="b" />',
+      output: [
+        '<img src="a"',
+        '    alt="b"/>'
+      ]
+    }, {
+      fragment: true,
+      input: '<br />',
+      output: '<br/>'
+    }, {
+      comment: 'unquoted',
+      fragment: true,
+      unchanged: '<img src=a />'
+    }]
+  }, {
+    name: "space_before_self_closing_tag false with wrap_attributes force-aligned",
+    description: "https://github.com/beautifier/js-beautify/issues/654",
+    template: "^^^ $$$",
+    options: [
+      { name: "wrap_attributes", value: "'force-aligned'" },
+      { name: "space_before_self_closing_tag", value: "false" }
+    ],
+    tests: [{
+      fragment: true,
+      input: '<img src="a" alt="b" />',
+      output: [
+        '<img src="a"',
+        '     alt="b"/>'
+      ]
+    }, {
+      fragment: true,
+      input: '<br />',
+      output: '<br/>'
+    }]
+  }, {
+    name: "space_before_self_closing_tag false with wrap_attributes preserve",
+    description: "https://github.com/beautifier/js-beautify/issues/654",
+    template: "^^^ $$$",
+    options: [
+      { name: "wrap_attributes", value: "'preserve'" },
+      { name: "space_before_self_closing_tag", value: "false" }
+    ],
+    tests: [{
+      fragment: true,
+      input: '<img src="a" alt="b" />',
+      output: '<img src="a" alt="b"/>'
+    }, {
+      comment: '/> on its own line is unchanged',
+      fragment: true,
+      unchanged: [
+        '<img src="a"',
+        '    alt="b"',
+        '/>'
+      ]
+    }, {
+      comment: 'no attributes',
+      fragment: true,
+      input: '<br />',
+      output: '<br/>'
+    }]
+  }, {
+    name: "space_before_self_closing_tag false with wrap_attributes force-expand-multiline",
+    description: "https://github.com/beautifier/js-beautify/issues/654",
+    template: "^^^ $$$",
+    options: [
+      { name: "wrap_attributes", value: "'force-expand-multiline'" },
+      { name: "space_before_self_closing_tag", value: "false" }
+    ],
+    tests: [{
+      comment: '/> goes on its own line and is unchanged',
+      fragment: true,
+      input: '<img src="a" alt="b" />',
+      output: [
+        '<img',
+        '    src="a"',
+        '    alt="b"',
+        '/>'
+      ]
+    }, {
+      comment: 'no attributes',
+      fragment: true,
+      input: '<br />',
+      output: '<br/>'
+    }]
+  }, {
+    name: "space_before_self_closing_tag false with wrap_attributes aligned-multiple",
+    description: "https://github.com/beautifier/js-beautify/issues/654",
+    template: "^^^ $$$",
+    options: [
+      { name: "wrap_attributes", value: "'aligned-multiple'" },
+      { name: "space_before_self_closing_tag", value: "false" }
+    ],
+    tests: [{
+      fragment: true,
+      input: '<img src="a" alt="b" />',
+      output: '<img src="a" alt="b"/>'
+    }, {
+      fragment: true,
+      input: '<br />',
+      output: '<br/>'
+    }]
+  }, {
+    name: "space_before_self_closing_tag false with element_brace_style end-expand",
+    description: "https://github.com/beautifier/js-beautify/issues/654",
+    template: "^^^ $$$",
+    options: [
+      { name: "space_before_self_closing_tag", value: "false" },
+      { name: "wrap_attributes", value: "'force-aligned'" },
+      { name: "element_brace_style", value: "'end-expand'" }
+    ],
+    tests: [{
+      comment: '/> goes on its own line and is unchanged',
+      fragment: true,
+      input: '<img src="a" alt="b" />',
+      output: [
+        '<img src="a"',
+        '     alt="b"',
+        '/>'
+      ]
+    }, {
+      comment: 'no attributes',
+      fragment: true,
+      input: '<br />',
+      output: '<br/>'
+    }]
+  }, {
     name: "New Test Suite"
   }]
 };

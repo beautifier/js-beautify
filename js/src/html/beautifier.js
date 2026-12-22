@@ -376,7 +376,7 @@ Beautifier.prototype._handle_tag_close = function(printer, raw_token, last_tag_t
     printer.add_raw_token(raw_token);
   } else {
     if (last_tag_token.tag_start_char === '<') {
-      printer.set_space_before_token(raw_token.text[0] === '/', true); // space before />, no space before >
+      printer.set_space_before_token(raw_token.text[0] === '/' && this._should_space_before_self_closing(raw_token), true); // space before />, no space before >
       // Add newline before tag closing bracket:
       // 1. add newline only if 'force_expand_multiline' or 'element-brace-style=end-expand' is specified
       // 2. add newline only if tag has wrapped_attrs
@@ -405,6 +405,18 @@ Beautifier.prototype._handle_tag_close = function(printer, raw_token, last_tag_t
   }
 
   return parser_token;
+};
+
+Beautifier.prototype._should_space_before_self_closing = function(raw_token) {
+  if (this._options.space_before_self_closing_tag) {
+    return true;
+  }
+  // An unquoted attribute value must keep the space, otherwise the slash
+  // would become part of the value: <img src=a /> must not become <img src=a/>
+  var previous = raw_token.previous;
+  return !!(previous && previous.type === TOKEN.VALUE &&
+    previous.previous && previous.previous.type === TOKEN.EQUALS &&
+    previous.text[0] !== '"' && previous.text[0] !== "'");
 };
 
 Beautifier.prototype._handle_inside_tag = function(printer, raw_token, last_tag_token, last_token) {

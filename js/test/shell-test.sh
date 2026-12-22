@@ -79,6 +79,25 @@ test_cli_common()
                 exit 1
             }
         done
+        # html space_before_self_closing_tag option (dashed and underscored forms)
+        SBS_INPUT='<img class="a" /><br /><img src=a />'
+        SBS_EXPECTED=$'<img class="a"/><br/><img src=a />'
+        for SBS_FLAG in --no-space-before-self-closing-tag --no-space_before_self_closing_tag; do
+            SBS_OUT=$(echo "$SBS_INPUT" | $CLI_SCRIPT $SBS_FLAG) || {
+                echo "[$CLI_SCRIPT_NAME $SBS_FLAG] Return code should be success."
+                exit 1
+            }
+            [ "$SBS_OUT" = "$SBS_EXPECTED" ] || {
+                echo "[$CLI_SCRIPT_NAME $SBS_FLAG] Output was not as expected: $SBS_OUT"
+                exit 1
+            }
+        done
+        SBS_OUT=$(echo "$SBS_INPUT" | $CLI_SCRIPT) || exit 1
+        [ "$SBS_OUT" = '<img class="a" /><br /><img src=a />' ] || {
+            echo "[$CLI_SCRIPT_NAME default] space before /> should be kept by default: $SBS_OUT"
+            exit 1
+        }
+
         echo "$EBS_INPUT" | $CLI_SCRIPT --element-brace-style invalid > /dev/null 2>&1 && {
             echo "[$CLI_SCRIPT_NAME --element-brace-style invalid] Return code for invalid value should be error."
             exit 1
