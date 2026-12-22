@@ -276,6 +276,11 @@ class Tokenizer(BaseTokenizer):
 
         if bool(resulting_string):
             resulting_string = re.sub(self.acorn.allLineBreaks, "\n", resulting_string)
+            if (
+                resulting_string == "instanceof"
+                and previous_token.type == TOKEN.STRING
+            ):
+                return self._create_token(TOKEN.OPERATOR, resulting_string)
             if not (
                 previous_token.type == TOKEN.DOT
                 or (

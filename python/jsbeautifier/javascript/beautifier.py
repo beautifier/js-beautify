@@ -548,6 +548,12 @@ class Beautifier:
             return False
 
     def handle_start_expr(self, current_token):
+        static_computed_member = (
+            current_token.text == "["
+            and self._flags.class_start_block
+            and self._flags.last_token.text == "static"
+            and self._flags.last_token.previous.text in ["{", "}", ";"]
+        )
         if self.start_of_statement(current_token):
             # The conditional starts the statement if appropriate.
             pass
@@ -561,7 +567,9 @@ class Beautifier:
                 self._flags.last_token.type == TOKEN.WORD
                 or self._flags.last_token.text == ")"
             ):
-                if reserved_array(self._flags.last_token, Tokenizer.line_starters):
+                if static_computed_member or reserved_array(
+                    self._flags.last_token, Tokenizer.line_starters
+                ):
                     self._output.space_before_token = True
                 self.print_token(current_token)
                 self.set_mode(next_mode)

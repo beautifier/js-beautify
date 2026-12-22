@@ -549,6 +549,9 @@ Beautifier.prototype.start_of_statement = function(current_token) {
 };
 
 Beautifier.prototype.handle_start_expr = function(current_token) {
+  var static_computed_member = current_token.text === '[' &&
+    this._flags.class_start_block && this._flags.last_token.text === 'static' &&
+    in_array(this._flags.last_token.previous.text, ['{', '}', ';']);
   // The conditional starts the statement if appropriate.
   if (!this.start_of_statement(current_token)) {
     this.handle_whitespace_and_comments(current_token);
@@ -560,7 +563,7 @@ Beautifier.prototype.handle_start_expr = function(current_token) {
     if (this._flags.last_token.type === TOKEN.WORD || this._flags.last_token.text === ')') {
       // this is array index specifier, break immediately
       // a[x], fn()[x]
-      if (reserved_array(this._flags.last_token, line_starters)) {
+      if (static_computed_member || reserved_array(this._flags.last_token, line_starters)) {
         this._output.space_before_token = true;
       }
       this.print_token(current_token);

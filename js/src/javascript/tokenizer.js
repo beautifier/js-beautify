@@ -190,6 +190,9 @@ Tokenizer.prototype._read_word = function(previous_token) {
   resulting_string = this.__patterns.identifier.read();
   if (resulting_string !== '') {
     resulting_string = resulting_string.replace(acorn.allLineBreaks, '\n');
+    if (resulting_string === 'instanceof' && previous_token.type === TOKEN.STRING) {
+      return this._create_token(TOKEN.OPERATOR, resulting_string);
+    }
     if (!(previous_token.type === TOKEN.DOT ||
         (previous_token.type === TOKEN.RESERVED && (previous_token.text === 'set' || previous_token.text === 'get'))) &&
       reserved_word_pattern.test(resulting_string)) {

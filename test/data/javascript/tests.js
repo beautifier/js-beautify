@@ -5542,6 +5542,29 @@ exports.test_data = {
           ]
         },
         {
+          comment: 'Issue #2384 - Keep computed static methods and instanceof expressions spaced',
+          input: [
+            'class Even {',
+            '    previous() {}',
+            '    static[Symbol.hasInstance](num) {',
+            '        return Number(num) % 2 == 0;',
+            '    }',
+            '}',
+            'console.log("123" instanceof Even);',
+            'var label = static[key];'
+          ],
+          output: [
+            'class Even {',
+            '    previous() {}',
+            '    static [Symbol.hasInstance](num) {',
+            '        return Number(num) % 2 == 0;',
+            '    }',
+            '}',
+            'console.log("123" instanceof Even);',
+            'var label = static[key];'
+          ]
+        },
+        {
           comment: "Related to Issue ##1846 - Do not indent 'in' keyword if not a class method",
           input: [
             'function test() {',
