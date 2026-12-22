@@ -204,6 +204,7 @@ CLI Options:
   -o, --outfile    Write output to file (default stdout)
   --check          Only check if input is already beautified. Writes nothing,
                    lists inputs that would change, exits 1 if any would change
+                   or a pattern matches no files
   --config         Path to config file
   --type           [js|css|html] ["js"] Select beautifier type (NOTE: Does *not* filter files, only defines which beautifier type to run)
   -q, --quiet      Suppress logging to stdout

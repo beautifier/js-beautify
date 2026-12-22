@@ -363,6 +363,7 @@ function usage(err) {
         '  -o, --outfile    Write output to file (default stdout)',
         '  --check          Only check if input is already beautified. Writes nothing,',
         '                   lists inputs that would change, exits 1 if any would change',
+        '                   or a pattern matches no files',
         '  --config         Path to config file',
         '  --type           [js|css|html] ["js"]',
         '  -q, --quiet      Suppress logging to stdout',
@@ -677,6 +678,13 @@ function checkFiles(parsed) {
                 absolute: true,
                 ignore: ['**/node_modules/**', '**/.git/**']
             });
+
+            // --check must not silently pass when a pattern matches nothing.
+            // Keep going so the other inputs are still checked.
+            if (parsed.check && !foundFiles.length) {
+                console.error('--check: no files match pattern "' + f + '"');
+                process.exitCode = 1;
+            }
         } else {
             // Input was not a glob, add it to an array so we are able to handle it in the same loop below
             try {

@@ -148,7 +148,8 @@ def isFileDifferent(filepath, expected):
         return True
 
 
-def get_filepaths_from_params(filepath_params, replace):
+def get_filepaths_from_params(filepath_params, replace, unmatched=None):
+    # If a list is passed as `unmatched`, glob patterns that match no files are appended to it.
     filepaths = []
     if not filepath_params or (len(filepath_params) == 1 and filepath_params[0] == "-"):
         # default to stdin
@@ -169,9 +170,12 @@ def get_filepaths_from_params(filepath_params, replace):
             if sys.version_info <= (3, 4):
                 if "**" in filepath_param:
                     raise Exception("Recursive globs not supported on Python <= 3.4.")
-                filepaths.extend(glob.glob(filepath_param))
+                matches = glob.glob(filepath_param)
             else:
-                filepaths.extend(glob.glob(filepath_param, recursive=True))
+                matches = glob.glob(filepath_param, recursive=True)
+            if not matches and unmatched is not None:
+                unmatched.append(filepath_param)
+            filepaths.extend(matches)
         else:
             # not a glob and not a file
             raise OSError(errno.ENOENT, os.strerror(errno.ENOENT), filepath_param)

@@ -513,10 +513,77 @@ test_cli_check()
         cleanup 1
     }
 
-    $JS_CLI --check "$TEST_TEMP/check/*.js" > /dev/null && {
+    # Globs are run from inside $TEST_TEMP with relative patterns: Git Bash (MSYS) on Windows does not
+    # convert arguments containing glob characters to Windows paths, so an absolute POSIX path
+    # would match nothing there.
+    (cd $TEST_TEMP && $JS_CLI --check 'check/*.js' > out-glob.txt 2> err-glob.txt) && {
         echo "[js-beautify --check 'check/*.js'] Return code should be error when a matched file is not beautified."
         cleanup 1
     }
+    grep -q "would beautify check.ugly.js" $TEST_TEMP/out-glob.txt || {
+        cat $TEST_TEMP/out-glob.txt $TEST_TEMP/err-glob.txt
+        echo "[js-beautify --check 'check/*.js'] Stdout should name the matched file that would be beautified."
+        cleanup 1
+    }
+    if [ -s $TEST_TEMP/err-glob.txt ]; then
+        cat $TEST_TEMP/err-glob.txt
+        echo "[js-beautify --check 'check/*.js'] Stderr should be empty when the pattern matches files."
+        cleanup 1
+    fi
+
+    # a pattern that matches nothing must fail with a message naming it, even with --quiet,
+    # and without a message when --check is not given
+    (cd $TEST_TEMP && $JS_CLI --check 'nomatch/*.js' > out-nomatch.txt 2> err-nomatch.txt) && {
+        echo "[js-beautify --check 'nomatch/*.js'] Return code should be error when a pattern matches no files."
+        cleanup 1
+    }
+    grep -q 'nomatch/\*\.js' $TEST_TEMP/err-nomatch.txt || {
+        cat $TEST_TEMP/err-nomatch.txt
+        echo "[js-beautify --check 'nomatch/*.js'] Stderr should name the pattern that matched no files."
+        cleanup 1
+    }
+    (cd $TEST_TEMP && $JS_CLI --check --quiet 'nomatch/*.js' > /dev/null 2> err-nomatch.txt) && {
+        echo "[js-beautify --check --quiet 'nomatch/*.js'] Return code should be error when a pattern matches no files."
+        cleanup 1
+    }
+    grep -q 'nomatch/\*\.js' $TEST_TEMP/err-nomatch.txt || {
+        cat $TEST_TEMP/err-nomatch.txt
+        echo "[js-beautify --check --quiet 'nomatch/*.js'] Stderr should name the pattern even with --quiet."
+        cleanup 1
+    }
+    # other patterns are still checked
+    (cd $TEST_TEMP && $JS_CLI --check 'nomatch/*.js' 'check/*.js' > out-nomatch.txt 2> err-nomatch.txt) && {
+        echo "[js-beautify --check 'nomatch/*.js' 'check/*.js'] Return code should be error."
+        cleanup 1
+    }
+    grep -q 'nomatch/\*\.js' $TEST_TEMP/err-nomatch.txt || {
+        cat $TEST_TEMP/err-nomatch.txt
+        echo "[js-beautify --check 'nomatch/*.js' 'check/*.js'] Stderr should name the unmatched pattern."
+        cleanup 1
+    }
+    grep -q "would beautify check.ugly.js" $TEST_TEMP/out-nomatch.txt || {
+        cat $TEST_TEMP/out-nomatch.txt
+        echo "[js-beautify --check 'nomatch/*.js' 'check/*.js'] The other pattern should still be checked."
+        cleanup 1
+    }
+    # a matching pattern whose files are all beautified does not fail
+    mkdir -p $TEST_TEMP/check-clean
+    cp $TEST_TEMP/check/clean.js $TEST_TEMP/check-clean/clean.js
+    (cd $TEST_TEMP && $JS_CLI --check 'check-clean/*.js' > /dev/null 2> err-nomatch.txt) || {
+        cat $TEST_TEMP/err-nomatch.txt
+        echo "[js-beautify --check 'check-clean/*.js'] Return code should be success when all matched files are beautified."
+        cleanup 1
+    }
+    # without --check, a pattern that matches nothing is still silent success
+    (cd $TEST_TEMP && $JS_CLI 'nomatch/*.js' > /dev/null 2> err-nomatch.txt) || {
+        echo "[js-beautify 'nomatch/*.js'] Return code should be success without --check."
+        cleanup 1
+    }
+    if [ -s $TEST_TEMP/err-nomatch.txt ]; then
+        cat $TEST_TEMP/err-nomatch.txt
+        echo "[js-beautify 'nomatch/*.js'] Stderr should be empty without --check."
+        cleanup 1
+    fi
 
     $JS_CLI --check -r $TEST_TEMP/check/ugly.js > /dev/null
     cmp -s $TEST_TEMP/check/ugly.js $TEST_TEMP/ugly-original.js || {
@@ -579,6 +646,27 @@ test_cli_check()
     }
     $HTML_CLI --check $TEST_TEMP/check/ugly.html > /dev/null && {
         echo "[html-beautify --check ugly.html] Return code should be error."
+        cleanup 1
+    }
+
+
+    (cd $TEST_TEMP && $CSS_CLI --check --quiet 'nomatch/*.css' > /dev/null 2> err-nomatch.txt) && {
+        echo "[css-beautify --check --quiet 'nomatch/*.css'] Return code should be error when a pattern matches no files."
+        cleanup 1
+    }
+    grep -q 'nomatch/\*\.css' $TEST_TEMP/err-nomatch.txt || {
+        cat $TEST_TEMP/err-nomatch.txt
+        echo "[css-beautify --check --quiet 'nomatch/*.css'] Stderr should name the pattern that matched no files."
+        cleanup 1
+    }
+
+    (cd $TEST_TEMP && $HTML_CLI --check --quiet 'nomatch/*.html' > /dev/null 2> err-nomatch.txt) && {
+        echo "[html-beautify --check --quiet 'nomatch/*.html'] Return code should be error when a pattern matches no files."
+        cleanup 1
+    }
+    grep -q 'nomatch/\*\.html' $TEST_TEMP/err-nomatch.txt || {
+        cat $TEST_TEMP/err-nomatch.txt
+        echo "[html-beautify --check --quiet 'nomatch/*.html'] Stderr should name the pattern that matched no files."
         cleanup 1
     }
 

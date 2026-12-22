@@ -84,6 +84,7 @@ Output options:
  -o,  --outfile=FILE               Specify a file to output to (default stdout)
       --check                      Only check if input is already beautified. Writes nothing,
                                    lists inputs that would change, exits 1 if any would change
+                                   or a pattern matches no files
 
 Rarely needed options:
 
@@ -183,7 +184,15 @@ def main():
     all_beautified = True
 
     try:
-        filepaths, replace = get_filepaths_from_params(filepath_params, replace)
+        unmatched = []
+        filepaths, replace = get_filepaths_from_params(
+            filepath_params, replace, unmatched if check else None
+        )
+        # --check must not silently pass when a pattern matches nothing.
+        # Keep going so the other inputs are still checked.
+        for pattern in unmatched:
+            print('--check: no files match pattern "' + pattern + '"', file=sys.stderr)
+            all_beautified = False
         for filepath in filepaths:
             if not replace:
                 outfile = outfile_param
