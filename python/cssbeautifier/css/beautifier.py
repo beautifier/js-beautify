@@ -277,7 +277,7 @@ class Beautifier:
                     self._output.space_before_token = True
 
                 # might be sass variable
-                if parenLevel == 0 and ":" in variable:
+                if not insideScssMap and parenLevel == 0 and ":" in variable:
                     insidePropertyValue = True
                     self.indent()
 
@@ -294,7 +294,7 @@ class Beautifier:
                         re.compile(r"[: ,;{}()[\]\/='\"]")
                     )
 
-                    if variableOrRule[-1] in ": ":
+                    if variableOrRule and variableOrRule[-1] in ": ":
                         # we have a variable or pseudo-class, add it and
                         # insert one space before continuing
                         variableOrRule = self.eatString(": ").rstrip()
@@ -416,7 +416,7 @@ class Beautifier:
 
                     # preserve space before pseudoclasses/pseudoelements,
                     # as it means "in any child"
-                    if self._input.lookBack(" "):
+                    if isAfterSpace or self._input.lookBack(" "):
                         self._output.space_before_token = True
                     if self._input.peek() == ":":
                         # pseudo-element
@@ -475,7 +475,8 @@ class Beautifier:
 
                     # handle scss/sass map
                     if (
-                        insidePropertyValue
+                        not insideScssMap
+                        and insidePropertyValue
                         and previous_ch == "$"
                         and self._options.selector_separator_newline
                     ):
@@ -489,15 +490,14 @@ class Beautifier:
                 if parenLevel:
                     parenLevel -= 1
                     self.outdent()
-
-                if (
-                    insideScssMap
-                    and self._input.peek() == ";"
-                    and self._options.selector_separator_newline
-                ):
+                elif insideScssMap:
                     insideScssMap = False
+                    # Align ')' with the variable, then let the semicolon or brace end the declaration.
                     self.outdent()
                     self._output.add_new_line()
+                    self.print_string(self._ch)
+                    self.indent()
+                    continue
                 self.print_string(self._ch)
             elif self._ch == ",":
                 self.print_string(self._ch)
@@ -534,10 +534,14 @@ class Beautifier:
                 self.print_string(self._ch)
             elif self._ch == "=":
                 # no whitespace before or after
-                self.eatWhitespace()
-                self.print_string("=")
-                if bool(whitespaceChar.search(self._ch)):
-                    self._ch = ""
+                if previous_ch in ("=", "!", "<", ">"):
+                    # scss comparison operators (==, !=, <=, >=) keep the space after them
+                    self.print_string("=")
+                else:
+                    self.eatWhitespace()
+                    self.print_string("=")
+                    if bool(whitespaceChar.search(self._ch)):
+                        self._ch = ""
             elif self._ch == "!" and not (self._input.lookBack("\\")):
                 # !important
                 self._output.space_before_token = True
