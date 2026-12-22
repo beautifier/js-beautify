@@ -30,6 +30,13 @@ test.describe('beautify', () => {
     await expect.poll(() => editorText(page)).toBe(expected('js', UGLY_JS, { indent_size: 4 }));
   });
 
+  test('cmd(meta)+enter beautifies', async ({ page }) => {
+    await openPage(page);
+    await setEditorText(page, UGLY_JS);
+    await page.keyboard.press('Meta+Enter');
+    await expect.poll(() => editorText(page)).toBe(expected('js', UGLY_JS, { indent_size: 4 }));
+  });
+
   test('beautifying the sample text', async ({ page }) => {
     await openPage(page);
     await clickBeautify(page);
@@ -130,6 +137,16 @@ test.describe('options', () => {
     expect(await editorText(page)).toBe('foo( a, b );');
     expect((await selectedOptions(page)).space_in_paren).toBe(true);
     await expect(page.locator('#additional-options-error')).toBeHidden();
+  });
+
+  test('editing additional JSON settings re-beautifies on change', async ({ page }) => {
+    await openPage(page);
+    await setEditorText(page, 'foo(a,b);');
+    await page.locator('#additional-options').fill('{"space_in_paren": true}');
+    // The textarea's change event fires when it loses focus.
+    await page.locator('#additional-options').press('Tab');
+    await expect.poll(() => editorText(page)).toBe('foo( a, b );');
+    expect((await selectedOptions(page)).space_in_paren).toBe(true);
   });
 
   test('invalid additional JSON shows an error', async ({ page }) => {
