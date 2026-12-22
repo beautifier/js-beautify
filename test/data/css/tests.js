@@ -391,6 +391,38 @@ exports.test_data = {
           output: '@media print{{curly_separator}}{\n    .tab{{curly_separator2}}{}\n}'
         },
         {
+          comment: 'Media query range operators should preserve spaces on both sides',
+          unchanged: '@media (width >= 90rem){{curly_separator}}{\n    .foo{{curly_separator2}}{}\n}'
+        },
+        {
+          comment: 'Media query range operators should preserve spaces on both sides',
+          unchanged: '@media (width <= 90rem){{curly_separator}}{\n    .foo{{curly_separator2}}{}\n}'
+        },
+        {
+          comment: 'Media query range operators - minified input should have spaces enforced around operator',
+          input: '@media (width>=90rem){.foo{}}',
+          output: '@media (width >= 90rem){{curly_separator}}{\n    .foo{{curly_separator2}}{}\n}'
+        },
+        {
+          comment: 'Media query range operators - minified input should have spaces enforced around operator',
+          input: '@media (width<=90rem){.foo{}}',
+          output: '@media (width <= 90rem){{curly_separator}}{\n    .foo{{curly_separator2}}{}\n}'
+        },
+        {
+          comment: 'Media query range operators - both operators in one range',
+          input: '@media (400px<=width<=700px){.foo{}}',
+          output: '@media (400px <= width <= 700px){{curly_separator}}{\n    .foo{{curly_separator2}}{}\n}'
+        },
+        {
+          comment: 'Media query range operators - already spaced range stays unchanged',
+          unchanged: '@media (400px <= width <= 700px){{curly_separator}}{\n    .foo{{curly_separator2}}{}\n}'
+        },
+        {
+          comment: 'Range operator inside parentheses in a Less guard',
+          input: '.a when (@x>=1){.b{}}',
+          output: '.a when (@x >= 1){{curly_separator}}{\n    .b{{curly_separator2}}{}\n}'
+        },
+        {
           comment: 'This is bug #1489',
           input: '@media print {.tab,.bat{}}',
           output: '@media print{{curly_separator}}{\n{{first_nested_rule}}    .tab,{{separator1}}.bat{{curly_separator2}}{}\n}'
@@ -1566,6 +1598,32 @@ exports.test_data = {
           '    $d: a !default;',
           '    @if $x !=0 {',
           '        color: $var !important;',
+          '    }',
+          '}'
+        ]
+      }, {
+        comment: "#2223 - Do not remove space after scss comparison operators",
+        unchanged: [
+          '@if $positions == 10 {',
+          '    .a {',
+          '        left: $i * if($i != $positions, 10%, 15%);',
+          '        top: if($a >= $b, 1px, 2px);',
+          '        bottom: if($a <= $b, 1px, 2px);',
+          '    }',
+          '}'
+        ]
+      }, {
+        input: [
+          '@if $x ==10 {',
+          '    a[data-x = "y"] {',
+          '        color: red;',
+          '    }',
+          '}'
+        ],
+        output: [
+          '@if $x ==10 {',
+          '    a[data-x="y"] {',
+          '        color: red;',
           '    }',
           '}'
         ]

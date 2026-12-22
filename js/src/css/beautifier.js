@@ -503,6 +503,18 @@ Beautifier.prototype.beautify = function() {
       } else {
         this._output.space_before_token = true;
       }
+    } else if ((this._ch === '>' || this._ch === '<') && parenLevel > 0 && this._input.peek() === '=') {
+      // Media query range operator: >= or <=
+      // Ensure a single space before and after the operator
+      this._output.space_before_token = true;
+      this.print_string(this._ch);
+      this._input.next(); // consume '='
+      this.print_string('=');
+      this.eatWhitespace();
+      this._output.space_before_token = true;
+      if (whitespaceChar.test(this._ch)) {
+        this._ch = '';
+      }
     } else if ((this._ch === '>' || this._ch === '+' || this._ch === '~') && !insidePropertyValue && parenLevel === 0) {
       //handle combinator spacing
       if (this._options.space_around_combinator) {
@@ -523,10 +535,15 @@ Beautifier.prototype.beautify = function() {
       this.preserveSingleSpace(isAfterSpace);
       this.print_string(this._ch);
     } else if (this._ch === '=') { // no whitespace before or after
-      this.eatWhitespace();
-      this.print_string('=');
-      if (whitespaceChar.test(this._ch)) {
-        this._ch = '';
+      if (previous_ch === '=' || previous_ch === '!' || previous_ch === '<' || previous_ch === '>') {
+        // scss comparison operators (==, !=, <=, >=) keep the space after them
+        this.print_string('=');
+      } else {
+        this.eatWhitespace();
+        this.print_string('=');
+        if (whitespaceChar.test(this._ch)) {
+          this._ch = '';
+        }
       }
     } else if (this._ch === '!' && !this._input.lookBack("\\")) { // !important
       this._output.space_before_token = true;
