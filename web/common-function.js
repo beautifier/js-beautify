@@ -359,15 +359,15 @@ function copyText() {
     var currentText = the.editor.getValue();
     var copyArea = $('<textarea />')
       .text(currentText)
-      .attr('readonly', '')
+      .attr('readonly', 'readonly')
       .css({ 'position': 'absolute', 'left': '-9999px' });
 
     $('body').append(copyArea);
-    copyArea.select();
+    copyArea.trigger('select');
     document.execCommand('copy');
     copyArea.remove();
   } else {
-    $('#source').select();
+    $('#source').trigger('select');
     document.execCommand('copy');
   }
 }
@@ -376,7 +376,7 @@ function selectAll() {
   if (the.editor) {
     the.editor.selectAll();
   } else {
-    $('#source').select();
+    $('#source').trigger('select');
   }
 }
 
@@ -386,7 +386,7 @@ function clearAll() {
     the.editor.focus();
   } else {
     $('#source').val('');
-    $('#source').focus();
+    $('#source').trigger('focus');
   }
 }
 

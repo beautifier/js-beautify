@@ -225,6 +225,47 @@ test.describe('plain textarea mode (?without-codemirror)', () => {
     await page.getByRole('button', { name: 'Clear' }).click();
     await expect(source).toHaveValue('');
   });
+
+  test('keyboard focus clears the sample text and blur restores it', async ({ page }) => {
+    await openPage(page, 'without-codemirror');
+    const source = page.locator('#source');
+    await expect(source).toHaveValue(DEFAULT_TEXT);
+    await source.focus();
+    await expect(source).toHaveValue('');
+    await source.blur();
+    await expect(source).toHaveValue(DEFAULT_TEXT);
+    // Text the user typed is kept on blur.
+    await source.focus();
+    await page.keyboard.type('x=1');
+    await source.blur();
+    await expect(source).toHaveValue('x=1');
+  });
+
+  test('ctrl+enter beautifies the textarea', async ({ page }) => {
+    await openPage(page, 'without-codemirror');
+    const source = page.locator('#source');
+    await source.fill('if(a){b()}');
+    await source.press('Control+Enter');
+    await expect(source).toHaveValue('if (a) {\n    b()\n}');
+  });
+
+  test('Select All, Copy and Clear work on the textarea', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await openPage(page, 'without-codemirror');
+    const source = page.locator('#source');
+    await source.fill('a();\nb();');
+    await page.getByRole('button', { name: 'Select All' }).click();
+    await expect.poll(() => editorSelection(page)).toBe('a();\nb();');
+
+    await page.getByRole('button', { name: 'Copy to Clipboard' }).click();
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('a();\nb();');
+
+    await page.getByRole('button', { name: 'Clear' }).click();
+    await expect(source).toHaveValue('');
+    // Clear moves focus to the textarea without restoring the sample text.
+    await expect(source).toBeFocused();
+    await expect(source).toHaveValue('');
+  });
 });
 
 test.describe('in-page test runner', () => {
