@@ -1,54 +1,18 @@
-﻿# Security Policy
+# Security Policy
 
-## Reporting a Vulnerability
+## Reporting a vulnerability
 
-We take security vulnerabilities seriously. If you believe you've discovered a security issue in js-beautify, please report it responsibly using GitHub's Private Vulnerability Reporting feature.
+Please don't report security problems in public issues. Instead, [report them privately on GitHub](https://github.com/beautifier/js-beautify/security/advisories/new).
 
-### How to Report
+Please include:
 
-**DO NOT** open a public GitHub issue for security vulnerabilities.
+- What the problem is and what an attacker could do with it
+- Steps to reproduce it, or a small example
+- The affected version, and whether it's the JavaScript package, the Python package, or the website
+- A suggested fix, if you have one
 
-Instead, use the private reporting feature:
-1. Go to the [Security tab](../../security/advisories)
-2. Click "Report a vulnerability"
-3. Fill out the form with details of the vulnerability
-4. Submit your report
+## What to expect
 
-This creates a private communication channel between you and the maintainers.
+js-beautify is maintained by volunteers. We'll respond as soon as we can, and work with you on a fix and on when to publish the details. Once a fix is released we'll publish a security advisory, and credit you unless you'd rather we didn't.
 
-### What to Include in Your Report
-
-Please provide:
-- Description of the vulnerability
-- Steps to reproduce (or proof-of-concept)
-- Affected versions
-- Suggested remediation (if you have one)
-- Your contact information (optional)
-
-### Response Timeline
-
-- **Initial Response**: Within 48 hours of submission
-- **Updates**: We'll keep you informed of progress toward a fix
-- **Disclosure Coordination**: We'll work with you on timing for public disclosure
-
-### Security Best Practices
-
-When using js-beautify:
-- Keep the package updated to the latest version
-- Validate and sanitize all input data before beautifying
-- Don't beautify untrusted code or markup in security-critical contexts
-
-## Security Advisories
-
-Once a vulnerability is patched:
-- We'll publish a security advisory on GitHub
-- Release notes will credit the researcher (unless requested otherwise)
-- Users will be notified via GitHub's security alerts
-
-## Questions?
-
-For questions about this policy, please open a regular (non-security) GitHub issue.
-
----
-
-Thank you for helping keep js-beautify secure! 🙏
+Fixes are made in the latest release, so please check that the problem still happens there.
