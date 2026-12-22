@@ -404,7 +404,8 @@ Output.prototype.ensure_empty_line_above = function(starts_with, ends_with) {
   var index = this.__lines.length - 2;
   while (index >= 0) {
     var potentialEmptyLine = this.__lines[index];
-    if (potentialEmptyLine.is_empty()) {
+    if (potentialEmptyLine.is_empty() || potentialEmptyLine.item(-1) === '{') {
+      // already separated, or first item in a block: no empty line needed
       break;
     } else if (potentialEmptyLine.item(0).indexOf(starts_with) !== 0 &&
       potentialEmptyLine.item(-1) !== ends_with) {

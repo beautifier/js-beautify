@@ -294,8 +294,7 @@ exports.test_data = {
         separator1: ' ',
         curly_separator: ' ',
         curly_separator2: ' ',
-        new_rule: '\n',
-        first_nested_rule: ''
+        new_rule: '\n'
       }, {
         options: [
           { name: 'selector_separator_newline', value: 'false' },
@@ -306,8 +305,7 @@ exports.test_data = {
         separator1: ' ',
         curly_separator: ' ',
         curly_separator2: ' ',
-        new_rule: '',
-        first_nested_rule: ''
+        new_rule: ''
       }, {
         options: [
           { name: 'selector_separator_newline', value: 'false' },
@@ -319,8 +317,7 @@ exports.test_data = {
         separator1: ' ',
         curly_separator: ' ',
         curly_separator2: ' ',
-        new_rule: '',
-        first_nested_rule: ''
+        new_rule: ''
       }, {
         options: [
           { name: 'selector_separator_newline', value: 'true' },
@@ -331,8 +328,7 @@ exports.test_data = {
         separator1: '\\n\    ',
         curly_separator: ' ',
         curly_separator2: ' ',
-        new_rule: '\n',
-        first_nested_rule: '\n' // bug #1489
+        new_rule: '\n'
       }, {
         options: [
           { name: 'selector_separator_newline', value: 'true' },
@@ -343,8 +339,7 @@ exports.test_data = {
         separator1: '\\n\    ',
         curly_separator: ' ',
         curly_separator2: ' ',
-        new_rule: '',
-        first_nested_rule: ''
+        new_rule: ''
       }, {
         options: [
           { name: 'selector_separator_newline', value: 'true' },
@@ -391,16 +386,14 @@ exports.test_data = {
           output: '@media print{{curly_separator}}{\n    .tab{{curly_separator2}}{}\n}'
         },
         {
-          comment: 'This is bug #1489',
           input: '@media print {.tab,.bat{}}',
-          output: '@media print{{curly_separator}}{\n{{first_nested_rule}}    .tab,{{separator1}}.bat{{curly_separator2}}{}\n}'
+          output: '@media print{{curly_separator}}{\n    .tab,{{separator1}}.bat{{curly_separator2}}{}\n}'
         },
         {
-          comment: 'This is bug #1489',
           input: '@media print {// comment\n//comment 2\n.bat{}}',
           output: [
             '@media print{{curly_separator}}{',
-            '{{new_rule}}    // comment',
+            '    // comment',
             '    //comment 2',
             '    .bat{{curly_separator2}}{}',
             '}'
