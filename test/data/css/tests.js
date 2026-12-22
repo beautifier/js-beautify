@@ -392,11 +392,11 @@ exports.test_data = {
         },
         {
           comment: 'Media query range operators should preserve spaces on both sides',
-          unchanged: '@media (width >= 90rem) {\n    .foo {}\n}'
+          unchanged: '@media (width >= 90rem){{curly_separator}}{\n    .foo{{curly_separator2}}{}\n}'
         },
         {
           comment: 'Media query range operators should preserve spaces on both sides',
-          unchanged: '@media (width <= 90rem) {\n    .foo {}\n}'
+          unchanged: '@media (width <= 90rem){{curly_separator}}{\n    .foo{{curly_separator2}}{}\n}'
         },
         {
           comment: 'Media query range operators - minified input should have spaces enforced around operator',
@@ -407,6 +407,20 @@ exports.test_data = {
           comment: 'Media query range operators - minified input should have spaces enforced around operator',
           input: '@media (width<=90rem){.foo{}}',
           output: '@media (width <= 90rem){{curly_separator}}{\n    .foo{{curly_separator2}}{}\n}'
+        },
+        {
+          comment: 'Media query range operators - both operators in one range',
+          input: '@media (400px<=width<=700px){.foo{}}',
+          output: '@media (400px <= width <= 700px){{curly_separator}}{\n    .foo{{curly_separator2}}{}\n}'
+        },
+        {
+          comment: 'Media query range operators - already spaced range stays unchanged',
+          unchanged: '@media (400px <= width <= 700px){{curly_separator}}{\n    .foo{{curly_separator2}}{}\n}'
+        },
+        {
+          comment: 'Range operator inside parentheses in a Less guard',
+          input: '.a when (@x>=1){.b{}}',
+          output: '.a when (@x >= 1){{curly_separator}}{\n    .b{{curly_separator2}}{}\n}'
         },
         {
           comment: 'This is bug #1489',
