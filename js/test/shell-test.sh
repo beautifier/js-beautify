@@ -231,6 +231,15 @@ test_cli_js_beautify()
     BRACKETS_DIR="$TEST_TEMP/brackets [123]"
     mkdir -p "$BRACKETS_DIR"
     cp $TEST_TEMP/js-beautify-n.js "$BRACKETS_DIR/file.js"
+    # TEMP-DEBUG-BEGIN
+    DBGJS='var fs=require("fs");var a=process.argv[1];console.log("DBG argv=["+a+"] exists="+fs.existsSync(a)+" cwd="+process.cwd())'
+    node -e "$DBGJS" "$BRACKETS_DIR/file.js"
+    node -e "$DBGJS" "$TEST_TEMP/js-beautify-n.js"
+    node -e "$DBGJS" "$TEST_TEMP/src/*.js"
+    node -e "$DBGJS" "$TEST_TEMP/src/cli.js"
+    (cd "$TEST_TEMP" && node -e "$DBGJS" "brackets [123]/file.js")
+    echo "DBG CLI_SCRIPT=$CLI_SCRIPT TEST_TEMP=$TEST_TEMP MSYSTEM=$MSYSTEM"
+    # TEMP-DEBUG-END
     $CLI_SCRIPT "$BRACKETS_DIR/file.js" -o "$BRACKETS_DIR/file_beautified.js" > /dev/null || {
         echo "[$CLI_SCRIPT_NAME \"$BRACKETS_DIR/file.js\"] Return code should be success for an existing path with glob characters."
         cleanup 1
