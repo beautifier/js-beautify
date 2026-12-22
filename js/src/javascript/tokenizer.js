@@ -70,6 +70,12 @@ var number_pattern = /0[xX][0123456789abcdefABCDEF_]*n?|0[oO][01234567_]*n?|0[bB
 
 var digit = /[0-9]/;
 
+// Since ES2019, U+2028 and U+2029 are allowed unescaped in string literals and
+// are part of the value of template literals, so only CR and LF end a string
+// or are normalized inside one.
+var string_newline = /[\n\r]/;
+var all_string_line_breaks = /\r\n|[\n\r]/g;
+
 // Dot "." must be distinguished from "..." and decimal
 var dot_pattern = /[^\d\.]/;
 
@@ -127,8 +133,8 @@ var Tokenizer = function(input_string, options) {
     include: pattern_reader.starting_with(/#include/).until_after(acorn.lineBreak),
     shebang: pattern_reader.starting_with(/#!/).until_after(acorn.lineBreak),
     xml: pattern_reader.matching(/[\s\S]*?<(\/?)([-a-zA-Z:0-9_.]+|{[^}]+?}|!\[CDATA\[[^\]]*?\]\]|)(\s*{[^}]+?}|\s+[-a-zA-Z:0-9_.]+|\s+[-a-zA-Z:0-9_.]+\s*=\s*('[^']*'|"[^"]*"|{([^{}]|{[^}]+?})+?}))*\s*(\/?)\s*>/),
-    single_quote: templatable.until(/['\\\n\r\u2028\u2029]/),
-    double_quote: templatable.until(/["\\\n\r\u2028\u2029]/),
+    single_quote: templatable.until(/['\\\n\r]/),
+    double_quote: templatable.until(/["\\\n\r]/),
     template_text: templatable.until(/[`\\$]/),
     template_expression: templatable.until(/[`}\\]/)
   };
@@ -359,7 +365,7 @@ Tokenizer.prototype._read_string = function(c) {
       resulting_string += this._input.next();
     }
 
-    resulting_string = resulting_string.replace(acorn.allLineBreaks, '\n');
+    resulting_string = resulting_string.replace(all_string_line_breaks, '\n');
 
     return this._create_token(TOKEN.STRING, resulting_string);
   }
@@ -550,7 +556,7 @@ Tokenizer.prototype._read_string_recursive = function(delimiter, allow_unescaped
   while (this._input.hasNext()) {
     next = this._input.next();
     if (next === delimiter ||
-      (!allow_unescaped_newlines && acorn.newline.test(next))) {
+      (!allow_unescaped_newlines && string_newline.test(next))) {
       this._input.back();
       break;
     } else if (next === '\\' && this._input.hasNext()) {
