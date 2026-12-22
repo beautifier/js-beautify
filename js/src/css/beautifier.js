@@ -187,7 +187,7 @@ Beautifier.prototype.beautify = function() {
 
   this._ch = null;
   var parenLevel = 0;
-
+  var bracketLevel = 0; // Tracks nested square brackets; reset at '{', '}' and ';'
   var insideRule = false;
   // This is the value side of a property value pair (blue in the following ex)
   // label { content: blue }
@@ -308,6 +308,7 @@ Beautifier.prototype.beautify = function() {
       this.preserveSingleSpace(isAfterSpace);
       this.print_string(this._ch + this.eatString('}'));
     } else if (this._ch === '{') {
+      bracketLevel = 0;
       if (insidePropertyValue) {
         insidePropertyValue = false;
         this.outdent();
@@ -351,6 +352,7 @@ Beautifier.prototype.beautify = function() {
       this.eatWhitespace(true);
       this._output.add_new_line();
     } else if (this._ch === '}') {
+      bracketLevel = 0;
       this.outdent();
       this._output.add_new_line();
       if (previous_ch === '{') {
@@ -424,6 +426,7 @@ Beautifier.prototype.beautify = function() {
       this.print_string(this._ch + this.eatString(this._ch));
       this.eatWhitespace(true);
     } else if (this._ch === ';') {
+      bracketLevel = 0;
       insideNonSemiColonValues = false;
       if (parenLevel === 0) {
         if (insidePropertyValue) {
@@ -497,11 +500,19 @@ Beautifier.prototype.beautify = function() {
       this.print_string(this._ch);
     } else if (this._ch === ',') {
       this.print_string(this._ch);
-      this.eatWhitespace(true);
-      if (this._options.selector_separator_newline && (!insidePropertyValue || insideScssMap) && parenLevel === 0 && !insideNonNestedAtRule) {
-        this._output.add_new_line();
+      if (bracketLevel > 0) {
+        // Inside [...] (Tailwind arbitrary values, SCSS lists): keep one space
+        // if the source had whitespace after the comma, otherwise none. Never add a newline.
+        if (this.eatWhitespace()) {
+          this._output.space_before_token = true;
+        }
       } else {
-        this._output.space_before_token = true;
+        this.eatWhitespace(true);
+        if (this._options.selector_separator_newline && (!insidePropertyValue || insideScssMap) && parenLevel === 0 && !insideNonNestedAtRule) {
+          this._output.add_new_line();
+        } else {
+          this._output.space_before_token = true;
+        }
       }
     } else if ((this._ch === '>' || this._ch === '<') && parenLevel > 0 && this._input.peek() === '=') {
       // Media query range operator: >= or <=
@@ -530,10 +541,12 @@ Beautifier.prototype.beautify = function() {
         }
       }
     } else if (this._ch === ']') {
+      bracketLevel = Math.max(0, bracketLevel - 1);
       this.print_string(this._ch);
     } else if (this._ch === '[') {
       this.preserveSingleSpace(isAfterSpace);
       this.print_string(this._ch);
+      bracketLevel++;
     } else if (this._ch === '=') { // no whitespace before or after
       if (previous_ch === '=' || previous_ch === '!' || previous_ch === '<' || previous_ch === '>') {
         // scss comparison operators (==, !=, <=, >=) keep the space after them

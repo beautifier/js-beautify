@@ -206,6 +206,7 @@ class Beautifier:
 
         self._ch = None
         parenLevel = 0
+        bracketLevel = 0  # Tracks nested square brackets; reset at '{', '}' and ';'
 
         insideRule = False
         insidePropertyValue = False
@@ -319,6 +320,7 @@ class Beautifier:
                 self.preserveSingleSpace(isAfterSpace)
                 self.print_string(self._ch + self.eatString("}"))
             elif self._ch == "{":
+                bracketLevel = 0
                 if insidePropertyValue:
                     insidePropertyValue = False
                     self.outdent()
@@ -363,6 +365,7 @@ class Beautifier:
                 self.eatWhitespace(True)
                 self._output.add_new_line()
             elif self._ch == "}":
+                bracketLevel = 0
                 self.outdent()
                 self._output.add_new_line()
                 if previous_ch == "{":
@@ -431,6 +434,7 @@ class Beautifier:
                 self.print_string(self._ch + self.eatString(self._ch))
                 self.eatWhitespace(True)
             elif self._ch == ";":
+                bracketLevel = 0
                 insideNonSemiColonValues = False
                 if parenLevel == 0:
                     if insidePropertyValue:
@@ -501,16 +505,23 @@ class Beautifier:
                 self.print_string(self._ch)
             elif self._ch == ",":
                 self.print_string(self._ch)
-                self.eatWhitespace(True)
-                if (
-                    self._options.selector_separator_newline
-                    and (not insidePropertyValue or insideScssMap)
-                    and parenLevel == 0
-                    and not insideNonNestedAtRule
-                ):
-                    self._output.add_new_line()
+                if bracketLevel > 0:
+                    # Inside [...] (Tailwind arbitrary values, SCSS lists): keep one
+                    # space if the source had whitespace after the comma, otherwise
+                    # none. Never add a newline.
+                    if self.eatWhitespace():
+                        self._output.space_before_token = True
                 else:
-                    self._output.space_before_token = True
+                    self.eatWhitespace(True)
+                    if (
+                        self._options.selector_separator_newline
+                        and (not insidePropertyValue or insideScssMap)
+                        and parenLevel == 0
+                        and not insideNonNestedAtRule
+                    ):
+                        self._output.add_new_line()
+                    else:
+                        self._output.space_before_token = True
             elif (
                 (self._ch == ">" or self._ch == "<")
                 and parenLevel > 0
@@ -543,10 +554,12 @@ class Beautifier:
                     if self._ch and bool(whitespaceChar.search(self._ch)):
                         self._ch = ""
             elif self._ch == "]":
+                bracketLevel = max(0, bracketLevel - 1)
                 self.print_string(self._ch)
             elif self._ch == "[":
                 self.preserveSingleSpace(isAfterSpace)
                 self.print_string(self._ch)
+                bracketLevel += 1
             elif self._ch == "=":
                 # no whitespace before or after
                 if previous_ch in ("=", "!", "<", ">"):

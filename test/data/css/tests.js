@@ -2119,6 +2119,48 @@ exports.test_data = {
           '    @apply flex flex-col lg:flex-row space-y-3 lg:space-x-12 items-start;',
           '}'
         ]
+      }, {
+        unchanged: [
+          '.btn {',
+          '    @apply relative [transition:box-shadow_120ms_ease,transform_120ms_ease] font-bold;',
+          '}'
+        ]
+      }, {
+        comment: 'Tailwind arbitrary value without whitespace after the comma stays unchanged',
+        unchanged: [
+          '.btn {',
+          '    @apply [mask-image:linear-gradient(to_right,transparent,black)] [&_p]:mt-4;',
+          '}'
+        ]
+      }, {
+        comment: 'SCSS bracketed list keeps the space after commas',
+        unchanged: '$grid: [a, b, c];'
+      }, {
+        comment: 'CSS grid line names keep the space after commas',
+        unchanged: [
+          '.a {',
+          '    grid-template-columns: [full-start, main-start] 1fr [main-end, full-end];',
+          '}'
+        ]
+      }, {
+        comment: 'Nested brackets: whitespace after a comma is kept or omitted as in the source',
+        unchanged: '$list: [[a, b],[c,d], e];'
+      }, {
+        comment: 'A newline after a comma inside brackets becomes a single space, never a line break',
+        input: '$grid: [a,\n    b,\n    c];',
+        output: '$grid: [a, b, c];'
+      }, {
+        comment: 'An unclosed bracket does not affect the rest of the file',
+        input: '.a{$x: [a,b;}\n.b,.c{margin:0 auto}\n.d{$y: [p, q];color:red}',
+        output: '.a {\n    $x: [a,b;\n}\n.b,\n.c {\n    margin: 0 auto\n}\n.d {\n    $y: [p, q];\n    color: red\n}'
+      }, {
+        comment: 'Attribute selectors still break after the comma',
+        input: 'a[b="1,2"],c{color:red}',
+        output: 'a[b="1,2"],\nc {\n    color: red\n}'
+      }, {
+        comment: 'Attribute selectors with unquoted values still break after the comma',
+        input: 'a[b=x],c[d],e{color:red}',
+        output: 'a[b=x],\nc[d],\ne {\n    color: red\n}'
       }]
     }, {
 
