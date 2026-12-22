@@ -1,0 +1,13 @@
+{
+  "bitwise": true,
+  "curly": true,
+  "eqeqeq": true,
+  "noarg": true,
+  "nocomma": true,
+  "browser": true,
+  "nonbsp": true,
+  "nonew": true,
+  "unused": true,
+  "esversion": 11,
+  "module": true
+}

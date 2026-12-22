@@ -5,7 +5,7 @@ var the = {
   beautifier_file: window.location.href.match(/debug/) ? 'beautifier' : './beautifier.min',
   beautifier: null,
   beautify_in_progress: false,
-  editor: null // codemirror editor
+  editor: null // code editor (see web/src/editor.js)
 };
 
 requirejs.config({
@@ -37,7 +37,7 @@ function set_editor_mode() {
     } else if (language === 'css') {
       mode = 'css';
     }
-    the.editor.setOption("mode", mode);
+    the.editor.setMode(mode);
   }
 }
 
@@ -74,6 +74,7 @@ function read_settings_from_cookie() {
   $('#keep-array-indentation').prop('checked', Cookies.get('keep-array-indentation') === 'on');
   $('#break-chained-methods').prop('checked', Cookies.get('break-chained-methods') === 'on');
   $('#indent-scripts').val(any(Cookies.get('indent-scripts'), 'normal'));
+  $('#wrap-attributes').val(any(Cookies.get('wrap-attributes'), 'auto'));
   $('#additional-options').val(any(Cookies.get('additional-options'), '{}'));
   $('#space-before-conditional').prop('checked', Cookies.get('space-before-conditional') !== 'off');
   $('#wrap-line-length').val(any(Cookies.get('wrap-line-length'), '0'));
@@ -104,6 +105,7 @@ function store_settings_to_cookie() {
   Cookies.set('end-with-newline', $('#end-with-newline').prop('checked') ? 'on' : 'off', opts);
   Cookies.set('wrap-line-length', $('#wrap-line-length').val(), opts);
   Cookies.set('indent-scripts', $('#indent-scripts').val(), opts);
+  Cookies.set('wrap-attributes', $('#wrap-attributes').val(), opts);
   Cookies.set('additional-options', $('#additional-options').val(), opts);
   Cookies.set('indent-inner-html', $('#indent-inner-html').prop('checked') ? 'on' : 'off', opts);
   Cookies.set('comma-first', $('#comma-first').prop('checked') ? 'on' : 'off', opts);
@@ -211,6 +213,7 @@ function beautify() {
   opts.keep_array_indentation = $('#keep-array-indentation').prop('checked');
   opts.break_chained_methods = $('#break-chained-methods').prop('checked');
   opts.indent_scripts = $('#indent-scripts').val();
+  opts.wrap_attributes = $('#wrap-attributes').val();
   opts.brace_style = $('#brace-style').val() + ($('#brace-preserve-inline').prop('checked') ? ",preserve-inline" : "");
   opts.space_before_conditional = $('#space-before-conditional').prop('checked');
   opts.unescape_strings = $('#unescape-strings').prop('checked');
@@ -352,36 +355,38 @@ function getSubmitIssueBody(trucate) {
 
 function copyText() {
   if (the.editor) {
-    the.editor.execCommand('selectAll');
+    the.editor.selectAll();
     var currentText = the.editor.getValue();
     var copyArea = $('<textarea />')
       .text(currentText)
-      .attr('readonly', '')
+      .attr('readonly', 'readonly')
       .css({ 'position': 'absolute', 'left': '-9999px' });
 
     $('body').append(copyArea);
-    copyArea.select();
+    copyArea.trigger('select');
     document.execCommand('copy');
     copyArea.remove();
   } else {
-    $('#source').select();
+    $('#source').trigger('select');
     document.execCommand('copy');
   }
 }
 
 function selectAll() {
   if (the.editor) {
-    the.editor.execCommand('selectAll');
+    the.editor.selectAll();
   } else {
-    $('#source').select();
+    $('#source').trigger('select');
   }
 }
 
 function clearAll() {
   if (the.editor) {
     the.editor.setValue('');
+    the.editor.focus();
   } else {
     $('#source').val('');
+    $('#source').trigger('focus');
   }
 }
 
@@ -400,13 +405,19 @@ function changeToFileContent(input) {
   }
 }
 
+function setEditorDarkMode(dark) {
+  if (the.editor) {
+    the.editor.setDark(dark);
+  }
+}
+
 function setPreferredColorScheme() {
   var themeToggleBtn = document.querySelector('#theme-toggle-btn');
   themeToggleBtn.addEventListener('change', switchTheme, false);
   var isPreferredColorSchemeDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
   if (isPreferredColorSchemeDark) {
     themeToggleBtn.checked = true;
-    $('.CodeMirror').addClass('cm-s-darcula');
+    setEditorDarkMode(true);
     $('body').addClass('dark-mode');
     $('.logo').children('img').attr("src", "web/banner-dark.svg");
   }
@@ -414,11 +425,11 @@ function setPreferredColorScheme() {
 
 function switchTheme(themeToggleEvent) {
   if (themeToggleEvent.target.checked) {
-    $('.CodeMirror').addClass('cm-s-darcula');
+    setEditorDarkMode(true);
     $('body').addClass('dark-mode');
     $('.logo').children('img').attr("src", "web/banner-dark.svg");
   } else {
-    $('.CodeMirror').removeClass('cm-s-darcula');
+    setEditorDarkMode(false);
     $('body').removeClass('dark-mode');
     $('.logo').children('img').attr("src", "web/banner-light.svg");
   }
