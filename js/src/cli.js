@@ -180,6 +180,8 @@ var path = require('path'),
         "H": ["--indent_handlebars"],
         "S": ["--indent_scripts"],
         "E": ["--extra_liners"],
+        // no one-character shorthand for "element_brace_style"; accept the dashed form
+        "element-brace-style": ["--element_brace_style"],
         // non-dasherized hybrid shortcuts
         "good-stuff": [
             "--keep_array_indentation",

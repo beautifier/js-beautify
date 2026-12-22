@@ -263,7 +263,6 @@ function Beautifier(source_text, options, js_beautify, css_beautify) {
   this._is_wrap_attributes_aligned_multiple = (this._options.wrap_attributes === 'aligned-multiple');
   this._is_wrap_attributes_preserve = this._options.wrap_attributes.substr(0, 'preserve'.length) === 'preserve';
   this._is_wrap_attributes_preserve_aligned = (this._options.wrap_attributes === 'preserve-aligned');
-  this._is_element_brace_style_collapse = (this._options.element_brace_style === 'collapse');
   this._is_element_brace_style_end_expand = (this._options.element_brace_style === 'end-expand');
 }
 
