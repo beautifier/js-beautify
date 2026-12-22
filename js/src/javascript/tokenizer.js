@@ -511,9 +511,9 @@ function unescape_string(s) {
         // leave 0x00...0x1f escaped
         out += '\\' + matched[0];
       } else if (escaped === 0x2028 || escaped === 0x2029) {
-        // leave line separator (U+2028) and paragraph separator (U+2029) escaped.
-        // Unescaping these embeds a raw line terminator inside the string literal,
-        // which produces invalid/uninterpretable JavaScript.
+        // leave U+2028 LINE SEPARATOR and U+2029 PARAGRAPH SEPARATOR escaped.
+        // They are line terminators, and a raw one inside a string literal is
+        // not valid in older JavaScript (before ES2019) or in JSON-like contexts.
         out += '\\' + matched[0];
       } else if (escaped > 0x10FFFF) {
         // If the escape sequence is out of bounds, keep the original sequence and continue conversion
