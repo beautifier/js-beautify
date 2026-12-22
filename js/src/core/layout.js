@@ -1,0 +1,534 @@
+// Generated from src/layout.ts in the code-layout project. Do not edit here.
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.LaidOutBlock = void 0;
+exports.layout = layout;
+class LaidOutBlock {
+    kind;
+    settings;
+    children = [];
+    gaps = []; // may be fewer than the children: see Gap
+    parent;
+    position; // in the parent's gaps, of the first one after this block
+    depth;
+    forbid;
+    isBelowMinimum; // has fewer separators than minSeparators
+    style;
+    indent;
+    leaves; // every gap in the tree, in order; shared by all blocks
+    firstLeaf; // the one whose text includes this block's first token
+    // True if one of this block's own gaps broke.
+    isBroken = false;
+    // True if one of them was a gap that indents. Only then does the block add
+    // its indent, unless the style has alwaysIndent.
+    isIndented = false;
+    constructor(block, settings, parent, leaves, gapBefore) {
+        this.kind = block.kind;
+        this.settings = settings;
+        this.parent = parent;
+        this.position = parent ? parent.gaps.length : 0;
+        this.depth = parent ? parent.depth + 1 : 0;
+        this.forbid = block.breakInside === 'forbid' || (parent?.forbid ?? false);
+        this.style = settings.styles[block.kind] ?? {};
+        this.indent = parent ? this.style.indent ?? settings.indent : 0;
+        this.isIndented = this.style.alwaysIndent ?? false;
+        this.leaves = leaves;
+        this.firstLeaf = parent && !gapBefore ? leaves.length - 1 : leaves.length;
+        const { minSeparators } = this.style;
+        this.isBelowMinimum = minSeparators !== undefined &&
+            block.children.filter(child => role(child) === 'separator').length < minSeparators;
+        if (!block.children.length)
+            throw new Error(`Block "${block.kind}" is empty`);
+        for (let i = 0; i < block.children.length; i++) {
+            const child = block.children[i];
+            const gap = i > 0 ? this.#addGap(block.children, i) : parent ? gapBefore : this.#startGap(child);
+            if (isBlock(child)) {
+                this.children.push(new LaidOutBlock(child, settings, this, leaves, gap));
+                continue;
+            }
+            this.children.push(child);
+            if (gap) {
+                gap.text = child.text;
+                leaves.push(gap);
+            }
+            else {
+                leaves[leaves.length - 1].text += child.text;
+            }
+        }
+    }
+    // True if any newline falls inside this block. A block where this is false
+    // is what a line-based printer would call a line, or part of one.
+    get isMultiline() {
+        return this.isBroken ||
+            this.gaps.some(gap => gap.next.commentsBefore?.some(c => c.text.includes('\n'))) ||
+            this.children.some(c => c instanceof LaidOutBlock ? c.isMultiline : c.text.includes('\n'));
+    }
+    // The indent for lines that start directly inside this block.
+    get innerIndent() {
+        const merged = this.style.indentMode === 'merged' && this.parent?.isIndented;
+        return this.outerIndent + (this.isIndented && !merged ? this.indent : 0);
+    }
+    // The indent this block starts from; also used for its closing token.
+    get outerIndent() {
+        let parent = this.parent;
+        if (this.style.indentMode === 'shared') {
+            while (parent && this.#opensOnSameLineAs(parent))
+                parent = parent.parent;
+        }
+        return parent?.innerIndent ?? 0;
+    }
+    toString() {
+        const printer = new Printer();
+        write(this.leaves, 0, this.settings, printer);
+        return printer.output;
+    }
+    isInside(other) {
+        let block = this;
+        while (block && block.depth > other.depth)
+            block = block.parent;
+        return block === other;
+    }
+    // Whether the line this block ends on goes on to a gap that may break in a
+    // block further out.
+    hasOuterBreakAfter() {
+        let block = this;
+        while (block.parent) {
+            const { gaps } = block.parent;
+            for (let i = block.position; i < gaps.length; i++) {
+                if (gaps[i].broken)
+                    return false;
+                if (canBreak(gaps[i]))
+                    return true;
+            }
+            block = block.parent;
+        }
+        return false;
+    }
+    #opensOnSameLineAs(ancestor) {
+        for (let i = this.firstLeaf; i > ancestor.firstLeaf; i--) {
+            if (this.leaves[i].broken)
+                return false;
+        }
+        return true;
+    }
+    #startGap(first) {
+        return {
+            owner: this, index: 0, next: firstToken(first), text: '', role: undefined, afterOpen: false,
+            style: commentsOnly, flat: '', forbidden: true, fixed: false, broken: false,
+        };
+    }
+    // Returns null if the child joins the text before it. Runs for every token,
+    // so it avoids creating anything but the gap itself.
+    #addGap(siblings, i) {
+        const previous = siblings[i - 1];
+        const child = siblings[i];
+        const previousRole = role(previous);
+        const childRole = role(child);
+        const style = this.#gapStyle(previous, previousRole, child, childRole) ?? unstyled;
+        const next = firstToken(child);
+        const required = edgeHas(previous, 'breakAfter', 'require') || edgeHas(child, 'breakBefore', 'require');
+        const forbidden = this.forbid || edgeHas(previous, 'breakAfter', 'forbid') || edgeHas(child, 'breakBefore', 'forbid');
+        if (required && forbidden) {
+            throw new Error(`Break in "${this.kind}" block is both required and forbidden`);
+        }
+        const rule = style.break;
+        const flat = next.spaceBefore === 'require' ? ' ' : style.flat ?? (next.spaceBefore ? ' ' : '');
+        const mustBreak = !forbidden && (required || rule === 'always' ||
+            (style.preserve && (hasNewline(next) || this.#newlineAcrossSeparator(siblings, i))));
+        // Not 'group' or 'ifBroken': another gap in the block can make those break.
+        const canNeverBreak = forbidden || rule === 'never' || (rule === 'fill' && this.settings.width === Infinity);
+        if (canNeverBreak && !mustBreak && !next.commentsBefore?.length) {
+            const isEnd = childRole === 'close' && !this.parent && next.text === '';
+            if (!isEnd)
+                this.leaves[this.leaves.length - 1].text += flat;
+            return null;
+        }
+        const gap = {
+            owner: this,
+            index: this.leaves.length,
+            next,
+            text: '',
+            role: childRole,
+            afterOpen: previousRole === 'open',
+            style,
+            flat,
+            forbidden,
+            fixed: false,
+            broken: false,
+        };
+        gap.fixed = mustBreak || needsNewline(gap) || (!forbidden && hasOwnLineComment(gap));
+        if (gap.fixed)
+            breakGap(gap);
+        this.gaps.push(gap);
+        return gap;
+    }
+    #gapStyle(previous, previousRole, next, nextRole) {
+        if (nextRole === 'close') {
+            if (previousRole !== 'open')
+                return this.style.beforeClose;
+            const hasComments = !!firstToken(next).commentsBefore?.length;
+            return hasComments && this.style.afterOpen?.preserve ? commentsOnly : emptyBlock;
+        }
+        if (previousRole === 'open')
+            return this.style.afterOpen;
+        if (nextRole === 'separator')
+            return this.#separatorStyle(next, 'before');
+        if (previousRole === 'separator')
+            return this.#separatorStyle(previous, 'after');
+        const { styles } = this.settings;
+        return (isBlock(next) ? styles[next.kind]?.before : undefined) ??
+            (isBlock(previous) ? styles[previous.kind]?.after : undefined) ??
+            this.style.between;
+    }
+    #separatorStyle(separator, side) {
+        const style = this.style.separators?.[separator.kind ?? '']?.[side] ??
+            (side === 'before' ? this.style.beforeSeparator : this.style.afterSeparator);
+        return style && this.isBelowMinimum ? { ...style, break: 'never' } : style;
+    }
+    // `a\n&& b` becomes `a &&\nb` if the style only breaks after `&&`. If the
+    // other side could break too, a newline there belongs to that side.
+    #newlineAcrossSeparator(siblings, i) {
+        const isBefore = role(siblings[i]) === 'separator';
+        const separator = isBefore ? i : i - 1;
+        const left = isBefore ? separator : separator - 1; // the gap on the other
+        const right = left + 1; //                            side is between these
+        if (role(siblings[separator]) !== 'separator' || left < 0 || right >= siblings.length ||
+            role(siblings[left]) === 'open' || role(siblings[right]) === 'close') {
+            return false;
+        }
+        const style = this.#separatorStyle(siblings[separator], isBefore ? 'after' : 'before');
+        const next = firstToken(siblings[right]);
+        return !style?.preserve && (style?.break ?? 'never') === 'never' &&
+            !next.commentsBefore?.length && hasNewline(next);
+    }
+}
+exports.LaidOutBlock = LaidOutBlock;
+const unstyled = { break: 'never' };
+const emptyBlock = { break: 'never', flat: '' };
+const commentsOnly = { ...emptyBlock, preserve: true };
+function canBreak(gap) {
+    if (gap.broken || gap.forbidden)
+        return false;
+    const rule = gap.style.break;
+    return (rule === 'fill' || rule === 'group') && !isEndOfInput(gap);
+}
+function breakGap(gap) {
+    gap.broken = true;
+    gap.owner.isBroken = true;
+    if (indents(gap))
+        gap.owner.isIndented = true;
+}
+function indents(gap) {
+    return gap.style.indent !== false;
+}
+function layout(root, settings) {
+    const leaves = [];
+    const result = new LaidOutBlock(root, settings, null, leaves, null);
+    const owners = new Set(leaves.map(gap => gap.owner));
+    for (;;) {
+        for (const owner of owners)
+            breakTogether(owner);
+        fit(leaves, settings);
+        // Formatting this output again would preserve these breaks, which can make
+        // other breaks unnecessary. Settle that now, so that a second run is a no-op.
+        const kept = leaves.filter(gap => gap.broken && !gap.fixed && gap.style.preserve);
+        if (!kept.length)
+            return result;
+        for (const gap of kept)
+            gap.fixed = true;
+        for (const owner of owners) {
+            owner.isBroken = false;
+            owner.isIndented = owner.style.alwaysIndent ?? false;
+        }
+        for (const gap of leaves) {
+            gap.broken = false;
+            if (gap.fixed)
+                breakGap(gap);
+        }
+    }
+}
+// Breaks gaps until every line fits, or has no gap left that may break.
+function fit(leaves, settings) {
+    let start = 0;
+    for (;;) {
+        const fitter = new Fitter(settings);
+        write(leaves, start, settings, fitter);
+        const choice = fitter.choice;
+        if (!choice)
+            return;
+        const { owner } = choice;
+        const { isBroken: wasBroken, isIndented: wasIndented } = owner;
+        breakGap(choice);
+        // A break can only affect the block that owns it: its indent, and the gaps
+        // that break together. Lines before that block are already done, so go back
+        // no further than the line it starts on.
+        const brokeMore = (!wasBroken || choice.style.break === 'group') && breakTogether(owner);
+        const changed = brokeMore || owner.isIndented !== wasIndented;
+        start = changed ? owner.firstLeaf : choice.index - 1;
+        while (start > 0 && !leaves[start].broken)
+            start--;
+    }
+}
+// If one 'group' gap in a block breaks, for any reason, they all do. Returns
+// whether this broke any more gaps.
+function breakTogether(owner) {
+    if (!owner.isBroken)
+        return false;
+    const groupBroke = owner.gaps.some(gap => gap.broken && gap.style.break === 'group');
+    let changed = false;
+    for (const gap of owner.gaps) {
+        if (gap.broken || gap.forbidden)
+            continue;
+        const rule = gap.style.break;
+        if (rule === 'ifBroken' || (rule === 'group' && groupBroke)) {
+            breakGap(gap);
+            changed = true;
+        }
+    }
+    return changed;
+}
+class Printer {
+    output = '';
+    done = false;
+    newline(indent) { this.output += '\n' + ' '.repeat(indent); }
+    text(text) { this.output += text; }
+    lineComment(text) { this.output += text; }
+    gap() { }
+}
+// Finds the first line that is too long and picks the next gap to break in it.
+class Fitter {
+    choice;
+    done = false;
+    #settings;
+    #width = 0; // without a trailing end-of-line comment
+    #candidates = [];
+    #shallowest; // owner among the candidates
+    #fallback; // used if there are no candidates
+    #isSettled = false; // later gaps on this line cannot change the choice
+    constructor(settings) {
+        this.#settings = settings;
+    }
+    newline(indent) {
+        this.end();
+        this.#width = indent;
+        this.#candidates = [];
+        this.#shallowest = undefined;
+        this.#fallback = undefined;
+        this.#isSettled = false;
+    }
+    text(text) {
+        this.#width += text.length;
+        // Past the limit, a later gap can only win by belonging to a block further
+        // out. Without this check, wrapping one very long line would take time
+        // proportional to the square of its length.
+        if (this.#width > this.#settings.width && this.#isSettled)
+            this.end();
+    }
+    lineComment() { }
+    gap(gap) {
+        const { width, breakOrder } = this.#settings;
+        const chosen = this.#shallowest;
+        if (gap.style.onlyIfNextFits && !nextFits(gap, width)) {
+            this.#fallback ??= gap;
+            return;
+        }
+        // Past the limit, breaking an unrelated block would not shorten the part
+        // that is too long.
+        if (breakOrder === 'outermost' && this.#width > width && chosen && !chosen.isInside(gap.owner))
+            return;
+        this.#candidates.push({ gap, column: this.#width });
+        if (chosen && gap.owner.depth >= chosen.depth)
+            return;
+        this.#shallowest = gap.owner;
+        this.#isSettled = breakOrder === 'lastFit' || !gap.owner.hasOuterBreakAfter();
+    }
+    end() {
+        const { width, breakOrder } = this.#settings;
+        if (this.done || this.#width <= width)
+            return;
+        let candidates = this.#candidates;
+        if (!candidates.length) {
+            this.choice = this.#fallback;
+            this.done = this.choice !== undefined;
+            return;
+        }
+        if (breakOrder === 'outermost') {
+            let depth = Infinity;
+            for (const { gap } of candidates)
+                depth = Math.min(depth, gap.owner.depth);
+            candidates = candidates.filter(c => c.gap.owner.depth === depth);
+        }
+        this.choice = (candidates.findLast(c => c.column <= width) ?? candidates[0]).gap;
+        this.done = true;
+    }
+}
+// Whether the child after the gap would fit on one line if the gap broke, along
+// with anything that has to stay on the line with it, such as `;`.
+function nextFits(gap, width) {
+    const { owner, index } = gap;
+    const { leaves } = owner;
+    const wasIndented = owner.isIndented;
+    if (indents(gap))
+        owner.isIndented = true;
+    let column = lineIndent(gap);
+    owner.isIndented = wasIndented;
+    for (let i = index; i < leaves.length && column <= width; i++) {
+        const { next, text, flat, broken } = leaves[i];
+        if (i > index) {
+            const isInside = leaves[i].owner.depth > owner.depth;
+            if (broken)
+                return !isInside;
+            if (!isInside && canBreak(leaves[i]))
+                return true;
+            column += flat.length;
+        }
+        for (const comment of next.commentsBefore ?? [])
+            if (!comment.toEndOfLine)
+                column += comment.text.length + 1;
+        if (text.includes('\n'))
+            return false;
+        column += text.length;
+    }
+    return column <= width;
+}
+function lineIndent(gap) {
+    return gap.role === 'close' || !indents(gap) ? gap.owner.outerIndent : gap.owner.innerIndent;
+}
+// Writes out the text and the gaps, from the given leaf on.
+function write(leaves, start, settings, sink) {
+    function append(text, indent = 0) {
+        if (!text.includes('\n'))
+            return sink.text(text);
+        text.split('\n').forEach((part, i) => {
+            if (i > 0)
+                sink.newline(part ? indent : 0);
+            sink.text(part);
+        });
+    }
+    for (let index = start; index < leaves.length && !sink.done; index++) {
+        const gap = leaves[index];
+        const { next, owner } = gap;
+        const isCandidate = canBreak(gap);
+        const comments = next.commentsBefore;
+        if (!comments?.length && !gap.broken) { // the usual case, kept fast
+            if (isCandidate)
+                sink.gap(gap);
+            if (index > 0)
+                sink.text(spacing(gap, 0, 0));
+            append(gap.text);
+            continue;
+        }
+        const pieces = [...(comments ?? []), next];
+        const last = pieces.length - 1;
+        const breaks = newlinePositions(gap);
+        pieces.forEach((piece, i) => {
+            const isToken = i === last;
+            const indent = isToken ? lineIndent(gap) : owner.innerIndent;
+            if (isCandidate && i === optionalPosition(gap))
+                sink.gap(gap);
+            if (breaks.includes(i)) {
+                const preserved = gap.style.preserve ? Math.min((piece.newlinesBefore ?? 0) - 1, settings.maxBlankLines) : 0;
+                const blankLines = i === breaks[0] ? Math.max(preserved, gap.style.blankLines ?? 0) : preserved;
+                for (let n = 0; n < blankLines; n++)
+                    sink.newline(0);
+                sink.newline(indent);
+            }
+            else if (index > 0 || i > 0) {
+                sink.text(spacing(gap, i, last));
+            }
+            const comment = isToken ? undefined : piece;
+            if (comment?.toEndOfLine)
+                sink.lineComment(comment.text);
+            else
+                append(isToken ? gap.text : piece.text, comment?.alignLines ? indent : 0);
+        });
+    }
+    sink.end?.();
+}
+function spacing(gap, i, last) {
+    if (i === last && isEndOfInput(gap))
+        return '';
+    if (last === 0)
+        return gap.flat;
+    if (i === 0)
+        return gap.afterOpen && !gap.next.commentsBefore[0].toEndOfLine ? gap.flat : ' ';
+    if (i === last && gap.role)
+        return gap.flat;
+    return ' ';
+}
+// Which pieces of a gap (its comments, then its token) start a new line.
+function newlinePositions(gap) {
+    const comments = gap.next.commentsBefore ?? [];
+    const last = comments.length;
+    const positions = [];
+    for (let i = 0; i <= last; i++) {
+        const afterLineComment = i > 0 && comments[i - 1].toEndOfLine && !(i === last && isEndOfInput(gap));
+        const newlines = (i === last ? gap.next : comments[i]).newlinesBefore ?? 0;
+        let kept = false;
+        if (gap.index === 0)
+            kept = i > 0 && newlines > 0 && !(i === last && isEndOfInput(gap));
+        else if (i < last)
+            kept = hasOwnLine(gap, i) && !gap.forbidden;
+        else
+            kept = last > 0 && newlines > 0 && gap.broken && !gap.forbidden;
+        if (afterLineComment || kept)
+            positions.push(i);
+    }
+    if (gap.broken && !positions.length)
+        positions.push(optionalPosition(gap));
+    return positions;
+}
+// In `/* c */ b` the comment belongs to `b`, even at the start of a line. It has
+// its own line only if a newline follows it, or it is on a new line after
+// another comment.
+function hasOwnLine(gap, i) {
+    const comments = gap.next.commentsBefore ?? [];
+    if (!comments[i].newlinesBefore)
+        return false;
+    return i > 0 || isEndOfInput(gap) || comments.slice(i).some(c => c.toEndOfLine) ||
+        [...comments.slice(i + 1), gap.next].some(piece => piece.newlinesBefore);
+}
+// Where a newline goes if nothing in the source decides it. A comment stays
+// with whatever it was next to, but never moves away from the item it follows
+// to join a separator or closing token.
+function optionalPosition(gap) {
+    const last = gap.next.commentsBefore?.length ?? 0;
+    return gap.next.newlinesBefore || gap.role ? last : 0;
+}
+// Beats 'forbid': without the newline, the comment would swallow the code.
+function needsNewline(gap) {
+    const comments = gap.next.commentsBefore;
+    if (!comments?.length)
+        return false;
+    return comments.some((c, i) => c.toEndOfLine && !(i === comments.length - 1 && isEndOfInput(gap)));
+}
+// Adapters can end the input with an empty closing token to hold comments.
+function isEndOfInput(gap) {
+    return (gap.role === 'close' || gap.index === 0) && !gap.owner.parent && gap.next.text === '';
+}
+function hasOwnLineComment(gap) {
+    return gap.next.commentsBefore?.some((_, i) => hasOwnLine(gap, i)) ?? false;
+}
+function isBlock(node) {
+    return node.children !== undefined;
+}
+function role(node) {
+    return node.role;
+}
+function hasNewline(token) {
+    return !!token.newlinesBefore || (token.commentsBefore?.some(comment => comment.newlinesBefore) ?? false);
+}
+function firstToken(node) {
+    while (isBlock(node))
+        node = node.children[0];
+    return node;
+}
+// Whether the node, or anything at that edge of it, has the given setting.
+function edgeHas(node, side, value) {
+    while (node[side] !== value) {
+        if (!isBlock(node))
+            return false;
+        node = node.children[side === 'breakBefore' ? 0 : node.children.length - 1];
+    }
+    return true;
+}
