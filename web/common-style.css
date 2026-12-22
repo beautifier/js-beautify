@@ -66,11 +66,10 @@ input[type="checkbox"], select, button {
   font-family: monaco, consolas, "lucida console", "courier new", monospace;
 }
 
-.CodeMirror {
+.cm-editor {
   border: 1px solid #ccc;
   height: 100%;
   font-size: 90%;
-  background: white;
 }
 
 .hide {
@@ -173,7 +172,7 @@ select {
     max-width: 100%;
   }
 
-  .CodeMirror {
+  .cm-editor {
     height: 50vh;
   }
 }
