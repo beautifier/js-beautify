@@ -671,25 +671,22 @@ var TagOpenParserToken = function(options, parent, raw_token) {
       tag_check_match = raw_token.text.match(/^<([^\s>]*)/);
       this.tag_check = tag_check_match ? tag_check_match[1] : '';
     } else {
-      tag_check_match = raw_token.text.match(/^{{~?(?:[\^]|#\*?)?([^\s}]+)/);
-      this.tag_check = tag_check_match ? tag_check_match[1] : '';
+      // "{{", then an optional "~", an optional block symbol, and the tag name
+      tag_check_match = raw_token.text.match(/^{{~?(#[>*]?|\^|\/)?([^\s}]*)/);
+      this.tag_check = tag_check_match ? tag_check_match[2] : '';
 
-      // handle "{{#> myPartial}}" or "{{~#> myPartial}}"
-      if ((raw_token.text.startsWith('{{#>') || raw_token.text.startsWith('{{~#>')) && this.tag_check[0] === '>') {
-        if (this.tag_check === '>' && raw_token.next !== null) {
-          this.tag_check = raw_token.next.text.split(' ')[0];
-        } else {
-          this.tag_check = raw_token.text.split('>')[1];
-        }
-      }
-
-      // handle whitespace before the tag name: "{{ else}}" or "{{~ else}}"
-      if (/^{{~?$/.test(raw_token.text) && raw_token.next) {
+      // with whitespace before the name, the name is in the next token:
+      // "{{ else}}", "{{# if}}", "{{/ if}}", "{{#> myPartial}}"
+      if (!this.tag_check && raw_token.next) {
         this.tag_check = raw_token.next.text.split(/[\s}]/)[0];
       }
 
       // whitespace control is not part of the tag name: "{{else~}}" or "{{/if~}}"
       this.tag_check = this.tag_check.replace(/~$/, '');
+
+      if (tag_check_match && tag_check_match[1] === '/') {
+        this.tag_check = '/' + this.tag_check;
+      }
     }
 
     this.tag_check = this.tag_check.toLowerCase();
@@ -774,7 +771,7 @@ Beautifier.prototype._set_tag_position = function(printer, raw_token, parser_tok
       this._tag_stack.indent_to_tag(['if', 'unless', 'each']);
       parser_token.indent_content = true;
       // Don't add a newline if opening {{#if}} tag is on the current line
-      var foundIfOnCurrentLine = printer.current_line_has_match(/{{#if/);
+      var foundIfOnCurrentLine = printer.current_line_has_match(/{{#\s*if/);
       if (!foundIfOnCurrentLine) {
         printer.print_newline(false);
       }
