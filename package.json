@@ -49,16 +49,6 @@
   "engines": {
     "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
   },
-  "devEngines": {
-    "runtime": {
-      "name": "node",
-      "version": "24.15.0"
-    },
-    "packageManager": {
-      "name": "npm",
-      "version": "11.12.1"
-    }
-  },
   "browserslist": "ie 11",
   "dependencies": {
     "config-chain": "^1.1.13",
