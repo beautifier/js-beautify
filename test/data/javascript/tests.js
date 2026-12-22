@@ -208,6 +208,16 @@ exports.test_data = {
         ]
       }]
     }, {
+      name: "Unescape strings",
+      description: "unescape_strings should not unescape line/paragraph separators, which are line terminators in JavaScript",
+      options: [
+        { name: "unescape_strings", value: "true" }
+      ],
+      tests: [{
+        comment: 'Issue #2141: unescape_strings must not unescape \\\\u2028/\\\\u2029, which would put a raw line terminator inside the string',
+        unchanged: 'i.exports = "\\\\t\\\\n\\\\x0B\\\\f\\\\r \\\\u2028\\\\u2029"'
+      }]
+    }, {
       name: "Test template and continuation strings",
       description: "",
       tests: [
