@@ -688,6 +688,14 @@ var TagOpenParserToken = function(options, parent, raw_token) {
         this.tag_check = raw_token.next.text.split(/[\s}]/)[0];
       }
 
+      // handle whitespace after a block symbol: "{{# if}}", "{{^ if}}", "{{/ if}}",
+      // "{{#> layout}}" or "{{#* inline}}"
+      var block_symbol = raw_token.text.match(/^{{~?(#[>*]?|\^|\/)$/);
+      if (block_symbol && raw_token.next && /^[^*>~}]/.test(raw_token.next.text)) {
+        var block_name = raw_token.next.text.split(/[\s}]/)[0];
+        this.tag_check = block_symbol[1] === '/' ? '/' + block_name : block_name;
+      }
+
       // whitespace control is not part of the tag name: "{{else~}}" or "{{/if~}}"
       this.tag_check = this.tag_check.replace(/~$/, '');
     }
@@ -774,7 +782,7 @@ Beautifier.prototype._set_tag_position = function(printer, raw_token, parser_tok
       this._tag_stack.indent_to_tag(['if', 'unless', 'each']);
       parser_token.indent_content = true;
       // Don't add a newline if opening {{#if}} tag is on the current line
-      var foundIfOnCurrentLine = printer.current_line_has_match(/{{#if/);
+      var foundIfOnCurrentLine = printer.current_line_has_match(/{{#\s*if/);
       if (!foundIfOnCurrentLine) {
         printer.print_newline(false);
       }
