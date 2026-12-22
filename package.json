@@ -53,13 +53,13 @@
   "dependencies": {
     "config-chain": "^1.1.13",
     "editorconfig": "^3.0.2",
-    "glob": "^13.0.6",
+    "glob": "^15.0.8",
     "js-cookie": "^3.0.8",
     "nopt": "^10.0.1"
   },
   "overrides": {
     "diff": "^8.0.4",
-    "serialize-javascript": "^7.0.6"
+    "serialize-javascript": "^7.1.5"
   },
   "devDependencies": {
     "@codemirror/commands": "^6.11.2",
@@ -72,7 +72,7 @@
     "@codemirror/view": "^6.44.3",
     "@lezer/highlight": "^1.2.5",
     "@playwright/test": "^1.66.1",
-    "ansi-regex": "^6.4.0",
+    "ansi-regex": "^6.6.0",
     "benchmark": "^2.1.4",
     "jquery": "^4.1.0",
     "jshint": "^2.13.6",
@@ -80,9 +80,9 @@
     "mocha": "^12.0.3",
     "mustache": "^4.2.0",
     "requirejs": "^2.3.8",
-    "serve": "^14.2.6",
-    "strip-ansi": "^7.2.0",
-    "webpack": "^5.112.0",
-    "webpack-cli": "^7.2.3"
+    "serve": "^14.2.8",
+    "strip-ansi": "^8.0.0",
+    "webpack": "^5.114.1",
+    "webpack-cli": "^7.3.3"
   }
 }
