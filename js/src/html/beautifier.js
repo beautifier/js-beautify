@@ -303,7 +303,11 @@ Beautifier.prototype.beautify = function() {
   var raw_token = tokens.next();
   while (raw_token.type !== TOKEN.EOF) {
 
-    if (raw_token.type === TOKEN.TAG_OPEN || raw_token.type === TOKEN.COMMENT) {
+    // CDATA sections are content, not tags: keep them inline with the text
+    // around them instead of forcing them onto their own line.
+    if (raw_token.type === TOKEN.COMMENT && raw_token.text.startsWith('<![CDATA[')) {
+      parser_token = this._handle_text(printer, raw_token, last_tag_token);
+    } else if (raw_token.type === TOKEN.TAG_OPEN || raw_token.type === TOKEN.COMMENT) {
       parser_token = this._handle_tag_open(printer, raw_token, last_tag_token, last_token, tokens);
       last_tag_token = parser_token;
     } else if ((raw_token.type === TOKEN.ATTRIBUTE || raw_token.type === TOKEN.EQUALS || raw_token.type === TOKEN.VALUE) ||
