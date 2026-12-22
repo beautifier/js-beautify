@@ -65,6 +65,12 @@ number_pattern = re.compile(
 )
 digit = re.compile(r"[0-9]")
 
+# Since ES2019, U+2028 and U+2029 are allowed unescaped in string literals and
+# are part of the value of template literals, so only CR and LF end a string
+# or are normalized inside one.
+string_newline = re.compile(r"[\n\r]")
+all_string_line_breaks = re.compile(r"\r\n|[\n\r]")
+
 
 positionable_operators = frozenset(
     (
@@ -152,8 +158,8 @@ class TokenizerPatterns(BaseTokenizerPatterns):
 
         self.xml = pattern.matching(xmlRegExp)
 
-        self.single_quote = templatable.until(r"['\\\n\r\u2028\u2029]")
-        self.double_quote = templatable.until(r'["\\\n\r\u2028\u2029]')
+        self.single_quote = templatable.until(r"['\\\n\r]")
+        self.double_quote = templatable.until(r'["\\\n\r]')
         self.template_text = templatable.until(r"[`\\$]")
         self.template_expression = templatable.until(r"[`}\\]")
 
@@ -328,7 +334,7 @@ class Tokenizer(BaseTokenizer):
             if self._input.peek() == c:
                 resulting_string += self._input.next()
 
-            resulting_string = re.sub(self.acorn.allLineBreaks, "\n", resulting_string)
+            resulting_string = re.sub(all_string_line_breaks, "\n", resulting_string)
 
             return self._create_token(TOKEN.STRING, resulting_string)
 
@@ -565,7 +571,7 @@ class Tokenizer(BaseTokenizer):
         while self._input.hasNext():
             next = self._input.next()
             if next == delimiter or (
-                not allow_unescaped_newlines and self.acorn.newline.match(next)
+                not allow_unescaped_newlines and string_newline.match(next)
             ):
                 self._input.back()
                 break

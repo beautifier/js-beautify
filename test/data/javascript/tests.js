@@ -268,6 +268,30 @@ exports.test_data = {
         unchanged: 'i.exports = "\\\\t\\\\n\\\\x0B\\\\f\\\\r \\\\u2028\\\\u2029"'
       }]
     }, {
+      name: "Line and paragraph separators in strings",
+      description: "Since ES2019, U+2028 and U+2029 may appear unescaped in string literals. They are part of the string value, not line breaks, and not the file's line ending",
+      tests: [{
+        comment: "in single and double quoted strings",
+        unchanged: [
+          "var a = \"x' + unicode_char(0x2028) + 'y\";",
+          "var b = \\'x' + unicode_char(0x2029) + 'y\\' + c;"
+        ]
+      }, {
+        comment: "in template literals",
+        unchanged: [
+          "var t = `x' + unicode_char(0x2028) + '${a}' + unicode_char(0x2029) + 'y`;",
+          "f(t);"
+        ]
+      }, {
+        comment: "auto eol is not taken from a separator inside a string",
+        unchanged: [
+          "var a = \"x' + unicode_char(0x2028) + 'y\";",
+          "if (a) {",
+          "    b();",
+          "}"
+        ]
+      }]
+    }, {
       name: "Test template and continuation strings",
       description: "",
       tests: [

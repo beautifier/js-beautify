@@ -31,6 +31,8 @@ from .tokenizer import TOKEN
 from .options import BeautifierOptions
 from ..core.output import Output
 
+_eol_line_break = re.compile(r"\r\n|[\r\n]")
+
 
 def default_options():
     return BeautifierOptions()
@@ -189,8 +191,10 @@ class Beautifier:
 
         if self._options.eol == "auto":
             self._options.eol = "\n"
-            if self.acorn.lineBreak.search(js_source_text or ""):
-                self._options.eol = self.acorn.lineBreak.search(js_source_text).group()
+            # Like the css and html beautifiers, only look at CR and LF: U+2028 and
+            # U+2029 can appear inside strings and are not a file's line ending.
+            if _eol_line_break.search(js_source_text or ""):
+                self._options.eol = _eol_line_break.search(js_source_text).group()
 
         baseIndentString = re.search("^[\t ]*", js_source_text).group(0)
         self._last_last_text = ""  # pre-last token text

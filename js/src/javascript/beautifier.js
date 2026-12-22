@@ -81,6 +81,8 @@ var OPERATOR_POSITION = generateMapFromStrings(validPositionValues);
 
 var OPERATOR_POSITION_BEFORE_OR_PRESERVE = [OPERATOR_POSITION.before_newline, OPERATOR_POSITION.preserve_newline];
 
+var eol_line_break = /\r\n|[\r\n]/;
+
 var MODE = {
   BlockStatement: 'BlockStatement', // 'BLOCK'
   Statement: 'Statement', // 'STATEMENT'
@@ -268,8 +270,10 @@ Beautifier.prototype.beautify = function() {
   var eol = this._options.eol;
   if (this._options.eol === 'auto') {
     eol = '\n';
-    if (source_text && acorn.lineBreak.test(source_text || '')) {
-      eol = source_text.match(acorn.lineBreak)[0];
+    // Like the css and html beautifiers, only look at CR and LF: U+2028 and
+    // U+2029 can appear inside strings and are not a file's line ending.
+    if (source_text && eol_line_break.test(source_text || '')) {
+      eol = source_text.match(eol_line_break)[0];
     }
   }
 
