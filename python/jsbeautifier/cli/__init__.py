@@ -39,7 +39,9 @@ from jsbeautifier.javascript.beautifier import Beautifier
 
 __all__ = [
     "MissingInputStreamError",
+    "read_input",
     "process_file",
+    "check_beautified_output",
     "get_filepaths_from_params",
     "integrate_editorconfig_options",
     "write_beautified_output",
@@ -88,7 +90,7 @@ def set_file_editorconfig_opts(filename, js_options):
         print("Error loading EditorConfig.  Ignoring.", file=sys.stderr)
 
 
-def process_file(file_name, opts, beautify_code):
+def read_input(file_name):
     input_string = ""
     if file_name == "-":  # stdin
         if sys.stdin.isatty():
@@ -107,7 +109,25 @@ def process_file(file_name, opts, beautify_code):
         stream = open(file_name, newline="", encoding="UTF-8")
         input_string = stream.read()
 
-    return beautify_code(input_string, opts)
+    return input_string
+
+
+def process_file(file_name, opts, beautify_code):
+    return beautify_code(read_input(file_name), opts)
+
+
+def check_beautified_output(original, pretty, local_options, filepath):
+    """Used by --check: report the input if beautifying would change it.
+
+    Returns True when the input is already beautified. Nothing is written.
+    """
+    if original == pretty:
+        return True
+
+    if not getattr(local_options, "keep_quiet", False):
+        name = "stdin" if filepath == "-" else filepath
+        print("would beautify " + name, file=sys.stdout)
+    return False
 
 
 def mkdir_p(path):
@@ -128,7 +148,8 @@ def isFileDifferent(filepath, expected):
         return True
 
 
-def get_filepaths_from_params(filepath_params, replace):
+def get_filepaths_from_params(filepath_params, replace, unmatched=None):
+    # If a list is passed as `unmatched`, glob patterns that match no files are appended to it.
     filepaths = []
     if not filepath_params or (len(filepath_params) == 1 and filepath_params[0] == "-"):
         # default to stdin
@@ -149,9 +170,12 @@ def get_filepaths_from_params(filepath_params, replace):
             if sys.version_info <= (3, 4):
                 if "**" in filepath_param:
                     raise Exception("Recursive globs not supported on Python <= 3.4.")
-                filepaths.extend(glob.glob(filepath_param))
+                matches = glob.glob(filepath_param)
             else:
-                filepaths.extend(glob.glob(filepath_param, recursive=True))
+                matches = glob.glob(filepath_param, recursive=True)
+            if not matches and unmatched is not None:
+                unmatched.append(filepath_param)
+            filepaths.extend(matches)
         else:
             # not a glob and not a file
             raise OSError(errno.ENOENT, os.strerror(errno.ENOENT), filepath_param)

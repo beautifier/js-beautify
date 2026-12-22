@@ -133,6 +133,7 @@ var path = require('path'),
         "files": ["glob", Array],
         "outfile": path,
         "replace": Boolean,
+        "check": Boolean,
         "quiet": Boolean,
         "type": ["js", "css", "html"],
         "config": path,
@@ -199,6 +200,7 @@ var path = require('path'),
         "o": ["--outfile"],
         "r": ["--replace"],
         "q": ["--quiet"]
+        // no shorthand for "check"
         // no shorthand for "config"
         // no shorthand for "editorconfig"
         // no shorthand for "indent_empty_lines"
@@ -359,6 +361,9 @@ function usage(err) {
         '  -f, --file       Input file(s) (Pass \'-\' for stdin)',
         '  -r, --replace    Write output in-place, replacing input',
         '  -o, --outfile    Write output to file (default stdout)',
+        '  --check          Only check if input is already beautified. Writes nothing,',
+        '                   lists inputs that would change, exits 1 if any would change',
+        '                   or a pattern matches no files',
         '  --config         Path to config file',
         '  --type           [js|css|html] ["js"]',
         '  -q, --quiet      Suppress logging to stdout',
@@ -446,6 +451,14 @@ function processInputSync(filepath) {
 
     var fileType = getOutputType(outfile, filepath, config.type);
 
+    // --check never writes: compare the beautified output with the input instead
+    var onPretty = writePretty;
+    if (config.check) {
+        onPretty = function(err, pretty) {
+            checkPretty(err, pretty, data, filepath, config);
+        };
+    }
+
     if (config.editorconfig) {
         var editorconfig_filepath = filepath;
 
@@ -481,14 +494,14 @@ function processInputSync(filepath) {
             if (data === null) {
                 throw 'Must pipe input or define at least one file.';
             }
-            makePretty(fileType, data, config, outfile, writePretty); // Where things get beautified
+            makePretty(fileType, data, config, outfile, onPretty); // Where things get beautified
         });
 
         input.resume();
 
     } else {
         data = fs.readFileSync(filepath, 'utf8');
-        makePretty(fileType, data, config, outfile, writePretty);
+        makePretty(fileType, data, config, outfile, onPretty);
     }
 }
 
@@ -524,6 +537,24 @@ function writePretty(err, pretty, outfile, config) {
         }
     } else {
         process.stdout.write(pretty);
+    }
+}
+
+// --check handler: report inputs that would change, without writing anything.
+// Uses process.exitCode (not process.exit) so every input is still checked,
+// including stdin, which is read asynchronously.
+
+function checkPretty(err, pretty, original, filepath, config) {
+    if (err) {
+        console.error(err);
+        process.exit(1);
+        return;
+    }
+
+    if (pretty !== original) {
+        process.exitCode = 1;
+        var name = filepath === '-' ? 'stdin' : path.relative(process.cwd(), filepath);
+        logToStdout('would beautify ' + name, config);
     }
 }
 
@@ -647,6 +678,13 @@ function checkFiles(parsed) {
                 absolute: true,
                 ignore: ['**/node_modules/**', '**/.git/**']
             });
+
+            // --check must not silently pass when a pattern matches nothing.
+            // Keep going so the other inputs are still checked.
+            if (parsed.check && !foundFiles.length) {
+                console.error('--check: no files match pattern "' + f + '"');
+                process.exitCode = 1;
+            }
         } else {
             // Input was not a glob, add it to an array so we are able to handle it in the same loop below
             try {
