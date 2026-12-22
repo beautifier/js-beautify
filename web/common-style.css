@@ -210,13 +210,30 @@ select {
 
 #theme-text {
   font-size: 1rem;
+  margin-left: 10px;
+  white-space: nowrap;
 }
 
 #theme-toggle-label {
-  display: flex;
-  justify-content: space-between;
+  align-items: center;
+  display: inline-flex;
   position: relative;
-  width: 125px;
+}
+
+#theme-toggle {
+  display: inline-block;
+  height: 20px;
+  position: relative;
+  width: 40px;
+}
+
+/* Visually hidden, but still focusable and operable by keyboard. */
+#theme-toggle-btn {
+  height: 0;
+  margin: 0;
+  opacity: 0;
+  position: absolute;
+  width: 0;
 }
 
 #theme-toggle-slider {
@@ -228,7 +245,15 @@ select {
   right: 0;
   top: 0;
   transition: .4s;
-  width: 40px;
+}
+
+#theme-toggle-btn:focus-visible+#theme-toggle-slider {
+  outline: 2px solid #0b57d0;
+  outline-offset: 2px;
+}
+
+.dark-mode #theme-toggle-btn:focus-visible+#theme-toggle-slider {
+  outline-color: #8ab4f8;
 }
 
 #theme-toggle-slider:before {
