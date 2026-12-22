@@ -59,7 +59,7 @@
   },
   "overrides": {
     "diff": "^8.0.4",
-    "serialize-javascript": "^7.0.6"
+    "serialize-javascript": "^7.1.5"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
