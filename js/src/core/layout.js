@@ -92,7 +92,7 @@ class LaidOutBlock {
         return parent?.innerIndent ?? 0;
     }
     toString() {
-        const printer = new Printer();
+        const printer = new Printer(this.settings);
         write(this.leaves, 0, this.settings, printer);
         return printer.output;
     }
@@ -128,7 +128,8 @@ class LaidOutBlock {
     #startGap(first) {
         return {
             owner: this, index: 0, next: firstToken(first), text: '', role: undefined, afterOpen: false,
-            style: commentsOnly, flat: '', forbidden: true, fixed: false, broken: false,
+            style: commentsOnly, flat: '', forbidden: true, fixed: false,
+            followsBreaks: false, broken: false,
         };
     }
     // Returns null if the child joins the text before it. Runs for every token,
@@ -149,9 +150,12 @@ class LaidOutBlock {
         const rule = style.break;
         const flat = next.spaceBefore === 'require' ? ' ' : style.flat ?? (next.spaceBefore ? ' ' : '');
         const mustBreak = !forbidden && (required || rule === 'always' ||
-            (style.preserve && (hasNewline(next) || this.#newlineAcrossSeparator(siblings, i))));
-        // Not 'group' or 'ifBroken': another gap in the block can make those break.
-        const canNeverBreak = forbidden || rule === 'never' || (rule === 'fill' && this.settings.width === Infinity);
+            (style.preserve === true && (hasNewline(next) || this.#newlineAcrossSeparator(siblings, i))));
+        const followsBreaks = rule === 'ifBroken' || !!style.alsoIfBroken ||
+            (style.preserve === 'ifBroken' && hasNewline(next));
+        // Not 'group': another gap in the block can make it break.
+        const canNeverBreak = forbidden || (!followsBreaks &&
+            (rule === 'never' || (rule === 'fill' && this.settings.width === Infinity)));
         if (canNeverBreak && !mustBreak && !next.commentsBefore?.length) {
             const isEnd = childRole === 'close' && !this.parent && next.text === '';
             if (!isEnd)
@@ -169,6 +173,7 @@ class LaidOutBlock {
             flat,
             forbidden,
             fixed: false,
+            followsBreaks,
             broken: false,
         };
         gap.fixed = mustBreak || needsNewline(gap) || (!forbidden && hasOwnLineComment(gap));
@@ -181,6 +186,8 @@ class LaidOutBlock {
         if (nextRole === 'close') {
             if (previousRole !== 'open')
                 return this.style.beforeClose;
+            if (this.style.empty)
+                return this.style.empty;
             const hasComments = !!firstToken(next).commentsBefore?.length;
             return hasComments && this.style.afterOpen?.preserve ? commentsOnly : emptyBlock;
         }
@@ -213,7 +220,7 @@ class LaidOutBlock {
         }
         const style = this.#separatorStyle(siblings[separator], isBefore ? 'after' : 'before');
         const next = firstToken(siblings[right]);
-        return !style?.preserve && (style?.break ?? 'never') === 'never' &&
+        return !style?.preserve && !style?.alsoIfBroken && (style?.break ?? 'never') === 'never' &&
             !next.commentsBefore?.length && hasNewline(next);
     }
 }
@@ -254,13 +261,19 @@ function layout(root, settings) {
         fit(leaves, settings);
         // Formatting this output again would preserve these breaks, which can make
         // other breaks unnecessary. Settle that now, so that a second run is a no-op.
-        const kept = leaves.filter(gap => gap.broken && !gap.fixed && gap.style.preserve);
+        const kept = leaves.filter(gap => gap.broken && !gap.fixed &&
+            (gap.style.preserve === true || (gap.style.preserve === 'ifBroken' && !gap.followsBreaks)));
         if (!kept.length)
             return result;
-        for (const gap of kept)
-            gap.fixed = true;
-        // Starting again from the same breaks would give the same result.
-        if (leaves.every(gap => gap.fixed || !gap.broken))
+        for (const gap of kept) {
+            if (gap.style.preserve === true)
+                gap.fixed = true;
+            else
+                gap.followsBreaks = true;
+        }
+        // Starting again from the same breaks would give the same result. An
+        // 'ifBroken' gap only follows the others.
+        if (leaves.every(gap => gap.fixed || !gap.broken || gap.style.break === 'ifBroken'))
             return result;
         for (const owner of owners) {
             owner.isBroken = false;
@@ -301,13 +314,13 @@ function fit(leaves, settings) {
 function breakTogether(owner) {
     if (!owner.isBroken)
         return false;
-    const groupBroke = owner.gaps.some(gap => gap.broken && gap.style.break === 'group');
+    const groupBroke = owner.gaps.some(gap => gap.style.break === 'group' &&
+        (gap.broken || (gap.followsBreaks && !gap.forbidden)));
     let changed = false;
     for (const gap of owner.gaps) {
         if (gap.broken || gap.forbidden)
             continue;
-        const rule = gap.style.break;
-        if (rule === 'ifBroken' || (rule === 'group' && groupBroke)) {
+        if (gap.followsBreaks || (groupBroke && gap.style.break === 'group')) {
             breakGap(gap);
             changed = true;
         }
@@ -317,10 +330,32 @@ function breakTogether(owner) {
 class Printer {
     output = '';
     done = false;
-    newline(indent) { this.output += '\n' + ' '.repeat(indent); }
-    text(text) { this.output += text; }
-    lineComment(text) { this.output += text; }
+    #settings;
+    #indent = 0; // still to be written, so that blank lines stay empty
+    constructor(settings) {
+        this.#settings = settings;
+    }
+    newline(indent) {
+        this.output += '\n';
+        this.#indent = indent;
+    }
+    text(text) {
+        if (!text)
+            return;
+        if (this.#indent >= 0) {
+            this.output += this.#indentText(this.#indent);
+            this.#indent = -1;
+        }
+        this.output += text;
+    }
+    lineComment(text) { this.text(text); }
     gap() { }
+    #indentText(columns) {
+        const { indent, indentText, baseIndent = '' } = this.#settings;
+        if (indentText === undefined || !indent)
+            return baseIndent + ' '.repeat(columns);
+        return baseIndent + indentText.repeat(Math.floor(columns / indent)) + ' '.repeat(columns % indent);
+    }
 }
 // Finds the first line that is too long and picks the next gap to break in it.
 class Fitter {
@@ -334,10 +369,11 @@ class Fitter {
     #isSettled = false; // later gaps on this line cannot change the choice
     constructor(settings) {
         this.#settings = settings;
+        this.newline(0);
     }
     newline(indent) {
         this.end();
-        this.#width = indent;
+        this.#width = indent < 0 ? 0 : indent + baseWidth(this.#settings);
         this.#candidates = [];
         this.#shallowest = undefined;
         this.#fallback = undefined;
@@ -389,6 +425,9 @@ class Fitter {
         this.done = true;
     }
 }
+function baseWidth(settings) {
+    return settings.baseIndent?.length ?? 0;
+}
 // Whether the child after the gap would fit on one line if the gap broke, along
 // with anything that has to stay on the line with it, such as `;`.
 function nextFits(gap, width) {
@@ -398,7 +437,7 @@ function nextFits(gap, width) {
     if (indents(gap))
         owner.isIndented = true;
     owner.root.indentVersion++;
-    let column = lineIndent(gap);
+    let column = lineIndent(gap) + baseWidth(owner.settings);
     owner.isIndented = wasIndented;
     owner.root.indentVersion++;
     for (let i = index; i < leaves.length && column <= width; i++) {
@@ -425,12 +464,12 @@ function lineIndent(gap) {
 }
 // Writes out the text and the gaps, from the given leaf on.
 function write(leaves, start, settings, sink) {
-    function append(text, indent = 0) {
+    function append(text, indent = -1) {
         if (!text.includes('\n'))
             return sink.text(text);
         text.split('\n').forEach((part, i) => {
             if (i > 0)
-                sink.newline(part ? indent : 0);
+                sink.newline(indent);
             sink.text(part);
         });
     }
@@ -478,7 +517,7 @@ function write(leaves, start, settings, sink) {
             if (comment?.toEndOfLine)
                 sink.lineComment(comment.text);
             else
-                append(isToken ? gap.text : piece.text, comment?.alignLines ? indent : 0);
+                append(isToken ? gap.text : piece.text, comment?.alignLines ? indent : -1);
         });
     }
     sink.end?.();
@@ -488,8 +527,10 @@ function spacing(gap, i, last) {
         return '';
     if (last === 0)
         return gap.flat;
-    if (i === 0)
-        return gap.afterOpen && !gap.next.commentsBefore[0].toEndOfLine ? gap.flat : ' ';
+    if (i === 0) {
+        const { toEndOfLine, spaceBefore } = gap.next.commentsBefore[0];
+        return gap.afterOpen && !toEndOfLine && !spaceBefore ? gap.flat : ' ';
+    }
     if (i === last && gap.role)
         return gap.flat;
     return ' ';

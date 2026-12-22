@@ -8,6 +8,8 @@
 
 'use strict';
 
+const { Token } = require('../core/token');
+const { TokenStream } = require('../core/tokenstream');
 const { TOKEN, positionable_operators } = require('./tokenizer');
 
 const positionable = new Set(positionable_operators);
@@ -17,9 +19,10 @@ const restricted = new Set(['async', 'break', 'continue', 'return', 'throw', 'yi
 const line_starters = new Set(['var', 'let', 'const', 'return', 'if', 'for', 'while', 'do', 'switch', 'try', 'throw', 'break', 'continue']);
 const declarations = new Set(['var', 'let', 'const']);
 const body_words = new Set(['function', 'class', 'try', 'async', 'export']);
-const call_words = new Set(['function', 'typeof', 'super', 'import']);
+const call_words = new Set(['do', 'function', 'typeof', 'super', 'import']);
 const value_words = new Set(['this', 'null', 'true', 'false', 'super']);
 const name_words = new Set(['get', 'set', 'as', 'from']); // reserved in some places only
+const labelled = new Set(['do', 'for', 'if', 'switch', 'try', 'while', 'with']);
 const never_continues = new Set([TOKEN.OPERATOR, TOKEN.DOT, TOKEN.COMMA, TOKEN.EQUALS, TOKEN.START_EXPR]);
 
 // Blocks and tokens always get the same properties in the same order, which
@@ -42,7 +45,8 @@ function convert_comments(stream) {
     const indent = comment.whitespace_before;
     let text = comment.text.trimEnd();
     let align = false;
-    if (text.includes('\n')) {
+    const is_ignored = comment.directives && comment.directives.ignore === 'start';
+    if (text.includes('\n') && !is_ignored) {
       const lines = text.split('\n');
       const rest = lines.slice(1);
       const is_starred = rest.every(line => line.trim().startsWith('*'));
@@ -55,18 +59,68 @@ function convert_comments(stream) {
       text,
       newlinesBefore: comment.newlines + swallowed,
       toEndOfLine: comment.type === TOKEN.COMMENT || ends_line,
-      alignLines: align
+      alignLines: align,
+      spaceBefore: true
     });
     swallowed = ends_line ? 1 : 0;
   }
   return { comments, swallowed };
 }
 
-function parse(token_stream, options) {
-  const tokens = [];
+function source_text(token) {
+  return '\n'.repeat(token.newlines) + token.whitespace_before + token.text;
+}
+
+// Turns everything from `beautify preserve:start` to `preserve:end` into one
+// token, comments included, so that nothing changes it.
+function merge_preserved(tokens) {
+  const result = [];
+  let raw = null;
+  for (const token of tokens) {
+    const comments = [];
+    for (let comment = token.comments_before && token.comments_before.next(); comment; comment = token.comments_before.next()) {
+      const directive = comment.directives && comment.directives.preserve;
+      if (raw) {
+        raw.text += source_text(comment);
+        if (directive === 'end') {
+          raw = null;
+        }
+      } else if (directive === 'start') {
+        raw = new Token(TOKEN.UNKNOWN, comment.text, comment.newlines, comment.whitespace_before);
+        raw.comments_before = to_stream(comments.splice(0));
+        result.push(raw);
+      } else {
+        comments.push(comment);
+      }
+    }
+    token.comments_before = to_stream(comments);
+    if (raw && token.type !== TOKEN.EOF) {
+      raw.text += source_text(token);
+    } else {
+      result.push(token);
+    }
+  }
+  return result;
+}
+
+function to_stream(comments) {
+  if (!comments.length) {
+    return null;
+  }
+  const stream = new TokenStream();
+  comments.forEach(comment => stream.add(comment));
+  return stream;
+}
+
+function parse(token_stream, options, has_preserved) {
+  let tokens = [];
   for (let token = token_stream.next(); token; token = token_stream.next()) {
     tokens.push(token);
   }
+  if (has_preserved) {
+    tokens = merge_preserved(tokens);
+  }
+  const first_comment = tokens[0].comments_before ? tokens[0].comments_before.peek().text : '';
   let position = 0;
   let current = tokens[0];
   let last_text = '';
@@ -81,6 +135,9 @@ function parse(token_stream, options) {
       last_text = token.text;
     }
     let newlines = token.newlines;
+    if (position === 1 && token.comments_before && /^#!/.test(first_comment)) {
+      newlines = Math.max(newlines, 1); // a blank line after `#!`
+    }
     let comments;
     if (token.comments_before) {
       const converted = convert_comments(token.comments_before);
@@ -100,6 +157,14 @@ function parse(token_stream, options) {
   }
 
   function statement() {
+    const node = unterminated_statement();
+    if (at_text(';') && !current.newlines && last_text === '}') { // `if (a) {};`
+      node.children.push(take(false, 'forbid'));
+    }
+    return node;
+  }
+
+  function unterminated_statement() {
     if (at_text('{') && !looks_like_object()) {
       return make_block('statement', [brace('block')]);
     }
@@ -110,6 +175,9 @@ function parse(token_stream, options) {
         case 'try':
           return try_statement();
         case 'do':
+          if (tokens[position + 1].text === '(' && tokens[position + 2].text === ')') {
+            break; // a call, in broken code
+          }
           return do_statement();
         case 'for':
         case 'while':
@@ -118,6 +186,14 @@ function parse(token_stream, options) {
         case 'switch':
           return switch_statement();
       }
+    }
+    if (current.type === TOKEN.WORD && tokens[position + 1].text === ':' &&
+      tokens[position + 2] && tokens[position + 2].type === TOKEN.RESERVED && labelled.has(tokens[position + 2].text)) {
+      const label = [take(true), take(false, 'forbid')];
+      const labelled_statement = statement();
+      labelled_statement.breakBefore = 'forbid';
+      label.push(labelled_statement);
+      return make_block('statement', label);
     }
     const start = position;
     // A function gets a blank line above it, unless it has a comment there.
@@ -137,6 +213,19 @@ function parse(token_stream, options) {
     return make_block(kind, children);
   }
 
+  // Part of a class body.
+  function member() {
+    const start = position;
+    const children = expression('member');
+    if (at_text(';')) {
+      children.push(take(false, 'forbid'));
+    }
+    if (position === start) {
+      children.push(take(true));
+    }
+    return make_block('statement', children);
+  }
+
   function switch_statement() {
     const children = [take(true)];
     head(children);
@@ -151,7 +240,7 @@ function parse(token_stream, options) {
     if (at_text('}')) {
       cases.push(take(true, undefined, 'close'));
     }
-    children.push(make_block('block', cases));
+    children.push(make_block(options.jslint_happy ? 'flatBlock' : 'block', cases));
     return make_block('clause', children);
   }
 
@@ -189,7 +278,8 @@ function parse(token_stream, options) {
   // The bracketed part of `if (...)`; missing in broken code.
   function head(children) {
     if (at_text('(')) {
-      children.push(bracket('head', true, 'forbid'));
+      const spaced = options.space_before_conditional || last_text === 'catch' || last_text === 'with';
+      children.push(bracket('head', spaced, 'forbid'));
     }
   }
 
@@ -238,7 +328,7 @@ function parse(token_stream, options) {
     while (at_word('else')) {
       const break_before = break_after_brace(children[children.length - 1]);
       const words = [take(true)];
-      const is_else_if = at_word('if');
+      const is_else_if = at_word('if') && !current.comments_before;
       if (is_else_if) {
         words.push(take(true, 'forbid'));
       }
@@ -253,11 +343,14 @@ function parse(token_stream, options) {
   function do_statement() {
     const children = [take(true), body()];
     if (at_word('while')) {
-      children.push(take(true, 'forbid'));
-      head(children);
-    }
-    if (at_text(';')) {
-      children.push(take(false, 'forbid'));
+      const last = children[1].kind;
+      const has_braces = last === 'block' || last === 'inlineBlock';
+      const end = [take(true, has_braces ? 'forbid' : last_text === '}' ? 'require' : undefined)];
+      head(end);
+      if (at_text(';')) {
+        end.push(take(false, 'forbid'));
+      }
+      return make_block('doLoop', [make_block('clause', children), make_block('clause', end)]);
     }
     return make_block('clause', children);
   }
@@ -267,6 +360,10 @@ function parse(token_stream, options) {
     const second = tokens[position + 2];
     if (!next || !second) {
       return false;
+    }
+    const third = tokens[position + 3];
+    if (second.text === ':' && third && third.type === TOKEN.RESERVED && labelled.has(third.text)) {
+      return false; // `{ a: for (...) ... }`
     }
     if ((second.text === ':' || second.text === ',') &&
       (next.type === TOKEN.STRING || next.type === TOKEN.WORD || next.type === TOKEN.RESERVED)) {
@@ -295,13 +392,43 @@ function parse(token_stream, options) {
     return false;
   }
 
-  function brace(kind, break_before) {
+  // `do {`, and `function() {}` with nothing in it.
+  function stays_when_expanded() {
+    const before = index => position >= index ? tokens[position - index].text : '';
+    return before(1) === 'do' || (before(1) === ')' && before(2) === '(' && before(3) === 'function' &&
+      tokens[position + 1].text === '}' && !tokens[position + 1].comments_before);
+  }
+
+  // Where `{` goes at the start of an item in brackets.
+  function break_before_item(last) {
+    if (is_inline()) {
+      return undefined;
+    }
+    if (options.brace_style === 'expand') {
+      return 'require';
+    }
+    return last === ',' || options.brace_style === 'none' ? undefined : 'forbid';
+  }
+
+  // A lone newline inside `{}` is dropped, but blank lines are kept.
+  function close_brace(children) {
+    const close = take(true, undefined, 'close');
+    if (children.length === 1 && !close.commentsBefore && (close.newlinesBefore < 2 || options.max_preserve_newlines < 2)) {
+      close.newlinesBefore = 0;
+    }
+    children.push(close);
+  }
+
+  function brace(kind, break_before, is_class) {
     const inline = is_inline();
+    if (!break_before && (options.brace_style === 'expand' || options.brace_style === 'none') && stays_when_expanded()) {
+      break_before = 'forbid';
+    }
     const is_object = kind === 'object';
     const children = [take(true, undefined, 'open')];
     while (!is_closer(current)) {
       if (!is_object) {
-        children.push(statement());
+        children.push(is_class ? member() : statement());
         continue;
       }
       const property = expression('property');
@@ -315,7 +442,7 @@ function parse(token_stream, options) {
       }
     }
     if (at_text('}')) {
-      children.push(take(true, undefined, 'close'));
+      close_brace(children);
     }
     if (inline) {
       kind = is_object ? 'inlineObject' : 'inlineBlock';
@@ -339,7 +466,12 @@ function parse(token_stream, options) {
         children.push(item.length === 1 ? item[0] : make_block('item', item));
       }
       if (at_text(',')) {
-        children.push(take(true, undefined, 'separator'));
+        const comma = take(true, undefined, 'separator');
+        if (at_word('function') || (kind === 'array' && row_end === '}' &&
+            (current.type === TOKEN.WORD || current.type === TOKEN.RESERVED))) {
+          comma.kind = 'functionComma';
+        }
+        children.push(comma);
       } else if (at_text(';')) {
         children.push(take(true, undefined, 'separator', 'semicolon'));
       }
@@ -355,24 +487,37 @@ function parse(token_stream, options) {
   function expression(context) {
     const nodes = [];
     const start = position;
-    const is_statement = context === 'statement';
+    const is_statement = context === 'statement' || context === 'member';
+    const is_list = is_statement || context === 'property'; // may lack separators
     const is_declaration = is_statement && declarations.has(current.text);
-    const has_body = body_words.has(current.text);
+    const has_body = context === 'member' || body_words.has(current.text);
+    let is_class = false;
+    let after_label = false; // `previous` is a `:` that is not part of `?:`
     let previous;
     let is_operand = false; // whether `previous` ends an operand
     let glued = false; // no space after `previous`
     let ternary_depth = 0;
     let assigned = false;
+    let is_method = false; // `name() {}` in an object
 
     while (!is_closer(current)) {
       const token = current;
       const { type, text } = token;
+      const is_labelled = after_label;
+      after_label = false;
       const last = previous ? previous.text : '';
       const after_restricted = previous !== undefined && previous.type === TOKEN.RESERVED && restricted.has(last);
       const break_before = after_restricted ? 'forbid' : undefined;
 
       if (type === TOKEN.SEMICOLON ||
         (is_statement && previous && ends_statement(token, previous, is_operand, has_body))) {
+        break;
+      }
+      if (previous && is_list && (type === TOKEN.UNKNOWN || previous.type === TOKEN.UNKNOWN)) {
+        break;
+      }
+      if (context === 'property' && previous && previous.type === TOKEN.END_BLOCK && (is_method || token.newlines) &&
+        type !== TOKEN.OPERATOR && !never_continues.has(type)) {
         break;
       }
 
@@ -392,9 +537,15 @@ function parse(token_stream, options) {
         // `1 .toFixed()` needs its space: `1.` is a complete number.
         nodes.push(take(/^\d+$/.test(last) && 'require', undefined, 'separator', last === ')' ? 'callDot' : 'dot'));
         is_operand = glued = false;
+      } else if (text === '::') {
+        nodes.push(take(false, 'forbid'));
+        is_operand = false;
+        glued = true;
+      } else if (text === '*' && !is_operand && (!previous || last === 'function' || last === 'yield' || last === '.')) {
+        nodes.push(take(!previous, previous && 'forbid')); // a generator, or `import a.*`
       } else if (type === TOKEN.OPERATOR && !is_operand && (prefix_operators.has(text) || !nodes.length)) {
         nodes.push(take(!glued || (/^[-+]/.test(text) && /^[-+]/.test(last)), break_before));
-        glued = true;
+        glued = !word_operators.has(text);
       } else if (type === TOKEN.OPERATOR && is_operand && (text === '++' || text === '--')) {
         nodes.push(take(false, 'forbid'));
       } else if (type === TOKEN.OPERATOR) {
@@ -407,6 +558,7 @@ function parse(token_stream, options) {
         if (text === ':' && ternary_depth === 0) {
           const colon = take(false, 'forbid');
           colon.breakAfter = 'forbid';
+          after_label = is_statement;
           nodes.push(colon);
         } else {
           if (text === ':') {
@@ -417,19 +569,26 @@ function parse(token_stream, options) {
         }
         is_operand = glued = false;
       } else if (type === TOKEN.START_BLOCK) {
-        const is_labelled = is_statement && last === ':' && ternary_depth === 0;
-        const is_object = looks_like_object() || (last !== '=>' && !is_operand && !is_labelled &&
-          (!previous || previous.type === TOKEN.EQUALS || previous.type === TOKEN.OPERATOR || after_restricted || last === 'default'));
+        const is_object = !is_class && (looks_like_object() || (last !== '=>' && !is_operand && !is_labelled &&
+          (!previous || previous.type === TOKEN.EQUALS || previous.type === TOKEN.OPERATOR || after_restricted || last === 'default')));
         // `{` stays beside these even when braces are expanded.
-        const stays = (previous && previous.type === TOKEN.EQUALS) || last === 'return' || last === 'throw' ||
-          (!previous && start > 0 && tokens[start - 1].type === TOKEN.START_EXPR && options.brace_style === 'collapse');
-        nodes.push(brace(is_object ? 'object' : 'block', stays ? 'forbid' : undefined));
+        let brace_break;
+        if ((previous && previous.type === TOKEN.EQUALS) || last === 'return' || last === 'throw') {
+          brace_break = 'forbid';
+        } else if (context === 'item' && !previous) {
+          brace_break = break_before_item(tokens[start - 1].text);
+        }
+        is_method = context === 'property' && last === ')';
+        nodes.push(brace(is_object ? 'object' : 'block', brace_break, is_class));
+        is_class = false;
         is_operand = true;
         glued = false;
       } else if (type === TOKEN.START_EXPR) {
         const kind = text !== '[' ? 'call' : is_operand ? 'index' : 'array';
-        const follows = is_operand || call_words.has(last);
-        nodes.push(bracket(kind, !glued && !follows, follows ? 'forbid' : break_before));
+        const is_named = context === 'member' && nodes.length === 1 && word_operators.has(last); // `in() {}`
+        const follows = is_operand || is_named || call_words.has(last) || (last === '*' && !is_operand && nodes.length > 1 && nodes[nodes.length - 1].breakBefore === 'forbid');
+        const spaced = text === '(' && space_after_function(last, context, assigned);
+        nodes.push(bracket(kind, spaced || (!glued && !follows), follows ? 'forbid' : break_before));
         is_operand = true;
         glued = false;
       } else {
@@ -438,7 +597,11 @@ function parse(token_stream, options) {
         } else {
           // In `a, function() {}` outside brackets, the function gets a new line.
           const starts_line = is_statement && text === 'function' && last === ',';
-          nodes.push(take(!glued || text === 'function', starts_line ? 'require' : break_before));
+          const is_tagged = is_operand && text[0] === '`' && !token.newlines && !token.whitespace_before;
+          nodes.push(take(!is_tagged && (!glued || text === 'function'), starts_line ? 'require' : break_before));
+        }
+        if (type === TOKEN.RESERVED && text === 'class' && last !== '.' && !at_text(':')) {
+          is_class = true;
         }
         glued = false;
         is_operand = type !== TOKEN.RESERVED || last === '.' || value_words.has(text) ||
@@ -449,9 +612,30 @@ function parse(token_stream, options) {
     return nodes;
   }
 
+  // For `(` after `last`: whether it is a function's, and gets a space.
+  function space_after_function(last, context, assigned) {
+    const previous = tokens[position - 1];
+    let start = tokens[position - 2];
+    if (!start) {
+      return last === 'function' && options.space_after_anon_function;
+    }
+    if (last === 'function' || last === 'typeof' ||
+      (last === '*' && (start.text === 'function' || start.text === 'yield'))) {
+      return previous.type !== TOKEN.WORD && options.space_after_anon_function;
+    }
+    if (!options.space_after_named_function || previous.type !== TOKEN.WORD) {
+      return false;
+    }
+    if (start.text === '*') {
+      start = tokens[position - 3] || start;
+    }
+    return start.text === 'function' || start.text === 'async' || (context === 'member' && !assigned) ||
+      (context === 'property' && (start.text === '{' || start.text === ','));
+  }
+
   // Semicolons are optional, so a newline may end a statement.
   function ends_statement(token, previous, is_operand, has_body) {
-    if (at_word('else')) {
+    if (at_word('else') || (tokens[position + 1].text === ':' && at_word('default'))) {
       return true;
     }
     if (previous.type === TOKEN.END_BLOCK) {
@@ -459,13 +643,13 @@ function parse(token_stream, options) {
         return false;
       }
       if (has_body) {
-        return token.type !== TOKEN.START_EXPR;
+        return token.type !== TOKEN.START_EXPR || token.newlines > 0;
       }
     }
     if (previous.type === TOKEN.RESERVED && restricted.has(previous.text)) {
       return token.newlines > 0;
     }
-    if (is_operand && token.type === TOKEN.RESERVED && line_starters.has(token.text)) {
+    if (is_operand && token.type === TOKEN.RESERVED && line_starters.has(token.text) && previous.text !== 'declare') {
       return true;
     }
     if (!is_operand || (!token.newlines && previous.type !== TOKEN.END_BLOCK)) {

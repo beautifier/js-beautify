@@ -11,30 +11,16 @@ const { Tokenizer } = require('./tokenizer');
 const { parse } = require('./parser');
 
 // Fails rather than quietly ignoring an option.
-function check_supported(options, source_text) {
-  const unsupported = ['space_in_paren', 'space_in_empty_paren', 'jslint_happy', 'space_after_anon_function',
-    'space_after_named_function', 'keep_array_indentation', 'unescape_strings', 'e4x', 'test_output_raw',
-    'end_with_newline', 'indent_with_tabs', 'indent_level', 'indent_empty_lines'
-  ].filter(name => options[name]);
-  if (!options.space_before_conditional) {
-    unsupported.push('space_before_conditional: false');
-  }
-  if (options.indent_char !== ' ') {
-    unsupported.push('indent_char');
-  }
-  if (options.templating.some(name => name !== 'auto' && name !== 'none')) {
-    unsupported.push('templating');
-  }
-  if (/^[\t ]+\S/.test(source_text)) {
-    unsupported.push('an indent before the first line');
-  }
+function check_supported(options) {
+  const unsupported = ['keep_array_indentation', 'test_output_raw', 'indent_empty_lines'].filter(name => options[name]);
   if (unsupported.length) {
     throw new Error('Not supported by the layout engine: ' + unsupported.join(', '));
   }
 }
 
-function create_settings(options) {
+function create_settings(options, first_indent = '') {
   const preserve = options.preserve_newlines;
+  const indent_text = options.indent_with_tabs ? options.indent_char : options.indent_char.repeat(options.indent_size);
   const never = (flat = '') => ({ break: 'never', flat });
   const always = (flat = ' ') => ({ break: 'always', flat, preserve });
   const fill = (flat = '') => ({ break: 'fill', flat, preserve });
@@ -52,6 +38,10 @@ function create_settings(options) {
 
   const separators = {
     comma,
+    // A function gets its own line once the list has another newline.
+    functionComma: options.comma_first ?
+      { before: { ...comma.before, alsoIfBroken: true }, after: comma.after } :
+      { before: comma.before, after: { ...comma.after, alsoIfBroken: true } },
     declaration,
     declarationWord: { after: fill(' ') },
     semicolon: { before: never(), after: never(' ') },
@@ -65,24 +55,32 @@ function create_settings(options) {
       after: position === 'after-newline' ? never(' ') : fill(' ')
     }
   };
+  const inside = options.space_in_paren ? ' ' : '';
   const list = {
-    afterOpen: fill(),
+    empty: never(options.space_in_empty_paren ? inside : ''),
+    afterOpen: fill(inside),
     beforeSeparator: comma.before,
     afterSeparator: comma.after,
     separators,
-    beforeClose: { ...never(), preserve }
+    beforeClose: { ...never(inside), preserve: preserve && 'ifBroken' }
   };
-  const inline = { before: never(' '), afterOpen: never(' '), between: never(' '), beforeClose: never(' ') };
+  const empty = { ...never(), preserve };
+  const block = { empty, before, afterOpen: always(''), between: always(), beforeClose: always('') };
+  const inline = { empty, before: never(' '), afterOpen: never(' '), between: never(' '), beforeClose: never(' ') };
 
   return {
     width: options.wrap_line_length || Infinity,
     indent: options.indent_size,
+    indentText: indent_text,
+    baseIndent: options.indent_level > 0 ? indent_text.repeat(options.indent_level) : first_indent,
     maxBlankLines: Math.max(options.max_preserve_newlines - 1, 0),
     breakOrder: 'lastFit',
     styles: {
       root: { between: always(), beforeClose: { ...never(), preserve } },
-      block: { before, afterOpen: always(''), between: always(), beforeClose: always('') },
+      block,
+      flatBlock: { ...block, indent: 0 },
       object: {
+        empty,
         before,
         afterOpen: always(''),
         between: { break: 'always', preserve },
@@ -96,7 +94,7 @@ function create_settings(options) {
       // Keeps the code inside `if (...)` apart from the code in its body.
       head: { ...list, alwaysIndent: true },
       index: list,
-      array: { ...list, beforeClose: { break: 'ifBroken', flat: '', preserve } },
+      array: { ...list, beforeClose: { break: 'ifBroken', flat: inside, preserve: preserve && 'ifBroken' } },
       statement: { separators },
       functionStatement: { separators, before: { ...always(), blankLines: 1 } },
       invokedFunction: { separators, indent: 0 },
@@ -107,7 +105,8 @@ function create_settings(options) {
       item: { separators, indentMode: 'merged' },
       bodyStatement: { separators, indentMode: 'merged' },
       clause: { between: { break: 'fill', preserve } },
-      if: { indent: 0 }
+      if: { indent: 0, between: { break: 'never', flat: ' ', preserve } },
+      doLoop: { indent: 0, between: fill(' ') }
     }
   };
 }
@@ -118,15 +117,18 @@ function beautify(source_text, raw_options) {
   if (options.disabled) {
     return source_text;
   }
-  check_supported(options, source_text);
+  check_supported(options);
 
   let eol = options.eol;
   if (eol === 'auto') {
     const first = source_text.match(/\r\n|[\n\r\u2028\u2029]/);
     eol = first ? first[0] : '\n';
   }
-  const tree = parse(new Tokenizer(source_text, options).tokenize(), options);
-  const output = layout(tree, create_settings(options)).toString();
+  const tree = parse(new Tokenizer(source_text, options).tokenize(), options, /beautify preserve:start/.test(source_text));
+  let output = layout(tree, create_settings(options, source_text.match(/^[\t ]*/)[0])).toString();
+  if (options.end_with_newline) {
+    output += '\n';
+  }
   return eol === '\n' ? output : output.replace(/\n/g, eol);
 }
 
