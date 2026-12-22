@@ -1897,6 +1897,389 @@ exports.test_data = {
         }
       ]
     }, {
+      name: 'unary operators are never separated from their operand 40',
+      description: "",
+      options: [
+        { name: "preserve_newlines", value: "false" },
+        { name: "wrap_line_length", value: "40" }
+      ],
+      tests: [{
+        fragment: true,
+        input: 'if (parsed.files.indexOf(filePath) === -1) { x(); }',
+        output: 'if (parsed.files.indexOf(filePath) ===\n    -1) {\n    x();\n}'
+      }, {
+        fragment: true,
+        input: 'foo(aaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbb, !ccccccccc)',
+        output: 'foo(aaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbb,\n    !ccccccccc)'
+      }, {
+        fragment: true,
+        input: 'function f() { return aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + -bbbbbbbbbbb; }',
+        output: 'function f() {\n    return aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n        -bbbbbbbbbbb;\n}'
+      }, {
+        fragment: true,
+        input: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa && !bbbbbbbbbbb;',
+        output: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa &&\n    !bbbbbbbbbbb;'
+      }, {
+        fragment: true,
+        input: 'function f() { throw !bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb; }',
+        output: 'function f() {\n    throw !bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb;\n}'
+      }, {
+        fragment: true,
+        input: 'function f() { return aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa - -b--c }',
+        output: 'function f() {\n    return aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -\n        -b--c\n}'
+      }, {
+        fragment: true,
+        input: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + ~bbbbbbbbbbb + +ccccccccccc;',
+        output: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n    ~bbbbbbbbbbb + +ccccccccccc;'
+      }, {
+        fragment: true,
+        input: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + ++bbbbbbbbbbb + --ccccccccccc;',
+        output: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n    ++bbbbbbbbbbb + --ccccccccccc;'
+      }, {
+        fragment: true,
+        input: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + bbbbbbbbbbb++ + ccccccccccc--;',
+        output: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n    bbbbbbbbbbb++ + ccccccccccc--;'
+      }, {
+        fragment: true,
+        input: 'x = [aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, -bbbbbbbbbbbbbbbb, !ccccccccccccc, ~dddddddddddddddd];',
+        output: 'x = [aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,\n    -bbbbbbbbbbbbbbbb,\n    !ccccccccccccc,\n    ~dddddddddddddddd\n];'
+      }, {
+        fragment: true,
+        input: 'foo(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, -bbbbbbbbbbbbbbbb, +ccccccccccccc, !dddddddddddddd);',
+        output: 'foo(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,\n    -bbbbbbbbbbbbbbbb,\n    +ccccccccccccc, !dddddddddddddd);'
+      }, {
+        fragment: true,
+        input: 'x = [!!aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, - -bbbbbbbbbbbbbbbb, + +ccccccccccc, ~~dddddddddddddd];',
+        output: 'x = [!!aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,\n    - -bbbbbbbbbbbbbbbb,\n    + +ccccccccccc, ~~dddddddddddddd\n];'
+      }, {
+        fragment: true,
+        input: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + - -bbbbbbbbbbbbbbbb;',
+        output: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n    - -bbbbbbbbbbbbbbbb;'
+      }, {
+        fragment: true,
+        input: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + !!bbbbbbbbbbbbbbbb;',
+        output: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n    !!bbbbbbbbbbbbbbbb;'
+      }, {
+        fragment: true,
+        input: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + -(bbbbbbbbbbbbbbbb * c) + !foo(dddddddd);',
+        output: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n    -(bbbbbbbbbbbbbbbb * c) + !foo(\n        dddddddd);'
+      }]
+    }, {
+      name: 'unary operators in JSON are never separated from their operand 20',
+      description: "",
+      options: [
+        { name: "preserve_newlines", value: "false" },
+        { name: "wrap_line_length", value: "20" }
+      ],
+      tests: [{
+        fragment: true,
+        input: '{"key1234567890": -4, "k2345678901234567890": -12, "k3": +5, "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk": -1.5e3}',
+        output: '{\n    "key1234567890": -4,\n    "k2345678901234567890": -12,\n    "k3": +5,\n    "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk": -1.5e3\n}'
+      }, {
+        fragment: true,
+        input: '{"a": [-1, -2, -3333333333333333, -44444444444444444, -5555555555555555], "bbbbbbbbbbbbbbbbbbbbbbbbbbbbb": -6}',
+        output: '{\n    "a": [-1, -2,\n        -3333333333333333,\n        -44444444444444444,\n        -5555555555555555\n    ],\n    "bbbbbbbbbbbbbbbbbbbbbbbbbbbbb": -6\n}'
+      }]
+    }, {
+      name: 'unary operators in JSON are never separated from their operand 30',
+      description: "",
+      options: [
+        { name: "preserve_newlines", value: "false" },
+        { name: "wrap_line_length", value: "30" }
+      ],
+      tests: [{
+        fragment: true,
+        input: '{"key1234567890": -4, "k2345678901234567890": -12, "k3": +5, "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk": -1.5e3}',
+        output: '{\n    "key1234567890": -4,\n    "k2345678901234567890": -12,\n    "k3": +5,\n    "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk": -1.5e3\n}'
+      }, {
+        fragment: true,
+        input: '{"a": [-1, -2, -3333333333333333, -44444444444444444, -5555555555555555], "bbbbbbbbbbbbbbbbbbbbbbbbbbbbb": -6}',
+        output: '{\n    "a": [-1, -2,\n        -3333333333333333,\n        -44444444444444444,\n        -5555555555555555\n    ],\n    "bbbbbbbbbbbbbbbbbbbbbbbbbbbbb": -6\n}'
+      }]
+    }, {
+      name: 'unary operators in JSON are never separated from their operand 40',
+      description: "",
+      options: [
+        { name: "preserve_newlines", value: "false" },
+        { name: "wrap_line_length", value: "40" }
+      ],
+      tests: [{
+        fragment: true,
+        input: '{"key1234567890": -4, "k2345678901234567890": -12, "k3": +5, "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk": -1.5e3}',
+        output: '{\n    "key1234567890": -4,\n    "k2345678901234567890": -12,\n    "k3": +5,\n    "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk": -1.5e3\n}'
+      }, {
+        fragment: true,
+        input: '{"a": [-1, -2, -3333333333333333, -44444444444444444, -5555555555555555], "bbbbbbbbbbbbbbbbbbbbbbbbbbbbb": -6}',
+        output: '{\n    "a": [-1, -2, -3333333333333333,\n        -44444444444444444,\n        -5555555555555555\n    ],\n    "bbbbbbbbbbbbbbbbbbbbbbbbbbbbb": -6\n}'
+      }]
+    }, {
+      name: 'unary operators are never separated from their operand, operator_position before-newline',
+      description: "",
+      options: [
+        { name: "preserve_newlines", value: "true" },
+        { name: "operator_position", value: "'before-newline'" },
+        { name: "wrap_line_length", value: "40" }
+      ],
+      tests: [{
+        fragment: true,
+        input: 'if (parsed.files.indexOf(filePath) === -1) { x(); }',
+        output: 'if (parsed.files.indexOf(filePath) ===\n    -1) {\n    x();\n}'
+      }, {
+        fragment: true,
+        input: 'foo(aaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbb, !ccccccccc)',
+        output: 'foo(aaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbb,\n    !ccccccccc)'
+      }, {
+        fragment: true,
+        input: 'function f() { return aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + -bbbbbbbbbbb; }',
+        output: 'function f() {\n    return aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n        -bbbbbbbbbbb;\n}'
+      }, {
+        fragment: true,
+        input: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa && !bbbbbbbbbbb;',
+        output: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa &&\n    !bbbbbbbbbbb;'
+      }, {
+        fragment: true,
+        input: 'function f() { throw !bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb; }',
+        output: 'function f() {\n    throw !bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb;\n}'
+      }, {
+        fragment: true,
+        input: 'function f() { return aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa - -b--c }',
+        output: 'function f() {\n    return aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -\n        -b--c\n}'
+      }, {
+        fragment: true,
+        input: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + ~bbbbbbbbbbb + +ccccccccccc;',
+        output: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n    ~bbbbbbbbbbb + +ccccccccccc;'
+      }, {
+        fragment: true,
+        input: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + ++bbbbbbbbbbb + --ccccccccccc;',
+        output: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n    ++bbbbbbbbbbb + --ccccccccccc;'
+      }, {
+        fragment: true,
+        input: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + bbbbbbbbbbb++ + ccccccccccc--;',
+        output: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n    bbbbbbbbbbb++ + ccccccccccc--;'
+      }, {
+        fragment: true,
+        input: 'x = [aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, -bbbbbbbbbbbbbbbb, !ccccccccccccc, ~dddddddddddddddd];',
+        output: 'x = [aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,\n    -bbbbbbbbbbbbbbbb,\n    !ccccccccccccc,\n    ~dddddddddddddddd\n];'
+      }, {
+        fragment: true,
+        input: 'foo(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, -bbbbbbbbbbbbbbbb, +ccccccccccccc, !dddddddddddddd);',
+        output: 'foo(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,\n    -bbbbbbbbbbbbbbbb,\n    +ccccccccccccc, !dddddddddddddd);'
+      }, {
+        fragment: true,
+        input: 'x = [!!aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, - -bbbbbbbbbbbbbbbb, + +ccccccccccc, ~~dddddddddddddd];',
+        output: 'x = [!!aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,\n    - -bbbbbbbbbbbbbbbb,\n    + +ccccccccccc, ~~dddddddddddddd\n];'
+      }, {
+        fragment: true,
+        input: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + - -bbbbbbbbbbbbbbbb;',
+        output: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n    - -bbbbbbbbbbbbbbbb;'
+      }, {
+        fragment: true,
+        input: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + !!bbbbbbbbbbbbbbbb;',
+        output: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n    !!bbbbbbbbbbbbbbbb;'
+      }, {
+        fragment: true,
+        input: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + -(bbbbbbbbbbbbbbbb * c) + !foo(dddddddd);',
+        output: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n    -(bbbbbbbbbbbbbbbb * c) + !foo(\n        dddddddd);'
+      }, {
+        fragment: true,
+        input: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n-bbbbbbbbbbb;',
+        output: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n    -bbbbbbbbbbb;'
+      }, {
+        fragment: true,
+        input: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n+ -bbbbbbbbbbb;',
+        output: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n    -bbbbbbbbbbb;'
+      }, {
+        fragment: true,
+        input: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + -\nbbbbbbbbbbb;',
+        output: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n    -\n    bbbbbbbbbbb;'
+      }, {
+        fragment: true,
+        input: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa &&\n!bbbbbbbbbbb;',
+        output: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa &&\n    !bbbbbbbbbbb;'
+      }, {
+        fragment: true,
+        input: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa && !\nbbbbbbbbbbb;',
+        output: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa &&\n    !\n    bbbbbbbbbbb;'
+      }]
+    }, {
+      name: 'unary operators are never separated from their operand, operator_position after-newline',
+      description: "",
+      options: [
+        { name: "preserve_newlines", value: "true" },
+        { name: "operator_position", value: "'after-newline'" },
+        { name: "wrap_line_length", value: "40" }
+      ],
+      tests: [{
+        fragment: true,
+        input: 'if (parsed.files.indexOf(filePath) === -1) { x(); }',
+        output: 'if (parsed.files.indexOf(filePath)\n    === -1) {\n    x();\n}'
+      }, {
+        fragment: true,
+        input: 'foo(aaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbb, !ccccccccc)',
+        output: 'foo(aaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbb,\n    !ccccccccc)'
+      }, {
+        fragment: true,
+        input: 'function f() { return aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + -bbbbbbbbbbb; }',
+        output: 'function f() {\n    return aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n        + -bbbbbbbbbbb;\n}'
+      }, {
+        fragment: true,
+        input: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa && !bbbbbbbbbbb;',
+        output: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    && !bbbbbbbbbbb;'
+      }, {
+        fragment: true,
+        input: 'function f() { throw !bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb; }',
+        output: 'function f() {\n    throw !bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb;\n}'
+      }, {
+        fragment: true,
+        input: 'function f() { return aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa - -b--c }',
+        output: 'function f() {\n    return aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n        - -b--c\n}'
+      }, {
+        fragment: true,
+        input: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + ~bbbbbbbbbbb + +ccccccccccc;',
+        output: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    + ~bbbbbbbbbbb + +ccccccccccc;'
+      }, {
+        fragment: true,
+        input: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + ++bbbbbbbbbbb + --ccccccccccc;',
+        output: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    + ++bbbbbbbbbbb + --ccccccccccc;'
+      }, {
+        fragment: true,
+        input: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + bbbbbbbbbbb++ + ccccccccccc--;',
+        output: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    + bbbbbbbbbbb++ + ccccccccccc--;'
+      }, {
+        fragment: true,
+        input: 'x = [aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, -bbbbbbbbbbbbbbbb, !ccccccccccccc, ~dddddddddddddddd];',
+        output: 'x = [aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,\n    -bbbbbbbbbbbbbbbb,\n    !ccccccccccccc,\n    ~dddddddddddddddd\n];'
+      }, {
+        fragment: true,
+        input: 'foo(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, -bbbbbbbbbbbbbbbb, +ccccccccccccc, !dddddddddddddd);',
+        output: 'foo(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,\n    -bbbbbbbbbbbbbbbb,\n    +ccccccccccccc, !dddddddddddddd);'
+      }, {
+        fragment: true,
+        input: 'x = [!!aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, - -bbbbbbbbbbbbbbbb, + +ccccccccccc, ~~dddddddddddddd];',
+        output: 'x = [!!aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,\n    - -bbbbbbbbbbbbbbbb,\n    + +ccccccccccc, ~~dddddddddddddd\n];'
+      }, {
+        fragment: true,
+        input: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + - -bbbbbbbbbbbbbbbb;',
+        output: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    + - -bbbbbbbbbbbbbbbb;'
+      }, {
+        fragment: true,
+        input: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + !!bbbbbbbbbbbbbbbb;',
+        output: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    + !!bbbbbbbbbbbbbbbb;'
+      }, {
+        fragment: true,
+        input: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + -(bbbbbbbbbbbbbbbb * c) + !foo(dddddddd);',
+        output: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    + -(bbbbbbbbbbbbbbbb * c) + !foo(\n        dddddddd);'
+      }, {
+        fragment: true,
+        input: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n-bbbbbbbbbbb;',
+        output: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    + -bbbbbbbbbbb;'
+      }, {
+        fragment: true,
+        input: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n+ -bbbbbbbbbbb;',
+        output: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    + -bbbbbbbbbbb;'
+      }, {
+        fragment: true,
+        input: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + -\nbbbbbbbbbbb;',
+        output: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    + -bbbbbbbbbbb;'
+      }, {
+        fragment: true,
+        input: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa &&\n!bbbbbbbbbbb;',
+        output: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    && !bbbbbbbbbbb;'
+      }, {
+        fragment: true,
+        input: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa && !\nbbbbbbbbbbb;',
+        output: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    && !\n    bbbbbbbbbbb;'
+      }]
+    }, {
+      name: 'unary operators are never separated from their operand, operator_position preserve-newline',
+      description: "",
+      options: [
+        { name: "preserve_newlines", value: "true" },
+        { name: "operator_position", value: "'preserve-newline'" },
+        { name: "wrap_line_length", value: "40" }
+      ],
+      tests: [{
+        fragment: true,
+        input: 'if (parsed.files.indexOf(filePath) === -1) { x(); }',
+        output: 'if (parsed.files.indexOf(filePath) ===\n    -1) {\n    x();\n}'
+      }, {
+        fragment: true,
+        input: 'foo(aaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbb, !ccccccccc)',
+        output: 'foo(aaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbb,\n    !ccccccccc)'
+      }, {
+        fragment: true,
+        input: 'function f() { return aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + -bbbbbbbbbbb; }',
+        output: 'function f() {\n    return aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n        + -bbbbbbbbbbb;\n}'
+      }, {
+        fragment: true,
+        input: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa && !bbbbbbbbbbb;',
+        output: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    && !bbbbbbbbbbb;'
+      }, {
+        fragment: true,
+        input: 'function f() { throw !bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb; }',
+        output: 'function f() {\n    throw !bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb;\n}'
+      }, {
+        fragment: true,
+        input: 'function f() { return aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa - -b--c }',
+        output: 'function f() {\n    return aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n        - -b--c\n}'
+      }, {
+        fragment: true,
+        input: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + ~bbbbbbbbbbb + +ccccccccccc;',
+        output: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    + ~bbbbbbbbbbb + +ccccccccccc;'
+      }, {
+        fragment: true,
+        input: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + ++bbbbbbbbbbb + --ccccccccccc;',
+        output: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    + ++bbbbbbbbbbb + --ccccccccccc;'
+      }, {
+        fragment: true,
+        input: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + bbbbbbbbbbb++ + ccccccccccc--;',
+        output: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    + bbbbbbbbbbb++ + ccccccccccc--;'
+      }, {
+        fragment: true,
+        input: 'x = [aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, -bbbbbbbbbbbbbbbb, !ccccccccccccc, ~dddddddddddddddd];',
+        output: 'x = [aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,\n    -bbbbbbbbbbbbbbbb,\n    !ccccccccccccc,\n    ~dddddddddddddddd\n];'
+      }, {
+        fragment: true,
+        input: 'foo(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, -bbbbbbbbbbbbbbbb, +ccccccccccccc, !dddddddddddddd);',
+        output: 'foo(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,\n    -bbbbbbbbbbbbbbbb,\n    +ccccccccccccc, !dddddddddddddd);'
+      }, {
+        fragment: true,
+        input: 'x = [!!aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, - -bbbbbbbbbbbbbbbb, + +ccccccccccc, ~~dddddddddddddd];',
+        output: 'x = [!!aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,\n    - -bbbbbbbbbbbbbbbb,\n    + +ccccccccccc, ~~dddddddddddddd\n];'
+      }, {
+        fragment: true,
+        input: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + - -bbbbbbbbbbbbbbbb;',
+        output: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    + - -bbbbbbbbbbbbbbbb;'
+      }, {
+        fragment: true,
+        input: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + !!bbbbbbbbbbbbbbbb;',
+        output: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    + !!bbbbbbbbbbbbbbbb;'
+      }, {
+        fragment: true,
+        input: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + -(bbbbbbbbbbbbbbbb * c) + !foo(dddddddd);',
+        output: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n    -(bbbbbbbbbbbbbbbb * c) + !foo(\n        dddddddd);'
+      }, {
+        fragment: true,
+        input: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n-bbbbbbbbbbb;',
+        output: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    +\n    -bbbbbbbbbbb;'
+      }, {
+        fragment: true,
+        input: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n+ -bbbbbbbbbbb;',
+        output: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    + -bbbbbbbbbbb;'
+      }, {
+        fragment: true,
+        input: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + -\nbbbbbbbbbbb;',
+        output: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    + -\n    bbbbbbbbbbb;'
+      }, {
+        fragment: true,
+        input: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa &&\n!bbbbbbbbbbb;',
+        output: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    &&\n    !bbbbbbbbbbb;'
+      }, {
+        fragment: true,
+        input: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa && !\nbbbbbbbbbbb;',
+        output: 'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    && !\n    bbbbbbbbbbb;'
+      }]
+    }, {
       name: "operator_position option - ensure no newlines if preserve_newlines is false",
       matrix: [{
         options: [
