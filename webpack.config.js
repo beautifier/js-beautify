@@ -54,4 +54,22 @@ var dist_prod = {
 };
 
 
-module.exports = [dist_full, dist_prod, legacy];
+// Code editor for the web page (index.html), see web/src/editor.js.
+// Not part of the npm package; deployed with the site from js/lib/web/.
+var web_editor = {
+  entry: './web/src/editor.js',
+  mode: 'production',
+  // Ignore the "ie 11" browserslist in package.json: CodeMirror 6 targets
+  // modern browsers only.
+  target: ['web', 'es2017'],
+  devtool: 'source-map',
+  performance: {
+    hints: false
+  },
+  output: {
+    filename: 'editor.js',
+    path: path.resolve(__dirname, 'js/lib/web')
+  }
+};
+
+module.exports = [dist_full, dist_prod, legacy, web_editor];
