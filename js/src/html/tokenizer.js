@@ -69,7 +69,7 @@ var Tokenizer = function(input_string, options) {
     attribute: templatable_reader.until(/[\n\r\t =>]|\/>/),
     element_name: templatable_reader.until(/[\n\r\t >\/]/),
 
-    angular_control_flow_start: pattern_reader.matching(/\@[a-zA-Z]+[^({]*[({]/),
+    angular_control_flow_start: pattern_reader.matching(/\@(?!let\b)[a-zA-Z]+[^({]*[({]/),
     handlebars_comment: pattern_reader.starting_with(/{{!--/).until_after(/--}}/),
     handlebars: pattern_reader.starting_with(/{{/).until_after(/}}/),
     handlebars_open: pattern_reader.until(/[\n\r\t }]/),
@@ -199,7 +199,10 @@ Tokenizer.prototype._read_open = function(c, open_token) {
   var resulting_string = null;
   var token = null;
   if (!open_token || open_token.type === TOKEN.CONTROL_FLOW_OPEN) {
-    if (c === '<') {
+    if (c === '<' && this._input.testChar(/[\s<]/, 1)) {
+      // A tag name can not start with whitespace or '<', so this '<' is text (e.g. "a < b")
+      token = this._create_token(TOKEN.TEXT, this._input.next());
+    } else if (c === '<') {
 
       resulting_string = this._input.next();
       if (this._input.peek() === '/') {

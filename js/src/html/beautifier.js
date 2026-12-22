@@ -384,6 +384,8 @@ Beautifier.prototype._handle_tag_close = function(printer, raw_token, last_tag_t
       if ((this._is_wrap_attributes_force_expand_multiline || this._is_element_brace_style_end_expand) &&
         last_tag_token.has_wrapped_attrs) {
         printer.print_newline(false);
+      } else if (this._is_wrap_attributes_preserve && raw_token.newlines) {
+        printer.print_preserved_newlines(raw_token);
       }
     }
     printer.print_token(raw_token);
