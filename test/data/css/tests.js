@@ -1706,6 +1706,20 @@ exports.test_data = {
         ]
       }]
     }, {
+      name: "Issue #2214",
+      description: "",
+      tests: [{
+        comment: "the grid shorthand keeps multiline values",
+        unchanged: [
+          'body {',
+          '    grid:',
+          '        "header" auto',
+          '        "main" 1fr',
+          '        "footer" auto;',
+          '}'
+        ]
+      }]
+    }, {
       name: "Issue #645, #1233",
       description: "",
       options: [

@@ -69,7 +69,8 @@ function Beautifier(source_text, options) {
   };
   this.NON_SEMICOLON_NEWLINE_PROPERTY = [
     "grid-template-areas",
-    "grid-template"
+    "grid-template",
+    "grid"
   ];
 
 }
