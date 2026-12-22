@@ -671,33 +671,22 @@ var TagOpenParserToken = function(options, parent, raw_token) {
       tag_check_match = raw_token.text.match(/^<([^\s>]*)/);
       this.tag_check = tag_check_match ? tag_check_match[1] : '';
     } else {
-      tag_check_match = raw_token.text.match(/^{{~?(?:[\^]|#\*?)?([^\s}]+)/);
-      this.tag_check = tag_check_match ? tag_check_match[1] : '';
+      // "{{", then an optional "~", an optional block symbol, and the tag name
+      tag_check_match = raw_token.text.match(/^{{~?(#[>*]?|\^|\/)?([^\s}]*)/);
+      this.tag_check = tag_check_match ? tag_check_match[2] : '';
 
-      // handle "{{#> myPartial}}" or "{{~#> myPartial}}"
-      if ((raw_token.text.startsWith('{{#>') || raw_token.text.startsWith('{{~#>')) && this.tag_check[0] === '>') {
-        if (this.tag_check === '>' && raw_token.next !== null) {
-          this.tag_check = raw_token.next.text.split(' ')[0];
-        } else {
-          this.tag_check = raw_token.text.split('>')[1];
-        }
-      }
-
-      // handle whitespace before the tag name: "{{ else}}" or "{{~ else}}"
-      if (/^{{~?$/.test(raw_token.text) && raw_token.next) {
+      // with whitespace before the name, the name is in the next token:
+      // "{{ else}}", "{{# if}}", "{{/ if}}", "{{#> myPartial}}"
+      if (!this.tag_check && raw_token.next) {
         this.tag_check = raw_token.next.text.split(/[\s}]/)[0];
-      }
-
-      // handle whitespace after a block symbol: "{{# if}}", "{{^ if}}", "{{/ if}}",
-      // "{{#> layout}}" or "{{#* inline}}"
-      var block_symbol = raw_token.text.match(/^{{~?(#[>*]?|\^|\/)$/);
-      if (block_symbol && raw_token.next && /^[^*>~}]/.test(raw_token.next.text)) {
-        var block_name = raw_token.next.text.split(/[\s}]/)[0];
-        this.tag_check = block_symbol[1] === '/' ? '/' + block_name : block_name;
       }
 
       // whitespace control is not part of the tag name: "{{else~}}" or "{{/if~}}"
       this.tag_check = this.tag_check.replace(/~$/, '');
+
+      if (tag_check_match && tag_check_match[1] === '/') {
+        this.tag_check = '/' + this.tag_check;
+      }
     }
 
     this.tag_check = this.tag_check.toLowerCase();
