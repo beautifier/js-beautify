@@ -1,6 +1,6 @@
 const {
-  test, expect, openPage, editorText, editorMode, setEditorText, clickBeautify,
-  selectedOptions, expected
+  test, expect, openPage, editor, editorText, editorMode, setEditorText, clickBeautify,
+  selectedOptions, expected, tokenSelector
 } = require('./fixtures');
 
 const UGLY_JS = "var a=1;function foo(x,y){if(x){return y}else{while(y<10){y++}return [1,2,3].map(function(v){return v*2})}}";
@@ -28,6 +28,38 @@ test.describe('beautify', () => {
     await setEditorText(page, UGLY_JS);
     await page.keyboard.press('Control+Enter');
     await expect.poll(() => editorText(page)).toBe(expected('js', UGLY_JS, { indent_size: 4 }));
+  });
+
+  test('ctrl/cmd+enter in the editor is not handled by the editor itself', async ({ page }) => {
+    await openPage(page);
+    const src = 'a();\nb();';
+    await setEditorText(page, src);
+    // Put the cursor at the end of the first line, then record the editor
+    // content seen by beautify(): CodeMirror's default Mod-Enter binding
+    // (insert blank line) must not run first.
+    await page.keyboard.press('ControlOrMeta+Home');
+    await page.keyboard.press('End');
+    await page.evaluate(() => {
+      var original = window.beautify;
+      window.seenByBeautify = [];
+      window.beautify = function() {
+        window.seenByBeautify.push(the.editor.getValue());
+        return original.apply(this, arguments);
+      };
+    });
+    await page.keyboard.press('ControlOrMeta+Enter');
+    await expect.poll(() => page.evaluate(() => window.seenByBeautify)).toEqual([src]);
+    expect(await editorText(page)).toBe('a();\nb();');
+  });
+
+  test('beautifying can be undone in the editor', async ({ page }) => {
+    await openPage(page);
+    await setEditorText(page, UGLY_JS);
+    await clickBeautify(page);
+    expect(await editorText(page)).toBe(expected('js', UGLY_JS, { indent_size: 4 }));
+    await page.locator('.cm-content').focus();
+    await page.keyboard.press('ControlOrMeta+Z');
+    await expect.poll(() => editorText(page)).toBe(UGLY_JS);
   });
 
   test('cmd(meta)+enter beautifies', async ({ page }) => {
@@ -169,7 +201,9 @@ test.describe('languages', () => {
     await expect.poll(() => editorText(page)).toBe(expected('css', UGLY_CSS, { indent_size: 4 }));
     expect(await editorText(page)).toContain('a {\n    color: red;\n    background: blue\n}');
     expect(await editorMode(page)).toBe('css');
-    await expect(page.locator('.cm-property, .cm-tag').first()).toBeVisible();
+    await expect(editor(page).locator(tokenSelector('propertyName')).first()).toHaveText('color');
+    // The `a` type selector is highlighted as a tag name.
+    await expect(editor(page).locator(tokenSelector('tagName')).first()).toHaveText('a');
 
     await page.locator('#tabsize').selectOption('2');
     await expect.poll(() => editorText(page)).toContain('a {\n  color: red;');
@@ -183,7 +217,20 @@ test.describe('languages', () => {
     await expect.poll(() => editorText(page)).toBe(expected('html', UGLY_HTML, await selectedOptions(page)));
     expect(await editorText(page)).toContain('<div>\n    <p class="x" id="y">Hello <b>world</b></p>');
     expect(await editorMode(page)).toBe('htmlmixed');
-    await expect(page.locator('.cm-tag').first()).toBeVisible();
+    await expect(editor(page).locator(tokenSelector('tagName')).first()).toHaveText('div');
+    await expect(editor(page).locator(tokenSelector('attributeName')).first()).toHaveText('class');
+    // Embedded <script> content is highlighted as JavaScript.
+    await expect(editor(page).locator(tokenSelector('keyword'))).toHaveText(['var', 'if']);
+  });
+
+  test('switching back to JavaScript restores the JavaScript mode', async ({ page }) => {
+    await openPage(page);
+    await page.locator('#language').selectOption('css');
+    await expect.poll(() => editorMode(page)).toBe('css');
+    await page.locator('#language').selectOption('js');
+    await expect.poll(() => editorMode(page)).toBe('javascript');
+    await setEditorText(page, 'var a = 1;');
+    await expect(editor(page).locator(tokenSelector('keyword'))).toHaveText('var');
   });
 
   test('HTML: script indentation and attribute wrapping options', async ({ page }) => {
