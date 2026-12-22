@@ -294,6 +294,11 @@ function run_javascript_tests(test_obj, Urlencoded, js_beautify, html_beautify, 
     }
 
     function unicode_char(value) {
+        // Accepts any code point; supplementary-plane values become surrogate pairs (ES5-safe).
+        if (value > 0xffff) {
+            value -= 0x10000;
+            return String.fromCharCode(0xd800 + Math.floor(value / 0x400), 0xdc00 + (value % 0x400));
+        }
         return String.fromCharCode(value);
     }
 

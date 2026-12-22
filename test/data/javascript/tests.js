@@ -208,6 +208,52 @@ exports.test_data = {
         ]
       }]
     }, {
+      name: "Astral (supplementary plane) identifiers",
+      description: "Issue #2411: identifiers containing characters outside the Basic Multilingual Plane",
+      tests: [{
+        unchanged: "let ' + unicode_char(0x1D4AA) + ' = 1;"
+      }, {
+        input: "let ab' + unicode_char(0x1D4AA) + 'c=2",
+        output: "let ab' + unicode_char(0x1D4AA) + 'c = 2"
+      }, {
+        unchanged: "var ' + unicode_char(0x1D4AA) + '' + unicode_char(0x1D4AA) + ' = ' + unicode_char(0x1D4AA) + ' + 1;"
+      }, {
+        unchanged: "a.' + unicode_char(0x1D4AA) + ' = 1;"
+      }, {
+        unchanged: [
+          "var o = {",
+          "    ' + unicode_char(0x1D4AA) + ': 1,",
+          "    ' + unicode_char(0x1D4AA) + '' + unicode_char(0x1D4AA) + ': 2",
+          "};"
+        ]
+      }, {
+        unchanged: [
+          "class A {",
+          "    #' + unicode_char(0x1D4AA) + ' = 1;",
+          "",
+          "    m() {",
+          "        return this.#' + unicode_char(0x1D4AA) + ';",
+          "    }",
+          "}"
+        ]
+      }, {
+        unchanged: [
+          "' + unicode_char(0x1D4AA) + ': for (;;) {",
+          "    break ' + unicode_char(0x1D4AA) + ';",
+          "}"
+        ]
+      }, {
+        comment: "escape sequences keep working",
+        unchanged: "let \\\\u{1D4AA} = 1;"
+      }, {
+        comment: "astral characters in strings, comments, templates and regexes are untouched",
+        unchanged: [
+          "var s = \"' + unicode_char(0x1F600) + '' + unicode_char(0x1D4AA) + '' + unicode_char(0x1F600) + '\"; // ' + unicode_char(0x1F600) + ' ' + unicode_char(0x1D4AA) + '",
+          "var t = `a' + unicode_char(0x1F600) + '${' + unicode_char(0x1D4AA) + '}' + unicode_char(0x1D4AA) + '`;",
+          "var r = /' + unicode_char(0x1F600) + '/u;"
+        ]
+      }]
+    }, {
       name: "Unescape strings",
       description: "unescape_strings should not unescape line/paragraph separators, which are line terminators in JavaScript",
       options: [
