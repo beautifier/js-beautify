@@ -455,6 +455,26 @@ exports.test_data = {
         '</document>'
       ]
     }, {
+      comment: 'CDATA directly after a comment stays on the same line',
+      input: '<div><!-- c --><![CDATA[x]]></div>',
+      unchanged: '<div><!-- c --><![CDATA[x]]></div>'
+    }, {
+      comment: 'CDATA directly before a comment',
+      input: '<div><![CDATA[x]]><!-- c --></div>',
+      unchanged: '<div><![CDATA[x]]><!-- c --></div>'
+    }, {
+      comment: 'unterminated CDATA is kept as it is',
+      input: '<div><![CDATA[ unterminated</div>',
+      unchanged: '<div><![CDATA[ unterminated</div>'
+    }, {
+      comment: 'unterminated CDATA at the end of the input',
+      input: '<![CDATA[ abc',
+      unchanged: '<![CDATA[ abc'
+    }, {
+      comment: 'multi-line CDATA content is not reindented',
+      input: '<root><a><![CDATA[line1\n  line2\n    line3]]></a></root>',
+      unchanged: '<root><a><![CDATA[line1\n  line2\n    line3]]></a></root>'
+    }, {
       input: [
         '<script type="test/null"><![CDATA[',
         ' console.log("</script>" + "</style>");',
