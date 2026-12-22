@@ -41,7 +41,13 @@
 
 var JavascriptObfuscator = {
   detect: function(str) {
-    return /^var _0x[a-f0-9]+ ?\= ?\[/.test(str);
+    var matches = /^var (_0x[a-f\d]+) ?\= ?\[(.*?)\];/.exec(str);
+    if (!matches) {
+      return false;
+    }
+    var rest = str.substring(matches[0].length);
+    var usage = new RegExp(matches[1] + '\\[' + '\\d+' + '\\]');
+    return usage.test(rest);
   },
 
   unpack: function(str) {
@@ -122,10 +128,13 @@ var JavascriptObfuscator = {
     t.expect('', false);
     t.expect('abcd', false);
     t.expect('var _0xaaaa', false);
-    t.expect('var _0xaaaa = ["a", "b"]', true);
-    t.expect('var _0xaaaa=["a", "b"]', true);
-    t.expect('var _0x1234=["a","b"]', true);
+    t.expect('var _0xaaaa = ["a", "b"];alert(_0xaaaa[0]);', true);
+    t.expect('var _0xaaaa=["a", "b"];alert(_0xaaaa[0]);', true);
+    t.expect('var _0x1234=["a","b"];alert(_0x1234[0]);', true);
+    t.expect('var _0xaaaa=["a","b"];var x=1;', false);
+    t.expect('var _0x3e5f=[\'testing\'];\n// comment\nif (a) { b(); }', false);
     t.test_function(JavascriptObfuscator.unpack, 'JavascriptObfuscator.unpack');
+    t.expect('var _0x3e5f=[\'testing\'];\n// comment\nif (a) { b(); }', 'var _0x3e5f=[\'testing\'];\n// comment\nif (a) { b(); }');
     t.expect(
       'var _0xbe98 = ["\\x63\\x75\\x72\\x72\\x65\\x6e\\x63\\x79\\x53\\x79\\x6d\\x62\\x6f\\x6c", "\\x24"];\n' +
       'var a = {};\n' +

@@ -53,6 +53,8 @@ exports.test_data = {
       }],
       tests: [
         { fragment: true, input: '', output: '{{eof}}' },
+        // a lone at-sign at end of input must not crash (gh: Python IndexError)
+        { fragment: true, input: '@', output: '@{{eof}}' },
         { fragment: true, input: '   .tabs{}', output: '   .tabs {}{{eof}}' },
         { fragment: true, input: '   \n\n.tabs{}\n\n\n\n', output: '   .tabs {}{{eof}}' },
         { fragment: true, input: '\n', output: '{{eof}}' }
@@ -1418,6 +1420,30 @@ exports.test_data = {
             '    y: "something",',
             '    z: calc(10 + 10)',
             ');'
+          ]
+        },
+        {
+          comment: "#2341 - a map must not outdent subsequent declarations",
+          unchanged: [
+            '.theme {',
+            '    $colors: (',
+            '        light: red,',
+            '        dark: blue',
+            '    );',
+            '    color: red;',
+            '}'
+          ]
+        },
+        {
+          comment: "#2341 - a map with !default ends before the next function",
+          unchanged: [
+            '.theme {',
+            '    $colors: (',
+            '        $light: (red, orange),',
+            '        dark: rgb(1, 2, 3)',
+            '    ) !default;',
+            '    grid-template-columns: repeat(2, 60px);',
+            '}'
           ]
         },
         {
