@@ -371,7 +371,7 @@ Tokenizer.prototype._allow_regexp_or_xml = function(previous_token) {
   // regex and xml can only appear in specific locations during parsing
   return (previous_token.type === TOKEN.RESERVED && in_array(previous_token.text, ['return', 'case', 'throw', 'else', 'do', 'typeof', 'yield'])) ||
     (previous_token.type === TOKEN.END_EXPR && previous_token.text === ')' &&
-      previous_token.opened.previous.type === TOKEN.RESERVED && in_array(previous_token.opened.previous.text, ['if', 'while', 'for'])) ||
+      previous_token.opened && previous_token.opened.previous.type === TOKEN.RESERVED && in_array(previous_token.opened.previous.text, ['if', 'while', 'for'])) ||
     (in_array(previous_token.type, [TOKEN.COMMENT, TOKEN.START_EXPR, TOKEN.START_BLOCK, TOKEN.START,
       TOKEN.END_BLOCK, TOKEN.OPERATOR, TOKEN.EQUALS, TOKEN.EOF, TOKEN.SEMICOLON, TOKEN.COMMA
     ]));
@@ -509,6 +509,11 @@ function unescape_string(s) {
         return s;
       } else if (escaped >= 0x00 && escaped < 0x20) {
         // leave 0x00...0x1f escaped
+        out += '\\' + matched[0];
+      } else if (escaped === 0x2028 || escaped === 0x2029) {
+        // leave U+2028 LINE SEPARATOR and U+2029 PARAGRAPH SEPARATOR escaped.
+        // They are line terminators, and a raw one inside a string literal is
+        // not valid in older JavaScript (before ES2019) or in JSON-like contexts.
         out += '\\' + matched[0];
       } else if (escaped > 0x10FFFF) {
         // If the escape sequence is out of bounds, keep the original sequence and continue conversion

@@ -64,6 +64,45 @@ test_cli_common()
         echo "[$CLI_SCRIPT_NAME $MISSING_FILE] Stdout should have no text."
         exit 1
     fi
+
+    # html element_brace_style option (dashed and underscored forms)
+    if [ "$CLI_SCRIPT_NAME" = "html-beautify.js" ]; then
+        EBS_INPUT='<div a="1" b="2" c="3">x</div>'
+        EBS_EXPECTED=$'<div a="1"\n     b="2"\n     c="3"\n>x</div>'
+        for EBS_FLAG in --element-brace-style --element_brace_style; do
+            EBS_OUT=$(echo "$EBS_INPUT" | $CLI_SCRIPT -A force-aligned $EBS_FLAG end-expand) || {
+                echo "[$CLI_SCRIPT_NAME $EBS_FLAG end-expand] Return code should be success."
+                exit 1
+            }
+            [ "$EBS_OUT" = "$EBS_EXPECTED" ] || {
+                echo "[$CLI_SCRIPT_NAME $EBS_FLAG end-expand] Output was not as expected: $EBS_OUT"
+                exit 1
+            }
+        done
+        # html space_before_self_closing_tag option (dashed and underscored forms)
+        SBS_INPUT='<img class="a" /><br /><img src=a />'
+        SBS_EXPECTED=$'<img class="a"/><br/><img src=a />'
+        for SBS_FLAG in --no-space-before-self-closing-tag --no-space_before_self_closing_tag; do
+            SBS_OUT=$(echo "$SBS_INPUT" | $CLI_SCRIPT $SBS_FLAG) || {
+                echo "[$CLI_SCRIPT_NAME $SBS_FLAG] Return code should be success."
+                exit 1
+            }
+            [ "$SBS_OUT" = "$SBS_EXPECTED" ] || {
+                echo "[$CLI_SCRIPT_NAME $SBS_FLAG] Output was not as expected: $SBS_OUT"
+                exit 1
+            }
+        done
+        SBS_OUT=$(echo "$SBS_INPUT" | $CLI_SCRIPT) || exit 1
+        [ "$SBS_OUT" = '<img class="a" /><br /><img src=a />' ] || {
+            echo "[$CLI_SCRIPT_NAME default] space before /> should be kept by default: $SBS_OUT"
+            exit 1
+        }
+
+        echo "$EBS_INPUT" | $CLI_SCRIPT --element-brace-style invalid > /dev/null 2>&1 && {
+            echo "[$CLI_SCRIPT_NAME --element-brace-style invalid] Return code for invalid value should be error."
+            exit 1
+        }
+    fi
 }
 
 setup_temp()
@@ -206,6 +245,28 @@ test_cli_js_beautify()
         echo $(cd $TEST_TEMP && $CLI_SCRIPT 'src/**/t*.js')
         cleanup 1
     fi
+
+    # A path that exists as-is should be used as a file, even if it looks like a glob (issue #2555).
+    # Use paths relative to $TEST_TEMP: Git Bash (MSYS) on Windows does not convert arguments that
+    # contain glob characters such as '[' to Windows paths, so an absolute POSIX path like
+    # /d/a/... would not exist for node there.
+    BRACKETS_DIR="brackets [123]"
+    mkdir -p "$TEST_TEMP/$BRACKETS_DIR"
+    cp $TEST_TEMP/js-beautify-n.js "$TEST_TEMP/$BRACKETS_DIR/file.js"
+    (cd "$TEST_TEMP" && $CLI_SCRIPT "$BRACKETS_DIR/file.js" -o "$BRACKETS_DIR/file_beautified.js" > /dev/null) || {
+        echo "[$CLI_SCRIPT_NAME \"$BRACKETS_DIR/file.js\"] Return code should be success for an existing path with glob characters."
+        cleanup 1
+    }
+
+    if [ ! -f "$TEST_TEMP/$BRACKETS_DIR/file_beautified.js" ]; then
+        echo "[$CLI_SCRIPT_NAME \"$BRACKETS_DIR/file.js\"] Output file was expected for an existing path with glob characters."
+        cleanup 1
+    fi
+
+    diff -q "$TEST_TEMP/$BRACKETS_DIR/file.js" "$TEST_TEMP/$BRACKETS_DIR/file_beautified.js" || {
+        echo "[$CLI_SCRIPT_NAME \"$BRACKETS_DIR/file.js\"] Output file was expected to match the (already beautified) input."
+        cleanup 1
+    }
 
     # EditorConfig related tests
     cp -r js/test/resources/editorconfig $TEST_TEMP/

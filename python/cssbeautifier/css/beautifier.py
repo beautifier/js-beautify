@@ -1,17 +1,10 @@
-from __future__ import print_function
 import sys
 import re
-import copy
 from .options import BeautifierOptions
 from jsbeautifier.core.output import Output
 from jsbeautifier.core.inputscanner import InputScanner
 from jsbeautifier.core.directives import Directives
 from cssbeautifier.__version__ import __version__
-
-# This is not pretty, but given how we did the version import
-# it is the only way to do this without having setup.py fail on a missing
-# six dependency.
-six = __import__("six")
 
 #
 # The MIT License (MIT)
@@ -68,9 +61,7 @@ def beautify_file(file_name, opts=default_options()):
 
 def usage(stream=sys.stdout):
     print(
-        "cssbeautifier.py@"
-        + __version__
-        + """
+        "cssbeautifier.py@" + __version__ + """
 
 CSS beautifier (https://beautifier.io/)
 
@@ -87,11 +78,10 @@ class Beautifier:
     def __init__(self, source_text, opts=default_options()):
         # in javascript, these two differ
         # in python they are the same, different methods are called on them
-        # IMPORTANT: This string must be run through six to handle \u chars
-        self.lineBreak = re.compile(six.u(r"\r\n|[\n\r]"))
+        self.lineBreak = re.compile(r"\r\n|[\n\r]")
         self.allLineBreaks = self.lineBreak
 
-        self.comment_pattern = re.compile(six.u(r"\/\/(?:[^\n\r\u2028\u2029]*)"))
+        self.comment_pattern = re.compile(r"\/\/(?:[^\n\r\u2028\u2029]*)")
         self.block_comment_pattern = re.compile(r"\/\*(?:[\s\S]*?)((?:\*\/)|$)")
 
         if not source_text:
@@ -287,7 +277,7 @@ class Beautifier:
                     self._output.space_before_token = True
 
                 # might be sass variable
-                if parenLevel == 0 and ":" in variable:
+                if not insideScssMap and parenLevel == 0 and ":" in variable:
                     insidePropertyValue = True
                     self.indent()
 
@@ -304,7 +294,7 @@ class Beautifier:
                         re.compile(r"[: ,;{}()[\]\/='\"]")
                     )
 
-                    if variableOrRule[-1] in ": ":
+                    if variableOrRule and variableOrRule[-1] in ": ":
                         # we have a variable or pseudo-class, add it and
                         # insert one space before continuing
                         variableOrRule = self.eatString(": ").rstrip()
@@ -426,7 +416,7 @@ class Beautifier:
 
                     # preserve space before pseudoclasses/pseudoelements,
                     # as it means "in any child"
-                    if self._input.lookBack(" "):
+                    if isAfterSpace or self._input.lookBack(" "):
                         self._output.space_before_token = True
                     if self._input.peek() == ":":
                         # pseudo-element
@@ -485,7 +475,8 @@ class Beautifier:
 
                     # handle scss/sass map
                     if (
-                        insidePropertyValue
+                        not insideScssMap
+                        and insidePropertyValue
                         and previous_ch == "$"
                         and self._options.selector_separator_newline
                     ):
@@ -499,15 +490,14 @@ class Beautifier:
                 if parenLevel:
                     parenLevel -= 1
                     self.outdent()
-
-                if (
-                    insideScssMap
-                    and self._input.peek() == ";"
-                    and self._options.selector_separator_newline
-                ):
+                elif insideScssMap:
                     insideScssMap = False
+                    # Align ')' with the variable, then let the semicolon or brace end the declaration.
                     self.outdent()
                     self._output.add_new_line()
+                    self.print_string(self._ch)
+                    self.indent()
+                    continue
                 self.print_string(self._ch)
             elif self._ch == ",":
                 self.print_string(self._ch)
@@ -544,10 +534,14 @@ class Beautifier:
                 self.print_string(self._ch)
             elif self._ch == "=":
                 # no whitespace before or after
-                self.eatWhitespace()
-                self.print_string("=")
-                if bool(whitespaceChar.search(self._ch)):
-                    self._ch = ""
+                if previous_ch in ("=", "!", "<", ">"):
+                    # scss comparison operators (==, !=, <=, >=) keep the space after them
+                    self.print_string("=")
+                else:
+                    self.eatWhitespace()
+                    self.print_string("=")
+                    if bool(whitespaceChar.search(self._ch)):
+                        self._ch = ""
             elif self._ch == "!" and not (self._input.lookBack("\\")):
                 # !important
                 self._output.space_before_token = True
