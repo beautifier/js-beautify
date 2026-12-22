@@ -36,9 +36,16 @@ _nonASCIIidentifierChars = r"\u0300-\u036f\u0483-\u0487\u0591-\u05bd\u05bf\u05c1
 
 _unicodeEscapeOrCodePoint = r"\\u[0-9a-fA-F]{4}|\\u\{[0-9a-fA-F]+\}"
 
+# Supplementary-plane characters (U+10000 - U+EFFFF) are accepted as a whole range,
+# rather than tabulated. This is safe: outside strings, comments, regexes and
+# template text, such characters are only valid in identifiers.
+_astralChar = r"[\U00010000-\U000EFFFF]"
+
 _identifierStart = (
     "(?:"
     + _unicodeEscapeOrCodePoint
+    + "|"
+    + _astralChar
     + "|["
     + _baseASCIIidentifierStartChars
     + _nonASCIIidentifierStartChars
@@ -47,6 +54,8 @@ _identifierStart = (
 _identifierChars = (
     "(?:"
     + _unicodeEscapeOrCodePoint
+    + "|"
+    + _astralChar
     + "|["
     + _baseASCIIidentifierChars
     + _nonASCIIidentifierStartChars
@@ -60,6 +69,8 @@ identifierStart = re.compile(_identifierStart)
 identifierMatch = re.compile(
     "(?:"
     + _unicodeEscapeOrCodePoint
+    + "|"
+    + _astralChar
     + "|["
     + _baseASCIIidentifierChars
     + _nonASCIIidentifierStartChars
