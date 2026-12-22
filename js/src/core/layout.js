@@ -22,10 +22,19 @@ class LaidOutBlock {
     // True if one of them was a gap that indents. Only then does the block add
     // its indent, unless the style has alwaysIndent.
     isIndented = false;
+    // The root counts changes that can affect indents, so that blocks can remember
+    // their indent until the next one.
+    root;
+    hasSharedIndent; // set on the root only
+    indentVersion = 0;
+    #innerIndent = 0;
+    #innerIndentVersion = -1;
     constructor(block, settings, parent, leaves, gapBefore) {
         this.kind = block.kind;
         this.settings = settings;
         this.parent = parent;
+        this.root = parent ? parent.root : this;
+        this.hasSharedIndent = !parent && Object.values(settings.styles).some(style => style.indentMode === 'shared');
         this.position = parent ? parent.gaps.length : 0;
         this.depth = parent ? parent.depth + 1 : 0;
         this.forbid = block.breakInside === 'forbid' || (parent?.forbid ?? false);
@@ -65,8 +74,13 @@ class LaidOutBlock {
     }
     // The indent for lines that start directly inside this block.
     get innerIndent() {
-        const merged = this.style.indentMode === 'merged' && this.parent?.isIndented;
-        return this.outerIndent + (this.isIndented && !merged ? this.indent : 0);
+        const { indentVersion } = this.root;
+        if (this.#innerIndentVersion !== indentVersion) {
+            const merged = this.style.indentMode === 'merged' && this.parent?.isIndented;
+            this.#innerIndent = this.outerIndent + (this.isIndented && !merged ? this.indent : 0);
+            this.#innerIndentVersion = indentVersion;
+        }
+        return this.#innerIndent;
     }
     // The indent this block starts from; also used for its closing token.
     get outerIndent() {
@@ -126,8 +140,9 @@ class LaidOutBlock {
         const childRole = role(child);
         const style = this.#gapStyle(previous, previousRole, child, childRole) ?? unstyled;
         const next = firstToken(child);
-        const required = edgeHas(previous, 'breakAfter', 'require') || edgeHas(child, 'breakBefore', 'require');
-        const forbidden = this.forbid || edgeHas(previous, 'breakAfter', 'forbid') || edgeHas(child, 'breakBefore', 'forbid');
+        const edges = breaksAfter(previous) | breaksBefore(child);
+        const required = (edges & REQUIRE) !== 0;
+        const forbidden = this.forbid || (edges & FORBID) !== 0;
         if (required && forbidden) {
             throw new Error(`Break in "${this.kind}" block is both required and forbidden`);
         }
@@ -213,10 +228,15 @@ function canBreak(gap) {
     return (rule === 'fill' || rule === 'group') && !isEndOfInput(gap);
 }
 function breakGap(gap) {
+    const { owner } = gap;
     gap.broken = true;
-    gap.owner.isBroken = true;
-    if (indents(gap))
-        gap.owner.isIndented = true;
+    owner.isBroken = true;
+    const startsIndent = !owner.isIndented && indents(gap);
+    if (startsIndent)
+        owner.isIndented = true;
+    // With 'shared', an indent also depends on which gaps are broken.
+    if (startsIndent || owner.root.hasSharedIndent)
+        owner.root.indentVersion++;
 }
 function indents(gap) {
     return gap.style.indent !== false;
@@ -224,7 +244,10 @@ function indents(gap) {
 function layout(root, settings) {
     const leaves = [];
     const result = new LaidOutBlock(root, settings, null, leaves, null);
-    const owners = new Set(leaves.map(gap => gap.owner));
+    const owners = [];
+    for (const gap of leaves)
+        if (gap.owner.gaps[0] === gap)
+            owners.push(gap.owner);
     for (;;) {
         for (const owner of owners)
             breakTogether(owner);
@@ -236,10 +259,14 @@ function layout(root, settings) {
             return result;
         for (const gap of kept)
             gap.fixed = true;
+        // Starting again from the same breaks would give the same result.
+        if (leaves.every(gap => gap.fixed || !gap.broken))
+            return result;
         for (const owner of owners) {
             owner.isBroken = false;
             owner.isIndented = owner.style.alwaysIndent ?? false;
         }
+        result.indentVersion++;
         for (const gap of leaves) {
             gap.broken = false;
             if (gap.fixed)
@@ -370,8 +397,10 @@ function nextFits(gap, width) {
     const wasIndented = owner.isIndented;
     if (indents(gap))
         owner.isIndented = true;
+    owner.root.indentVersion++;
     let column = lineIndent(gap);
     owner.isIndented = wasIndented;
+    owner.root.indentVersion++;
     for (let i = index; i < leaves.length && column <= width; i++) {
         const { next, text, flat, broken } = leaves[i];
         if (i > index) {
@@ -410,15 +439,24 @@ function write(leaves, start, settings, sink) {
         const { next, owner } = gap;
         const isCandidate = canBreak(gap);
         const comments = next.commentsBefore;
-        if (!comments?.length && !gap.broken) { // the usual case, kept fast
-            if (isCandidate)
-                sink.gap(gap);
-            if (index > 0)
-                sink.text(spacing(gap, 0, 0));
+        if (!comments?.length) { // the usual case, kept fast
+            if (gap.broken) {
+                const { preserve, blankLines = 0 } = gap.style;
+                const preserved = preserve ? Math.min((next.newlinesBefore ?? 0) - 1, settings.maxBlankLines) : 0;
+                for (let n = Math.max(preserved, blankLines); n > 0; n--)
+                    sink.newline(0);
+                sink.newline(lineIndent(gap));
+            }
+            else {
+                if (isCandidate)
+                    sink.gap(gap);
+                if (index > 0)
+                    sink.text(spacing(gap, 0, 0));
+            }
             append(gap.text);
             continue;
         }
-        const pieces = [...(comments ?? []), next];
+        const pieces = [...comments, next];
         const last = pieces.length - 1;
         const breaks = newlinePositions(gap);
         pieces.forEach((piece, i) => {
@@ -523,12 +561,27 @@ function firstToken(node) {
         node = node.children[0];
     return node;
 }
-// Whether the node, or anything at that edge of it, has the given setting.
-function edgeHas(node, side, value) {
-    while (node[side] !== value) {
+// What the node, and anything at that edge of it, says about breaking there.
+const REQUIRE = 1;
+const FORBID = 2;
+function breaksBefore(node) {
+    let found = 0;
+    for (;;) {
+        found |= toFlag(node.breakBefore);
         if (!isBlock(node))
-            return false;
-        node = node.children[side === 'breakBefore' ? 0 : node.children.length - 1];
+            return found;
+        node = node.children[0];
     }
-    return true;
+}
+function breaksAfter(node) {
+    let found = 0;
+    for (;;) {
+        found |= toFlag(node.breakAfter);
+        if (!isBlock(node))
+            return found;
+        node = node.children[node.children.length - 1];
+    }
+}
+function toFlag(allowed) {
+    return allowed === 'require' ? REQUIRE : allowed === 'forbid' ? FORBID : 0;
 }
