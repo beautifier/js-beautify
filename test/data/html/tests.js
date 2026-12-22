@@ -1207,6 +1207,49 @@ exports.test_data = {
       ]
     }]
   }, {
+    name: "Issue #1707 -- Preserve newline before closing bracket",
+    description: "",
+    template: "^^^ $$$",
+    matrix: [{
+      options: [
+        { name: "wrap_attributes", value: "'preserve-aligned'" }
+      ],
+      indent_attr: '     '
+    }, {
+      options: [
+        { name: "wrap_attributes", value: "'preserve'" }
+      ],
+      indent_attr: '    '
+    }],
+    tests: [{
+      input: [
+        '<tag',
+        ' attr1="val1"',
+        ' attr2="val2"',
+        '>content</tag>'
+      ],
+      output: [
+        '<tag',
+        '^^^indent_attr$$$attr1="val1"',
+        '^^^indent_attr$$$attr2="val2"',
+        '>content</tag>'
+      ]
+    }, {
+      input: [
+        '<img',
+        ' src="image.png"',
+        '/>'
+      ],
+      output: [
+        '<img',
+        '^^^indent_attr$$$src="image.png"',
+        '/>'
+      ]
+    }, {
+      fragment: true,
+      unchanged: '<tag attr="value">content</tag>'
+    }]
+  }, {
     name: "Test wrap_attributes_min_attrs with force/force-xx options",
     description: "",
     matrix: [{
@@ -1736,6 +1779,58 @@ exports.test_data = {
         unchanged: '<span>{{condition < 0 ? "result1" : "result2"}}</span>'
       }, {
         unchanged: '<span>{{condition1 && condition2 && condition3 && condition4 < 0 ? "resForTrue" : "resForFalse"}}</span>'
+      }, {
+        comment: "Issue #2045 - {{#tr}} helper inside a table must not pop the HTML <tr> from the tag stack",
+        input_: [
+          '<table>',
+          '<tr>',
+          '<td>',
+          '{{#tr}}translated{{/tr}}',
+          '</td>',
+          '</tr>',
+          '</table>'
+        ],
+        output: [
+          '<table>',
+          '    <tr>',
+          '        <td>',
+          '            {{#tr}}translated{{/tr}}',
+          '        </td>',
+          '    </tr>',
+          '</table>'
+        ]
+      }, {
+        comment: "Issue #2045 - {{#li}} helper inside a list item must not pop the HTML <li> from the tag stack",
+        input_: [
+          '<ul>',
+          '<li>',
+          '{{#li}}item{{/li}}',
+          '</li>',
+          '</ul>'
+        ],
+        output: [
+          '<ul>',
+          '    <li>',
+          '        {{#li}}item{{/li}}',
+          '    </li>',
+          '</ul>'
+        ]
+      }, {
+        comment: "Issue #2045 - {{#option}} helper inside an option must not pop the HTML <option> from the tag stack",
+        input_: [
+          '<select>',
+          '<option>',
+          '{{#option}}text{{/option}}',
+          '</option>',
+          '</select>'
+        ],
+        output: [
+          '<select>',
+          '    <option>',
+          '        {{#option}}text{{/option}}',
+          '    </option>',
+          '</select>'
+        ]
       }
     ]
   }, {
@@ -2211,6 +2306,48 @@ exports.test_data = {
         '    <br />',
         '</div>'
       ]
+    }]
+  }, {
+    name: "Issue #1646 -- Unencoded < in text",
+    description: "A < followed by whitespace or another < does not start a tag",
+    options: [],
+    tests: [{
+      unchanged: [
+        '<!doctype html>',
+        '',
+        '<html>',
+        '',
+        '<body>',
+        '    <div>',
+        '        <button id="test">test < test</button>',
+        '    </div>',
+        '</body>',
+        '',
+        '</html>'
+      ]
+    }, {
+      input: '<p>a < b</p><p>c > d</p><p>e</p>',
+      output: [
+        '<p>a < b</p>',
+        '<p>c > d</p>',
+        '<p>e</p>'
+      ]
+    }, {
+      input: '<div><p>1 < 2 and 3 > 2</p><p>next</p></div>',
+      output: [
+        '<div>',
+        '    <p>1 < 2 and 3 > 2</p>',
+        '    <p>next</p>',
+        '</div>'
+      ]
+    }, {
+      input: '<p>x <</p><p>y</p>',
+      output: [
+        '<p>x <</p>',
+        '<p>y</p>'
+      ]
+    }, {
+      unchanged: '<span>a << b >> c</span>'
     }]
   }, {
     name: "Single line comment after closing tag",
@@ -3890,7 +4027,13 @@ exports.test_data = {
         '@default {',
         'Default case.',
         '}',
-        '}'
+        '}',
+        '@let a = b;',
+        '<div>',
+        '@if (a === b) {',
+        '<p>{{ a }}</p>',
+        '}',
+        '</div>'
       ],
       output: [
         '@if (a > b) {',
@@ -3921,7 +4064,13 @@ exports.test_data = {
         '  @default {',
         '    Default case.',
         '  }',
-        '}'
+        '}',
+        '@let a = b;',
+        '<div>',
+        '  @if (a === b) {',
+        '    <p>{{ a }}</p>',
+        '  }',
+        '</div>'
       ]
     }]
   }, {
@@ -3961,7 +4110,13 @@ exports.test_data = {
         '@default {',
         'Default case.',
         '}',
-        '}'
+        '}',
+        '@let a = b;',
+        '<div>',
+        '@if (a === b) {',
+        '<p>{{ a }}</p>',
+        '}',
+        '</div>'
       ],
       output: [
         '@if (a > b) {',
@@ -3992,7 +4147,13 @@ exports.test_data = {
         '    @default {',
         '        Default case.',
         '    }',
-        '}'
+        '}',
+        '@let a = b;',
+        '<div>',
+        '    @if (a === b) {',
+        '        <p>{{ a }}</p>',
+        '    }',
+        '</div>'
       ]
     }, {
       input: [
@@ -4415,10 +4576,255 @@ exports.test_data = {
       ]
     }]
   }, {
-    name: "PR #2459 Mongolian Vowel Separator",
-    description: "",
+    name: "Add newline before tag closing bracket when tag has wrapped attributes",
+    description: "Add newline before tag closing bracket when tag has wrapped attributes",
+    template: "^^^ $$$",
+    matrix: [{
+      options: [
+        { name: "wrap_attributes", value: "'auto'" },
+        { name: "element_brace_style", value: "'end-expand'" }
+      ],
+      closing_bracket_newline: ''
+    }, {
+      options: [
+        { name: "wrap_attributes", value: "'preserve'" },
+        { name: "element_brace_style", value: "'end-expand'" }
+      ],
+      fill_indent: '   ', // fill missing indent space
+      closing_bracket_newline: '\n'
+    }, {
+      options: [
+        { name: "element_brace_style", value: "'collapse'" }
+      ],
+      closing_bracket_newline: ''
+    }],
     tests: [{
-      unchanged: "<p>ᠬᠠᠷ᠎ᠠ</p>"
+      fragment: true,
+      unchanged: [
+        '<div style="display: block;" width="100" height="200">',
+        '    <p>test content</p>',
+        '</div>'
+      ]
+    }, {
+      fragment: true,
+      input: [
+        '<div',
+        '    style="display: block;" width="100" height="200">',
+        '    <p>test content</p>',
+        '</div>'
+      ],
+      output: [
+        '<div^^^closing_bracket_newline$$$^^^fill_indent$$$ style="display: block;" width="100" height="200"^^^closing_bracket_newline$$$>',
+        '    <p>test content</p>',
+        '</div>'
+      ]
+    }]
+  }, {
+    name: "element_brace_style end-expand with wrap_attributes auto",
+    description: "",
+    options: [
+      { name: "wrap_attributes", value: "'auto'" },
+      { name: "wrap_line_length", value: "40" },
+      { name: "element_brace_style", value: "'end-expand'" }
+    ],
+    tests: [{
+      comment: 'attributes really wrap',
+      fragment: true,
+      input: [
+        '<div a="1" b="2" c="3" d="4" e="5" f="6" g="7">x</div>'
+      ],
+      output: [
+        '<div a="1" b="2" c="3" d="4" e="5" f="6"',
+        '    g="7"',
+        '>x</div>'
+      ]
+    }, {
+      comment: 'single-line tag is unchanged',
+      fragment: true,
+      unchanged: [
+        '<div class="a" id="b">x</div>'
+      ]
+    }, {
+      comment: 'self-closing',
+      fragment: true,
+      input: [
+        '<div a="1" b="2" c="3" d="4" e="5" f="6" g="7"/>'
+      ],
+      output: [
+        '<div a="1" b="2" c="3" d="4" e="5" f="6"',
+        '    g="7"',
+        '/>'
+      ]
+    }]
+  }, {
+    name: "element_brace_style end-expand with wrap_attributes force",
+    description: "",
+    options: [
+      { name: "wrap_attributes", value: "'force'" },
+      { name: "element_brace_style", value: "'end-expand'" }
+    ],
+    tests: [{
+      fragment: true,
+      input: [
+        '<div a="1" b="2" c="3">x</div>'
+      ],
+      output: [
+        '<div a="1"',
+        '    b="2"',
+        '    c="3"',
+        '>x</div>'
+      ]
+    }, {
+      comment: 'void element',
+      fragment: true,
+      input: [
+        '<img a="1" b="2" c="3">'
+      ],
+      output: [
+        '<img a="1"',
+        '    b="2"',
+        '    c="3"',
+        '>'
+      ]
+    }, {
+      comment: 'void element, self-closing',
+      fragment: true,
+      input: [
+        '<img a="1" b="2" c="3" />'
+      ],
+      output: [
+        '<img a="1"',
+        '    b="2"',
+        '    c="3"',
+        '/>'
+      ]
+    }, {
+      comment: 'single attribute is not wrapped',
+      fragment: true,
+      unchanged: [
+        '<div class="a">x</div>'
+      ]
+    }]
+  }, {
+    name: "element_brace_style end-expand with wrap_attributes force-aligned",
+    description: "",
+    options: [
+      { name: "wrap_attributes", value: "'force-aligned'" },
+      { name: "element_brace_style", value: "'end-expand'" }
+    ],
+    tests: [{
+      fragment: true,
+      input: [
+        '<div a="1" b="2" c="3">x</div>'
+      ],
+      output: [
+        '<div a="1"',
+        '     b="2"',
+        '     c="3"',
+        '>x</div>'
+      ]
+    }, {
+      comment: 'self-closing',
+      fragment: true,
+      input: [
+        '<img a="1" b="2" c="3" />'
+      ],
+      output: [
+        '<img a="1"',
+        '     b="2"',
+        '     c="3"',
+        '/>'
+      ]
+    }]
+  }, {
+    name: "element_brace_style end-expand with wrap_attributes preserve",
+    description: "",
+    options: [
+      { name: "wrap_attributes", value: "'preserve'" },
+      { name: "element_brace_style", value: "'end-expand'" }
+    ],
+    tests: [{
+      comment: 'source bracket on its own line: stays on one line, not doubled',
+      fragment: true,
+      unchanged: [
+        '<div',
+        '    a="1"',
+        '    b="2"',
+        '>x</div>'
+      ]
+    }, {
+      comment: 'source bracket not on its own line',
+      fragment: true,
+      input: [
+        '<div',
+        '    a="1"',
+        '    b="2">x</div>'
+      ],
+      output: [
+        '<div',
+        '    a="1"',
+        '    b="2"',
+        '>x</div>'
+      ]
+    }, {
+      comment: 'self-closing, own line',
+      fragment: true,
+      unchanged: [
+        '<img',
+        '    src="a.png"',
+        '    alt="b"',
+        '/>'
+      ]
+    }, {
+      comment: 'self-closing, not own line',
+      fragment: true,
+      input: [
+        '<img',
+        '    src="a.png"',
+        '    alt="b" />'
+      ],
+      output: [
+        '<img',
+        '    src="a.png"',
+        '    alt="b"',
+        '/>'
+      ]
+    }, {
+      comment: 'single-line tag is unchanged',
+      fragment: true,
+      unchanged: [
+        '<div a="1" b="2">x</div>'
+      ]
+    }]
+  }, {
+    name: "element_brace_style collapse with wrap_attributes preserve",
+    description: "",
+    options: [
+      { name: "wrap_attributes", value: "'preserve'" },
+      { name: "element_brace_style", value: "'collapse'" }
+    ],
+    tests: [{
+      comment: 'bracket on its own line is preserved',
+      fragment: true,
+      unchanged: [
+        '<div',
+        '    a="1"',
+        '    b="2"',
+        '>x</div>'
+      ]
+    }, {
+      comment: 'bracket is not moved',
+      fragment: true,
+      unchanged: [
+        '<div',
+        '    a="1"',
+        '    b="2">x</div>'
+      ]
+    }, {
+      fragment: true,
+      unchanged: [
+        '<div a="1" b="2">x</div>'
+      ]
     }]
   }, {
     name: "New Test Suite"
