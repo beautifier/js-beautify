@@ -9,5 +9,6 @@ tools/**
 test/resources/*
 web/lib/**
 build/**
+js/src/core/layout.js
 
 web/google-analytics.js

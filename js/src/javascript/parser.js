@@ -545,7 +545,7 @@ function parse(token_stream, options, has_preserved) {
         nodes.push(take(!previous, previous && 'forbid')); // a generator, or `import a.*`
       } else if (type === TOKEN.OPERATOR && !is_operand && (prefix_operators.has(text) || !nodes.length)) {
         nodes.push(take(!glued || (/^[-+]/.test(text) && /^[-+]/.test(last)), break_before));
-        glued = !word_operators.has(text);
+        glued = prefix_operators.has(text);
       } else if (type === TOKEN.OPERATOR && is_operand && (text === '++' || text === '--')) {
         nodes.push(take(false, 'forbid'));
       } else if (type === TOKEN.OPERATOR) {

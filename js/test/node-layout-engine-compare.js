@@ -11,6 +11,8 @@
 
 'use strict';
 
+const { performance } = require('perf_hooks');
+
 const { spawnSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
@@ -119,7 +121,7 @@ function time_file(file, wrap_line_length, seconds) {
   const start = performance.now();
   for (let round = 0; performance.now() - start < seconds * 1000; round++) {
     const warm = performance.now() - start > seconds * 300;
-    const record = (name, fn) => {
+    const record = (name, fn) => { // jshint ignore:line
       const from = performance.now();
       const result = fn();
       if (warm) {
@@ -137,7 +139,7 @@ function time_file(file, wrap_line_length, seconds) {
   const row = {};
   for (const name of names) {
     const sorted = times[name].sort((a, b) => a - b);
-    row[name] = sorted[sorted.length >> 1];
+    row[name] = sorted[Math.floor(sorted.length / 2)];
   }
   row.ratio = row.layout / row.current;
   row.runs = times.current.length;
@@ -177,7 +179,7 @@ if (mode === 'output') {
           cold[engine].push(node(['cold', file, width, engine]));
         }
       }
-      const median = list => list.sort((a, b) => a - b)[list.length >> 1];
+      const median = list => list.sort((a, b) => a - b)[Math.floor(list.length / 2)];
       row['cold current'] = median(cold.current);
       row['cold layout'] = median(cold.layout);
       rows[`${file} ${width === '0' ? 'none' : width}`] = Object.fromEntries(Object.entries(row).map(([key, value]) => [key, +value.toFixed(2)]));
