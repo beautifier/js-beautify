@@ -141,6 +141,17 @@ class Beautifier:
                     self._output.add_new_line(True)
         return result
 
+    # True if the white space at the current position contains a newline
+    def newlineAhead(self):
+        i = 0
+        ch = self._input.peek(i)
+        while whitespaceChar.search(ch or "") is not None:
+            if ch == "\n":
+                return True
+            i += 1
+            ch = self._input.peek(i)
+        return False
+
     # Nested pseudo-class if we are insideRule
     # and the next special character found opens
     # a new block
@@ -505,10 +516,10 @@ class Beautifier:
                 self.print_string(self._ch)
             elif self._ch == ",":
                 self.print_string(self._ch)
-                if bracketLevel > 0:
-                    # Inside [...] (Tailwind arbitrary values, SCSS lists): keep one
-                    # space if the source had whitespace after the comma, otherwise
-                    # none. Never add a newline.
+                if bracketLevel > 0 and not self.newlineAhead():
+                    # Inside [...] (Tailwind arbitrary values, SCSS lists) with no
+                    # newline after the comma: keep one space if the source had
+                    # whitespace, otherwise none.
                     if self.eatWhitespace():
                         self._output.space_before_token = True
                 else:

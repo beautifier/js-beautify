@@ -108,6 +108,19 @@ Beautifier.prototype.eatWhitespace = function(allowAtLeastOneNewLine) {
   return result;
 };
 
+// True if the white space at the current position contains a newline
+Beautifier.prototype.newlineAhead = function() {
+  var i = 0;
+  var ch = this._input.peek(i);
+  while (whitespaceChar.test(ch)) {
+    if (ch === '\n') {
+      return true;
+    }
+    ch = this._input.peek(++i);
+  }
+  return false;
+};
+
 // Nested pseudo-class if we are insideRule
 // and the next special character found opens
 // a new block
@@ -500,9 +513,9 @@ Beautifier.prototype.beautify = function() {
       this.print_string(this._ch);
     } else if (this._ch === ',') {
       this.print_string(this._ch);
-      if (bracketLevel > 0) {
-        // Inside [...] (Tailwind arbitrary values, SCSS lists): keep one space
-        // if the source had whitespace after the comma, otherwise none. Never add a newline.
+      if (bracketLevel > 0 && !this.newlineAhead()) {
+        // Inside [...] (Tailwind arbitrary values, SCSS lists) with no newline after
+        // the comma: keep one space if the source had whitespace, otherwise none.
         if (this.eatWhitespace()) {
           this._output.space_before_token = true;
         }

@@ -2146,9 +2146,40 @@ exports.test_data = {
         comment: 'Nested brackets: whitespace after a comma is kept or omitted as in the source',
         unchanged: '$list: [[a, b],[c,d], e];'
       }, {
-        comment: 'A newline after a comma inside brackets becomes a single space, never a line break',
-        input: '$grid: [a,\n    b,\n    c];',
-        output: '$grid: [a, b, c];'
+        comment: 'A newline after a comma inside brackets is kept',
+        input: '$grid: [a,\n b,\n c];',
+        output: '$grid: [a,\n    b,\n    c];'
+      }, {
+        comment: 'Multi-line CSS grid line names keep their line break',
+        unchanged: [
+          '.a {',
+          '    grid-template-columns: [full-start,',
+          '        main-start] 1fr [main-end, full-end];',
+          '}'
+        ]
+      }, {
+        comment: 'Multi-line SCSS list keeps one item per line',
+        input: '$breakpoints: [\n    small,\n    medium,\n    large\n];',
+        output: '$breakpoints: [ small,\n    medium,\n    large];'
+      }, {
+        comment: 'Only the commas followed by a newline break the line',
+        input: '$list: [a, b,\nc,d,\ne, f];',
+        output: '$list: [a, b,\n    c,d,\n    e, f];'
+      }, {
+        comment: 'Newlines after commas inside nested brackets are kept',
+        input: '$list: [[a,\nb], [c,d],\n[e, f]];',
+        output: '$list: [[a,\n    b], [c,d],\n    [e, f]];'
+      }, {
+        comment: 'A comment after a comma inside brackets stays on its own line',
+        input: '$list: [a, // one\nb,\n/* two */\nc];',
+        output: '$list: [a, // one\n    b,\n    /* two */\n    c];'
+      }, {
+        comment: 'Tailwind arbitrary transition list stays unchanged',
+        unchanged: [
+          '.btn {',
+          '    @apply [transition:a_1s,b_1s];',
+          '}'
+        ]
       }, {
         comment: 'An unclosed bracket does not affect the rest of the file',
         input: '.a{$x: [a,b;}\n.b,.c{margin:0 auto}\n.d{$y: [p, q];color:red}',
