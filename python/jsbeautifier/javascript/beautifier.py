@@ -135,6 +135,23 @@ def reserved_array(token, words):
     return token and token.type == TOKEN.RESERVED and token.text in words
 
 
+# QML declarations such as `property var x`. These words on one line are never
+# valid JavaScript, so they can be kept together without affecting JavaScript.
+def is_qml_property_declaration(token):
+    if (
+        not reserved_array(token, ["var", "let", "const"])
+        or token.newlines
+        or token.comments_before is not None
+    ):
+        return False
+
+    prop = token.previous
+    return prop.text == "property" and (
+        prop.newlines > 0
+        or prop.previous.text in ["", ";", "{", "}", "readonly", "default", "required"]
+    )
+
+
 _special_word_set = frozenset(
     [
         "case",
@@ -1119,7 +1136,7 @@ class Beautifier:
                 self._flags.inline_frame
                 or self._flags.last_token.text == "else "
                 or self._flags.last_token.text == "export"
-                or (self._options.qml and self._flags.last_token.text == "property")
+                or is_qml_property_declaration(current_token)
             ):
                 prefix = "SPACE"
             else:

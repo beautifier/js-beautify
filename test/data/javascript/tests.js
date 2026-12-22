@@ -2673,66 +2673,111 @@ exports.test_data = {
         output: 'xml = < a b = "c" > < d / > < e >\n    foo < /e>x</a > ;'
       }]
     }, {
-      name: "qml true",
-      description: "",
-      options: [
-        { name: 'qml', value: true }
-      ],
+      name: "QML property declarations",
+      description: "Issue 1754: 'property var' on one line is not valid JavaScript, so keep it on one line",
       tests: [
         { unchanged: 'property var x = {};' },
-        { unchanged: 'readonly property var x = {};' },
+        { unchanged: 'property var a: 1' },
+        { unchanged: 'property let l' },
+        { unchanged: 'property const c: 1' },
+        { unchanged: 'readonly property var q: {}' },
+        { unchanged: 'default property var d' },
+        { unchanged: 'required property var r' },
+        { input: 'property    var    x', output: 'property var x' },
         {
-            unchanged: [
-                '// MessageLabel.qml',
-                'import QtQuick',
-                '',
-                'Rectangle {',
-                '    height: 50',
-                '    property string message: "debug message"',
-                '    property var msgType: ["debug", "warning", "critical"]',
-                '    color: "black"',
-                '',
-                '    Column {',
-                '        anchors.fill: parent',
-                '        padding: 5.0',
-                '        spacing: 2',
-                '        Text {',
-                '            text: msgType.toString().toUpperCase() + ":"',
-                '            font.bold: msgType == "critical"',
-                '            font.family: "Terminal Regular"',
-                '            color: msgType === "warning" || msgType === "critical" ? "red" : "yellow"',
-                '            ColorAnimation on color {',
-                '                running: msgType == "critical"',
-                '                from: "red"',
-                '                to: "black"',
-                '                duration: 1000',
-                '                loops: msgType == "critical" ? Animation.Infinite : 1',
-                '            }',
-                '        }',
-                '        Text {',
-                '            text: message',
-                '            color: msgType === "warning" || msgType === "critical" ? "red" : "yellow"',
-                '            font.family: "Terminal Regular"',
-                '        }',
-                '    }',
-                '}'
-            ]
+          unchanged: [
+            'Item {',
+            '    property var a: 1',
+            '    property let l',
+            '    readonly property var q: {}',
+            '    default property var d',
+            '    required property var r',
+            '}'
+          ]
+        },
+        {
+          unchanged: [
+            '// MessageLabel.qml',
+            'import QtQuick',
+            '',
+            'Rectangle {',
+            '    height: 50',
+            '    property string message: "debug message"',
+            '    property var msgType: ["debug", "warning", "critical"]',
+            '    color: "black"',
+            '',
+            '    Column {',
+            '        anchors.fill: parent',
+            '        padding: 5.0',
+            '        spacing: 2',
+            '        Text {',
+            '            text: msgType.toString().toUpperCase() + ":"',
+            '            font.bold: msgType == "critical"',
+            '            font.family: "Terminal Regular"',
+            '            color: msgType === "warning" || msgType === "critical" ? "red" : "yellow"',
+            '            ColorAnimation on color {',
+            '                running: msgType == "critical"',
+            '                from: "red"',
+            '                to: "black"',
+            '                duration: 1000',
+            '                loops: msgType == "critical" ? Animation.Infinite : 1',
+            '            }',
+            '        }',
+            '        Text {',
+            '            text: message',
+            '            color: msgType === "warning" || msgType === "critical" ? "red" : "yellow"',
+            '            font.family: "Terminal Regular"',
+            '        }',
+            '    }',
+            '}'
+          ]
+        },
+        {
+          comment: "a line break between the words is valid JavaScript (automatic semicolon insertion)",
+          unchanged: [
+            'property',
+            'var x'
+          ]
+        },
+        {
+          unchanged: [
+            'foo(property)',
+            'var y'
+          ]
+        },
+        { input: 'property /* comment */ var x', output: 'property /* comment */\nvar x' },
+        {
+          unchanged: [
+            'property // comment',
+            'var x'
+          ]
+        },
+        { input: 'property = 1; var y', output: 'property = 1;\nvar y' },
+        { input: 'x.property var y', output: 'x.property\nvar y' },
+        { unchanged: 'var property = 1;' },
+        { unchanged: 'x.property' },
+        {
+          input: '{ property: 1 }',
+          output: [
+            '{',
+            '    property: 1',
+            '}'
+          ]
         }
       ]
     }, {
-      name: "qml false",
-      description: "",
+      name: "QML property declarations without preserved newlines",
+      description: "A line break in the source still separates the statements",
       options: [
-        { name: 'qml', value: false }
+        { name: 'preserve_newlines', value: false }
       ],
       tests: [
+        { unchanged: 'property var x' },
         {
-            input: 'property var x = {};',
-            output: 'property\nvar x = {};'
-        },
-        {
-            input: 'readonly property var x = {};',
-            output: 'readonly property\nvar x = {};'
+          unchanged: [
+            'property',
+            'var x'
+          ]
         }
       ]
     }, {

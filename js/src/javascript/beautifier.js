@@ -62,6 +62,15 @@ function reserved_word(token, word) {
 function reserved_array(token, words) {
   return token && token.type === TOKEN.RESERVED && in_array(token.text, words);
 }
+
+// QML declarations such as `property var x`. These words on one line are never
+// valid JavaScript, so they can be kept together without affecting JavaScript.
+function is_qml_property_declaration(token) {
+  var property = token.previous;
+  return reserved_array(token, ['var', 'let', 'const']) && !token.newlines && !token.comments_before &&
+    property.text === 'property' &&
+    (property.newlines > 0 || in_array(property.previous.text, ['', ';', '{', '}', 'readonly', 'default', 'required']));
+}
 // Unsure of what they mean, but they work. Worth cleaning up in future.
 var special_words = ['case', 'return', 'do', 'if', 'throw', 'else', 'await', 'break', 'continue', 'async'];
 
@@ -994,7 +1003,7 @@ Beautifier.prototype.handle_word = function(current_token) {
   }
 
   if (reserved_array(current_token, line_starters) && this._flags.last_token.text !== ')') {
-    if (this._flags.inline_frame || this._flags.last_token.text === 'else' || this._flags.last_token.text === 'export' || (this._options.qml && this._flags.last_token.text === 'property')) {
+    if (this._flags.inline_frame || this._flags.last_token.text === 'else' || this._flags.last_token.text === 'export' || is_qml_property_declaration(current_token)) {
       prefix = 'SPACE';
     } else {
       prefix = 'NEWLINE';
