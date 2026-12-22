@@ -227,6 +227,28 @@ test_cli_js_beautify()
         cleanup 1
     fi
 
+    # A path that exists as-is should be used as a file, even if it looks like a glob (issue #2555).
+    # Use paths relative to $TEST_TEMP: Git Bash (MSYS) on Windows does not convert arguments that
+    # contain glob characters such as '[' to Windows paths, so an absolute POSIX path like
+    # /d/a/... would not exist for node there.
+    BRACKETS_DIR="brackets [123]"
+    mkdir -p "$TEST_TEMP/$BRACKETS_DIR"
+    cp $TEST_TEMP/js-beautify-n.js "$TEST_TEMP/$BRACKETS_DIR/file.js"
+    (cd "$TEST_TEMP" && $CLI_SCRIPT "$BRACKETS_DIR/file.js" -o "$BRACKETS_DIR/file_beautified.js" > /dev/null) || {
+        echo "[$CLI_SCRIPT_NAME \"$BRACKETS_DIR/file.js\"] Return code should be success for an existing path with glob characters."
+        cleanup 1
+    }
+
+    if [ ! -f "$TEST_TEMP/$BRACKETS_DIR/file_beautified.js" ]; then
+        echo "[$CLI_SCRIPT_NAME \"$BRACKETS_DIR/file.js\"] Output file was expected for an existing path with glob characters."
+        cleanup 1
+    fi
+
+    diff -q "$TEST_TEMP/$BRACKETS_DIR/file.js" "$TEST_TEMP/$BRACKETS_DIR/file_beautified.js" || {
+        echo "[$CLI_SCRIPT_NAME \"$BRACKETS_DIR/file.js\"] Output file was expected to match the (already beautified) input."
+        cleanup 1
+    }
+
     # EditorConfig related tests
     cp -r js/test/resources/editorconfig $TEST_TEMP/
     $CLI_SCRIPT -o $TEST_TEMP/editorconfig/example.js --end-with-newline --indent-size 4 -e '\n' $TEST_TEMP/editorconfig/example-base.js
