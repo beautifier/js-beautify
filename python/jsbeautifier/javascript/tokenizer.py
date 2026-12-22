@@ -616,6 +616,11 @@ class Tokenizer(BaseTokenizer):
             elif escaped >= 0x00 and escaped < 0x20:
                 # leave 0x00...0x1f escaped
                 out += "\\" + matched.group(0)
+            elif escaped == 0x2028 or escaped == 0x2029:
+                # leave U+2028 LINE SEPARATOR and U+2029 PARAGRAPH SEPARATOR escaped.
+                # They are line terminators, and a raw one inside a string literal is
+                # not valid in older JavaScript (before ES2019) or in JSON-like contexts.
+                out += "\\" + matched.group(0)
             elif escaped > 0x10FFFF:
                 # If the escape sequence is out of bounds, keep the original sequence and continue conversion
                 out += "\\" + matched.group(0)
