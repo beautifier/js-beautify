@@ -1,17 +1,10 @@
-from __future__ import print_function
 import sys
 import re
-import copy
 from .options import BeautifierOptions
 from jsbeautifier.core.output import Output
 from jsbeautifier.core.inputscanner import InputScanner
 from jsbeautifier.core.directives import Directives
 from cssbeautifier.__version__ import __version__
-
-# This is not pretty, but given how we did the version import
-# it is the only way to do this without having setup.py fail on a missing
-# six dependency.
-six = __import__("six")
 
 #
 # The MIT License (MIT)
@@ -67,11 +60,8 @@ def beautify_file(file_name, opts=default_options()):
 
 
 def usage(stream=sys.stdout):
-
     print(
-        "cssbeautifier.py@"
-        + __version__
-        + """
+        "cssbeautifier.py@" + __version__ + """
 
 CSS beautifier (https://beautifier.io/)
 
@@ -88,11 +78,10 @@ class Beautifier:
     def __init__(self, source_text, opts=default_options()):
         # in javascript, these two differ
         # in python they are the same, different methods are called on them
-        # IMPORTANT: This string must be run through six to handle \u chars
-        self.lineBreak = re.compile(six.u(r"\r\n|[\n\r]"))
+        self.lineBreak = re.compile(r"\r\n|[\n\r]")
         self.allLineBreaks = self.lineBreak
 
-        self.comment_pattern = re.compile(six.u(r"\/\/(?:[^\n\r\u2028\u2029]*)"))
+        self.comment_pattern = re.compile(r"\/\/(?:[^\n\r\u2028\u2029]*)")
         self.block_comment_pattern = re.compile(r"\/\*(?:[\s\S]*?)((?:\*\/)|$)")
 
         if not source_text:
@@ -111,14 +100,14 @@ class Beautifier:
         # https://developer.mozilla.org/en-US/docs/Web/CSS/At-rule
         # also in CONDITIONAL_GROUP_RULE below
         self.NESTED_AT_RULE = {
-            "@page",
-            "@font-face",
-            "@keyframes",
-            "@media",
-            "@supports",
-            "@document",
+            "page",
+            "font-face",
+            "keyframes",
+            "media",
+            "supports",
+            "document",
         }
-        self.CONDITIONAL_GROUP_RULE = {"@media", "@supports", "@document"}
+        self.CONDITIONAL_GROUP_RULE = {"media", "supports", "document"}
         self.NON_SEMICOLON_NEWLINE_PROPERTY = ["grid-template-areas", "grid-template"]
 
     def eatString(self, endChars):
@@ -221,8 +210,7 @@ class Beautifier:
         insideRule = False
         insidePropertyValue = False
         enteringConditionalGroup = False
-        insideAtExtend = False
-        insideAtImport = False
+        insideNonNestedAtRule = False
         insideScssMap = False
         topCharacter = self._ch
         insideNonSemiColonValues = False
@@ -271,7 +259,29 @@ class Beautifier:
 
                 # Ensures any new lines following the comment are preserved
                 self.eatWhitespace(True)
-            elif self._ch == "@" or self._ch == "$":
+            elif self._ch == "$":
+                self.preserveSingleSpace(isAfterSpace)
+
+                self.print_string(self._ch)
+
+                # strip trailing space, for hash property check
+                variable = self._input.peekUntilAfter(
+                    re.compile(r"[: ,;{}()[\]\/='\"]")
+                )
+
+                if variable[-1] in ": ":
+                    # we have a variable or pseudo-class, add it and
+                    # insert one space before continuing
+                    variable = self.eatString(": ").rstrip()
+                    self.print_string(variable)
+                    self._output.space_before_token = True
+
+                # might be sass variable
+                if not insideScssMap and parenLevel == 0 and ":" in variable:
+                    insidePropertyValue = True
+                    self.indent()
+
+            elif self._ch == "@":
                 self.preserveSingleSpace(isAfterSpace)
 
                 # deal with less propery mixins @{...}
@@ -284,33 +294,27 @@ class Beautifier:
                         re.compile(r"[: ,;{}()[\]\/='\"]")
                     )
 
-                    if variableOrRule[-1] in ": ":
-                        # wwe have a variable or pseudo-class, add it and
+                    if variableOrRule and variableOrRule[-1] in ": ":
+                        # we have a variable or pseudo-class, add it and
                         # insert one space before continuing
-                        variableOrRule = self.eatString(": ")
-                        if variableOrRule[-1].isspace():
-                            variableOrRule = variableOrRule[:-1]
+                        variableOrRule = self.eatString(": ").rstrip()
                         self.print_string(variableOrRule)
                         self._output.space_before_token = True
 
-                    if variableOrRule[-1].isspace():
-                        variableOrRule = variableOrRule[:-1]
-
-                    if variableOrRule == "extend":
-                        insideAtExtend = True
-                    elif variableOrRule == "import":
-                        insideAtImport = True
+                    # might be less variable
+                    if parenLevel == 0 and ":" in variableOrRule:
+                        insidePropertyValue = True
+                        self.indent()
 
                     # might be a nesting at-rule
-                    if variableOrRule in self.NESTED_AT_RULE:
+                    elif variableOrRule in self.NESTED_AT_RULE:
                         self._nestedLevel += 1
                         if variableOrRule in self.CONDITIONAL_GROUP_RULE:
                             enteringConditionalGroup = True
-                    elif (
-                        not insideRule and parenLevel == 0 and variableOrRule[-1] == ":"
-                    ):
-                        insidePropertyValue = True
-                        self.indent()
+
+                    # might be a non-nested at-rule
+                    elif parenLevel == 0 and not insidePropertyValue:
+                        insideNonNestedAtRule = True
             elif self._ch == "#" and self._input.peek() == "{":
                 self.preserveSingleSpace(isAfterSpace)
                 self.print_string(self._ch + self.eatString("}"))
@@ -318,6 +322,9 @@ class Beautifier:
                 if insidePropertyValue:
                     insidePropertyValue = False
                     self.outdent()
+
+                # non nested at rule becomes nested
+                insideNonNestedAtRule = False
 
                 # when entering conditional groups, only rulesets are
                 # allowed
@@ -360,8 +367,6 @@ class Beautifier:
                 self._output.add_new_line()
                 if previous_ch == "{":
                     self._output.trim(True)
-                insideAtExtend = False
-                insideAtImport = False
                 if insidePropertyValue:
                     self.outdent()
                     insidePropertyValue = False
@@ -384,7 +389,6 @@ class Beautifier:
                     if self._options.brace_style == "expand":
                         self._output.add_new_line(True)
             elif self._ch == ":":
-
                 for i in range(0, len(self.NON_SEMICOLON_NEWLINE_PROPERTY)):
                     if self._input.lookBack(self.NON_SEMICOLON_NEWLINE_PROPERTY[i]):
                         insideNonSemiColonValues = True
@@ -394,7 +398,7 @@ class Beautifier:
                     (insideRule or enteringConditionalGroup)
                     and not (self._input.lookBack("&") or self.foundNestedPseudoClass())
                     and not self._input.lookBack("(")
-                    and not insideAtExtend
+                    and not insideNonNestedAtRule
                     and parenLevel == 0
                 ):
                     # 'property: value' delimiter
@@ -412,7 +416,7 @@ class Beautifier:
 
                     # preserve space before pseudoclasses/pseudoelements,
                     # as it means "in any child"
-                    if self._input.lookBack(" "):
+                    if isAfterSpace or self._input.lookBack(" "):
                         self._output.space_before_token = True
                     if self._input.peek() == ":":
                         # pseudo-element
@@ -432,8 +436,7 @@ class Beautifier:
                     if insidePropertyValue:
                         self.outdent()
                         insidePropertyValue = False
-                    insideAtExtend = False
-                    insideAtImport = False
+                    insideNonNestedAtRule = False
                     self.print_string(self._ch)
                     self.eatWhitespace(True)
 
@@ -472,7 +475,8 @@ class Beautifier:
 
                     # handle scss/sass map
                     if (
-                        insidePropertyValue
+                        not insideScssMap
+                        and insidePropertyValue
                         and previous_ch == "$"
                         and self._options.selector_separator_newline
                     ):
@@ -486,15 +490,14 @@ class Beautifier:
                 if parenLevel:
                     parenLevel -= 1
                     self.outdent()
-
-                if (
-                    insideScssMap
-                    and self._input.peek() == ";"
-                    and self._options.selector_separator_newline
-                ):
+                elif insideScssMap:
                     insideScssMap = False
+                    # Align ')' with the variable, then let the semicolon or brace end the declaration.
                     self.outdent()
                     self._output.add_new_line()
+                    self.print_string(self._ch)
+                    self.indent()
+                    continue
                 self.print_string(self._ch)
             elif self._ch == ",":
                 self.print_string(self._ch)
@@ -503,12 +506,26 @@ class Beautifier:
                     self._options.selector_separator_newline
                     and (not insidePropertyValue or insideScssMap)
                     and parenLevel == 0
-                    and not insideAtImport
-                    and not insideAtExtend
+                    and not insideNonNestedAtRule
                 ):
                     self._output.add_new_line()
                 else:
                     self._output.space_before_token = True
+            elif (
+                (self._ch == ">" or self._ch == "<")
+                and parenLevel > 0
+                and self._input.peek() == "="
+            ):
+                # Media query range operator: >= or <=
+                # Ensure a single space before and after the operator
+                self._output.space_before_token = True
+                self.print_string(self._ch)
+                self._input.next()  # consume '='
+                self.print_string("=")
+                self.eatWhitespace()
+                self._output.space_before_token = True
+                if bool(whitespaceChar.search(self._ch)):
+                    self._ch = ""
             elif (
                 (self._ch == ">" or self._ch == "+" or self._ch == "~")
                 and not insidePropertyValue
@@ -532,10 +549,14 @@ class Beautifier:
                 self.print_string(self._ch)
             elif self._ch == "=":
                 # no whitespace before or after
-                self.eatWhitespace()
-                self.print_string("=")
-                if bool(whitespaceChar.search(self._ch)):
-                    self._ch = ""
+                if previous_ch in ("=", "!", "<", ">"):
+                    # scss comparison operators (==, !=, <=, >=) keep the space after them
+                    self.print_string("=")
+                else:
+                    self.eatWhitespace()
+                    self.print_string("=")
+                    if bool(whitespaceChar.search(self._ch)):
+                        self._ch = ""
             elif self._ch == "!" and not (self._input.lookBack("\\")):
                 # !important
                 self._output.space_before_token = True

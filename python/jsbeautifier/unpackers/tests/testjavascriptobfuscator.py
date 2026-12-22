@@ -37,9 +37,11 @@ class TestJavascriptObfuscator(unittest.TestCase):
         negative("")
         negative("abcd")
         negative("var _0xaaaa")
-        positive('var _0xaaaa = ["a", "b"]')
-        positive('var _0xaaaa=["a", "b"]')
-        positive('var _0x1234=["a","b"]')
+        positive('var _0xaaaa = ["a", "b"];alert(_0xaaaa[0]);')
+        positive('var _0xaaaa=["a", "b"];alert(_0xaaaa[0]);')
+        positive('var _0x1234=["a","b"];alert(_0x1234[0]);')
+        negative('var _0xaaaa=["a","b"];var x=1;')
+        negative("var _0x3e5f=['testing'];\n// comment\nif (a) { b(); }")
 
     def test_unpack(self):
         """Test unpack() function."""
@@ -47,7 +49,11 @@ class TestJavascriptObfuscator(unittest.TestCase):
         def decodeto(ob, original):
             return self.assertEqual(unpack(ob), original)
 
-        decodeto("var _0x8df3=[];var a=10;", "var a=10;")
+        decodeto("var _0x8df3=[];var a=10;", "var _0x8df3=[];var a=10;")
+        decodeto(
+            "var _0x3e5f=['testing'];\n// comment\nif (a) { b(); }",
+            "var _0x3e5f=['testing'];\n// comment\nif (a) { b(); }",
+        )
         decodeto(
             'var _0xb2a7=["\x74\x27\x65\x73\x74"];var i;for(i=0;i<10;++i)'
             "{alert(_0xb2a7[0]);} ;",

@@ -112,6 +112,61 @@ exports.test_data = {
     { name: "jslint_happy", value: "false" }
   ],
   groups: [{
+      name: "Preserve statement boundaries before logical not",
+      description: "Issue #1694",
+      matrix: [{
+        options: [{ name: "preserve_newlines", value: "true" }]
+      }, {
+        options: [{ name: "preserve_newlines", value: "false" }]
+      }],
+      tests: [{
+        input: 'var a = true\n!function foo(b) { a = b; }(false)',
+        output: 'var a = true\n! function foo(b) {\n    a = b;\n}(false)'
+      }, {
+        unchanged: 'a\n!b'
+      }, {
+        unchanged: 'a++\n!b'
+      }, {
+        input: 'var a = true\n/* note */!a',
+        output: 'var a = true\n/* note */\n!a'
+      }, {
+        input: 'a\n/* note */!b',
+        output: 'a\n/* note */\n!b'
+      }, {
+        unchanged: 'return /* note */ !x'
+      }, {
+        input: 'function f() { return\n!false; }',
+        output: 'function f() {\n    return\n    !false;\n}'
+      }, {
+        input: 'function f() { if (true) return\n!false; }',
+        output: 'function f() {\n    if (true) return\n    !false;\n}'
+      }, {
+        input: 'function f() { if (false) return; else return\n!false; }',
+        output: 'function f() {\n    if (false) return;\n    else return\n    !false;\n}'
+      }, {
+        unchanged: 'return !x'
+      }, {
+        unchanged: 'x = !y'
+      }, {
+        unchanged: 'for (; !x; !y) {}'
+      }]
+    }, {
+      name: "Logical not inside arrays without preserved newlines",
+      options: [{ name: "preserve_newlines", value: "false" }],
+      tests: [{
+        input: '[\n!x]',
+        output: '[!x]'
+      }, {
+        input: '[[\n!x]]',
+        output: '[\n    [!x]\n]'
+      }, {
+        input: '[x,\n!y]',
+        output: '[x, !y]'
+      }, {
+        input: 'var a = [\n!x]',
+        output: 'var a = [!x]'
+      }]
+    }, {
       name: "Unicode Support",
       description: "",
       tests: [{
@@ -137,6 +192,30 @@ exports.test_data = {
       }, {
         input_: "var' + unicode_char(160) + unicode_char(3232) + '_' + unicode_char(3232) + ' = \"hi\";",
         output: "var ' + unicode_char(3232) + '_' + unicode_char(3232) + ' = \"hi\";"
+      }, {
+        comment: 'Issue #2159: Invalid prettification of object with unicode escape character as object key - test scenario: object with unicode as key',
+        input: '{\\\\u{1d4b6}:"ascr"}',
+        output: [
+          '{',
+          '    \\\\u{1d4b6}: "ascr"',
+          '}'
+        ]
+      }, {
+        unchanged: [
+          "var \\\\u{E4}\\\\u{ca0}\\\\u{0cA0}\\\\u{000000Ca0} = {",
+          "    \\\\u{ca0}rgerlich: true",
+          "};"
+        ]
+      }]
+    }, {
+      name: "Unescape strings",
+      description: "unescape_strings should not unescape line/paragraph separators, which are line terminators in JavaScript",
+      options: [
+        { name: "unescape_strings", value: "true" }
+      ],
+      tests: [{
+        comment: 'Issue #2141: unescape_strings must not unescape \\\\u2028/\\\\u2029, which would put a raw line terminator inside the string',
+        unchanged: 'i.exports = "\\\\t\\\\n\\\\x0B\\\\f\\\\r \\\\u2028\\\\u2029"'
       }]
     }, {
       name: "Test template and continuation strings",
@@ -1213,6 +1292,21 @@ exports.test_data = {
             '        !but_this_can,',
             '    proper: "first_token_should_never_wrap" +',
             '        "but_this_can"',
+            '}'
+          ]
+        },
+        {
+          comment: "Issue #1932 - Javascript object property with -/+ symbol wraps issue",
+          input: [
+            '{',
+            '            "1234567891234567891234567891234": -433,',
+            '            "abcdefghijklmnopqrstuvwxyz12345": +11',
+            '}'
+          ],
+          output: [
+            '{',
+            '    "1234567891234567891234567891234": -433,',
+            '    "abcdefghijklmnopqrstuvwxyz12345": +11',
             '}'
           ]
         },
@@ -3041,6 +3135,24 @@ exports.test_data = {
           ]
         },
         {
+          comment: 'object literal containing only a block comment - closing brace on its own line',
+          input: 'var a = {/* c */}',
+          output: [
+            'var a = {',
+            '    /* c */',
+            '}'
+          ]
+        },
+        {
+          comment: 'block statement containing only a block comment - closing brace on its own line',
+          input: 'if (x) {/* c */}',
+          output: [
+            'if (x) {',
+            '    /* c */',
+            '}'
+          ]
+        },
+        {
           comment: '#713 and #964',
           unchanged: [
             'Meteor.call("foo", bar, function(err, result) {',
@@ -3429,6 +3541,33 @@ exports.test_data = {
             '        bar: 2',
             '    });',
             'var test = 1;'
+          ]
+        }, {
+          comment: "Issue #1852 - semicolon followed by block statement",
+          unchanged: [
+            '(function() {',
+            '    some_code_here();',
+            '    {',
+            '        /* IE11 let bug bypass */',
+            '        let index;',
+            '        for (index in a) {',
+            '            a[index];',
+            '        }',
+            '    }',
+            '})();'
+          ]
+        }, {
+          comment: "Issue #1852 - semicolon followed by block statement 2",
+          input: [
+            'let x = { A: 1 }; { console.log("hello"); }'
+          ],
+          output: [
+            'let x = {',
+            '    A: 1',
+            '};',
+            '{',
+            '    console.log("hello");',
+            '}'
           ]
         }, {
           comment: "Issue #772",
@@ -5414,6 +5553,52 @@ exports.test_data = {
         }
       ]
     }, {
+      name: "Record data type",
+      description: "",
+      tests: [{
+          comment: 'regular record with primitive',
+          input: 'a = #{ b:"c", d:1, e:true };',
+          output: [
+            'a = #{',
+            '    b: "c",',
+            '    d: 1,',
+            '    e: true',
+            '};'
+          ]
+        },
+        {
+          comment: 'nested record',
+          input: 'a = #{b:#{ c:1,d:2,}, e:"f"};',
+          output: [
+            'a = #{',
+            '    b: #{',
+            '        c: 1,',
+            '        d: 2,',
+            '    },',
+            '    e: "f"',
+            '};'
+          ]
+        },
+        {
+          comment: '# not directly followed by { is not handled as record',
+          unchanged: [
+            'a = # {',
+            '    b: 1,',
+            '    d: true',
+            '};'
+          ]
+        },
+        {
+          comment: 'example of already valid and beautified record',
+          unchanged: [
+            'a = #{',
+            '    b: 1,',
+            '    d: true',
+            '};'
+          ]
+        }
+      ]
+    }, {
       // =======================================================
       // New tests groups should be added above this line.
       // Everything below is a work in progress - converting
@@ -5851,6 +6036,14 @@ exports.test_data = {
           comment: 'Issue #1896: Handle newlines with bitwise ~ operator',
           input: 'if (foo) {\nvar bar = 1;\n~bar ? 0 : 1\n }',
           output: 'if (foo) {\n    var bar = 1;\n    ~bar ? 0 : 1\n}'
+        },
+
+        {
+          comment: 'Issue #2128 - NPE in python implementation',
+          fragment: true,
+          unchanged: [
+            ') / a / g'
+          ]
         }
       ]
     }

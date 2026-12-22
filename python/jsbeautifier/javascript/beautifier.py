@@ -36,6 +36,20 @@ def default_options():
     return BeautifierOptions()
 
 
+def has_newline_before(token):
+    if token.newlines:
+        return True
+    if token.comments_before:
+        index = 0
+        comment = token.comments_before.peek(index)
+        while comment:
+            if comment.newlines or re.search(r"[\n\r\u2028\u2029]", comment.text):
+                return True
+            index += 1
+            comment = token.comments_before.peek(index)
+    return False
+
+
 class BeautifierFlags:
     def __init__(self, mode):
         self.mode = mode
@@ -473,7 +487,11 @@ class Beautifier:
             self._flags.last_token.type == TOKEN.WORD
             and self._flags.mode == MODE.BlockStatement
             and not self._flags.in_case
-            and not (current_token.text == "--" or current_token.text == "++")
+            and not (
+                current_token.text == "--"
+                or current_token.text == "++"
+                or (current_token.text == "!" and has_newline_before(current_token))
+            )
             and self._last_last_text != "function"
             and current_token.type != TOKEN.WORD
             and current_token.type != TOKEN.RESERVED
@@ -831,7 +849,7 @@ class Beautifier:
 
             elif self._flags.last_token.type not in [TOKEN.OPERATOR, TOKEN.START_EXPR]:
                 if (
-                    self._flags.last_token.type == TOKEN.START_BLOCK
+                    self._flags.last_token.type in [TOKEN.START_BLOCK, TOKEN.SEMICOLON]
                     and not self._flags.inline_frame
                 ):
                     self.print_newline()
@@ -854,7 +872,10 @@ class Beautifier:
         while self._flags.mode == MODE.Statement:
             self.restore_mode()
 
-        empty_braces = self._flags.last_token.type == TOKEN.START_BLOCK
+        empty_braces = (
+            current_token.comments_before is None
+            and self._flags.last_token.type == TOKEN.START_BLOCK
+        )
 
         # try inline_frame (only set if opt.braces-preserve-inline) first
         if self._flags.inline_frame and not empty_braces:
@@ -974,7 +995,12 @@ class Beautifier:
             TOKEN.EQUALS,
             TOKEN.OPERATOR,
         ]:
-            if not self.start_of_object_property():
+            if not self.start_of_object_property() and not (
+                # start of object property is different for numeric values with +/- prefix operators
+                self._flags.last_token.text in ["+", "-"]
+                and self._last_last_text == ":"
+                and self._flags.parent.mode == MODE.ObjectLiteral
+            ):
                 self.allow_wrap_or_preserved_newline(current_token)
 
         if reserved_word(current_token, "function"):
@@ -1209,7 +1235,7 @@ class Beautifier:
                 or current_token.previous.text == ")"
             )
         ):
-            # This conditionial checks backtick strings and makes no changes
+            # This conditional checks backtick strings and makes no changes
             pass
         elif self.start_of_statement(current_token):
             # The conditional starts the statement if appropriate.
@@ -1311,6 +1337,20 @@ class Beautifier:
         if self.start_of_statement(current_token):
             # The conditional starts the statement if appropriate.
             pass
+        elif (
+            current_token.text == "!"
+            and has_newline_before(current_token)
+            and not self.is_expression(self._flags.mode)
+            and not self.is_array(self._flags.mode)
+            and (
+                self._flags.last_token.type != TOKEN.OPERATOR
+                or self._flags.last_token.text in ["--", "++"]
+            )
+            and self._flags.last_token.type != TOKEN.EQUALS
+        ):
+            # A prefix-only operator cannot continue the preceding expression.
+            self.handle_whitespace_and_comments(current_token)
+            self.print_newline()
         else:
             preserve_statement_flags = not isGeneratorAsterisk
             self.handle_whitespace_and_comments(current_token, preserve_statement_flags)
@@ -1322,6 +1362,11 @@ class Beautifier:
 
         if current_token.text == "::":
             # no spaces around the exotic namespacing syntax operator
+            self.print_token(current_token)
+            return
+
+        if current_token.text in ["-", "+"] and self.start_of_object_property():
+            # numeric value with +/- symbol in front as a property
             self.print_token(current_token)
             return
 
@@ -1370,7 +1415,6 @@ class Beautifier:
             and self._options.preserve_newlines
             and current_token.text in Tokenizer.positionable_operators
         ):
-
             isColon = current_token.text == ":"
             isTernaryColon = isColon and in_ternary
             isOtherColon = isColon and not in_ternary
@@ -1484,7 +1528,7 @@ class Beautifier:
                     "++",
                     "+",
                 ] and self._flags.last_token.text in ["--", "-", "++", "+"]
-                # + and - are not unary when preceeded by -- or ++ operator
+                # + and - are not unary when preceded by -- or ++ operator
                 # a-- + b
                 # a * +b
                 # a - -b
