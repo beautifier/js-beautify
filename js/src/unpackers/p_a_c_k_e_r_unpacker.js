@@ -204,7 +204,7 @@ var P_A_C_K_E_R = {
         return str;
       }
       var unbase = P_A_C_K_E_R._unbaser(args.radix);
-      var payload = args.payload.replace(/\\\\/g, '\\').replace(/\\'/g, "'").replace(/\\"/g, '"');
+      var payload = args.payload.replace(/\\([\\'"])/g, '$1');
       var symtab = args.symtab;
       var source = payload.replace(/\b\w+\b/g, function(word) {
         var val = unbase(word);

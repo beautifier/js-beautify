@@ -101,6 +101,18 @@ describe('unpackers (safe static deobfuscation)', function() {
       assert.strictEqual(P_A_C_K_E_R.unpack(malformed), malformed);
     });
 
+    it('unescapes backslashes and quotes in the payload in a single pass', function() {
+      var bs = '\\';
+      var head = "eval(function(p,a,c,k,e,r){e=String;return p}('";
+      var tail = "',62,1,''.split('|'),0,{}))";
+      // Packed text a="say \\"hi\\"" must unpack to a="say \"hi\"", as eval would give.
+      var packed = head + 'a="say ' + bs + bs + '"hi' + bs + bs + '""' + tail;
+      assert.strictEqual(P_A_C_K_E_R.unpack(packed), 'a="say ' + bs + '"hi' + bs + '""');
+      // An escaped backslash before an escaped quote keeps the backslash.
+      packed = head + "a=" + bs + bs + bs + "'b" + bs + "'" + tail;
+      assert.strictEqual(P_A_C_K_E_R.unpack(packed), "a=" + bs + "'b'");
+    });
+
     it('skips a malformed header that comes before a valid chunk', function() {
       var broken = "eval(function(p,a,c,k,e,r){junk ";
       assert.strictEqual(P_A_C_K_E_R.get_chunks(broken + pk1).join('\n---\n'), [pk1].join('\n---\n'));
