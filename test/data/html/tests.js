@@ -1207,6 +1207,49 @@ exports.test_data = {
       ]
     }]
   }, {
+    name: "Issue #1707 -- Preserve newline before closing bracket",
+    description: "",
+    template: "^^^ $$$",
+    matrix: [{
+      options: [
+        { name: "wrap_attributes", value: "'preserve-aligned'" }
+      ],
+      indent_attr: '     '
+    }, {
+      options: [
+        { name: "wrap_attributes", value: "'preserve'" }
+      ],
+      indent_attr: '    '
+    }],
+    tests: [{
+      input: [
+        '<tag',
+        ' attr1="val1"',
+        ' attr2="val2"',
+        '>content</tag>'
+      ],
+      output: [
+        '<tag',
+        '^^^indent_attr$$$attr1="val1"',
+        '^^^indent_attr$$$attr2="val2"',
+        '>content</tag>'
+      ]
+    }, {
+      input: [
+        '<img',
+        ' src="image.png"',
+        '/>'
+      ],
+      output: [
+        '<img',
+        '^^^indent_attr$$$src="image.png"',
+        '/>'
+      ]
+    }, {
+      fragment: true,
+      unchanged: '<tag attr="value">content</tag>'
+    }]
+  }, {
     name: "Test wrap_attributes_min_attrs with force/force-xx options",
     description: "",
     matrix: [{
@@ -2263,6 +2306,48 @@ exports.test_data = {
         '    <br />',
         '</div>'
       ]
+    }]
+  }, {
+    name: "Issue #1646 -- Unencoded < in text",
+    description: "A < followed by whitespace or another < does not start a tag",
+    options: [],
+    tests: [{
+      unchanged: [
+        '<!doctype html>',
+        '',
+        '<html>',
+        '',
+        '<body>',
+        '    <div>',
+        '        <button id="test">test < test</button>',
+        '    </div>',
+        '</body>',
+        '',
+        '</html>'
+      ]
+    }, {
+      input: '<p>a < b</p><p>c > d</p><p>e</p>',
+      output: [
+        '<p>a < b</p>',
+        '<p>c > d</p>',
+        '<p>e</p>'
+      ]
+    }, {
+      input: '<div><p>1 < 2 and 3 > 2</p><p>next</p></div>',
+      output: [
+        '<div>',
+        '    <p>1 < 2 and 3 > 2</p>',
+        '    <p>next</p>',
+        '</div>'
+      ]
+    }, {
+      input: '<p>x <</p><p>y</p>',
+      output: [
+        '<p>x <</p>',
+        '<p>y</p>'
+      ]
+    }, {
+      unchanged: '<span>a << b >> c</span>'
     }]
   }, {
     name: "Single line comment after closing tag",
@@ -3942,7 +4027,13 @@ exports.test_data = {
         '@default {',
         'Default case.',
         '}',
-        '}'
+        '}',
+        '@let a = b;',
+        '<div>',
+        '@if (a === b) {',
+        '<p>{{ a }}</p>',
+        '}',
+        '</div>'
       ],
       output: [
         '@if (a > b) {',
@@ -3973,7 +4064,13 @@ exports.test_data = {
         '  @default {',
         '    Default case.',
         '  }',
-        '}'
+        '}',
+        '@let a = b;',
+        '<div>',
+        '  @if (a === b) {',
+        '    <p>{{ a }}</p>',
+        '  }',
+        '</div>'
       ]
     }]
   }, {
@@ -4013,7 +4110,13 @@ exports.test_data = {
         '@default {',
         'Default case.',
         '}',
-        '}'
+        '}',
+        '@let a = b;',
+        '<div>',
+        '@if (a === b) {',
+        '<p>{{ a }}</p>',
+        '}',
+        '</div>'
       ],
       output: [
         '@if (a > b) {',
@@ -4044,7 +4147,13 @@ exports.test_data = {
         '    @default {',
         '        Default case.',
         '    }',
-        '}'
+        '}',
+        '@let a = b;',
+        '<div>',
+        '    @if (a === b) {',
+        '        <p>{{ a }}</p>',
+        '    }',
+        '</div>'
       ]
     }, {
       input: [
