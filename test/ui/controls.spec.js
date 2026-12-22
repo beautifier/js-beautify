@@ -120,6 +120,36 @@ test.describe('dark mode', () => {
     expect(await editorText(page)).toBe('var a = 1;');
   });
 
+  test('switch is keyboard accessible, named "Dark Mode" and shows focus', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light' });
+    await openPage(page);
+    const toggle = page.getByRole('checkbox', { name: 'Dark Mode' });
+    await expect(toggle).toHaveCount(1);
+    await expect(toggle).not.toBeChecked();
+
+    // Reachable with Tab. (The editor has focus on load and keeps Tab, so start from the top of the page.)
+    await page.evaluate(() => document.activeElement.blur());
+    for (let i = 0; i < 50 && !(await toggle.evaluate((el) => el === document.activeElement)); i++) {
+      await page.keyboard.press('Tab');
+    }
+    await expect(toggle).toBeFocused();
+
+    // A visible outline is drawn around the slider on keyboard focus.
+    const slider = page.locator('#theme-toggle-slider');
+    await expect.poll(() => cssProperty(slider, 'outlineStyle')).toBe('solid');
+    expect(parseFloat(await cssProperty(slider, 'outlineWidth'))).toBeGreaterThanOrEqual(2);
+
+    // Space toggles the theme.
+    await page.keyboard.press('Space');
+    await expect(toggle).toBeChecked();
+    await expect(page.locator('body')).toHaveClass(/dark-mode/);
+    await expectEditorTheme(page, true);
+    await expect(slider).toHaveCSS('outline-style', 'solid');
+    await page.keyboard.press('Space');
+    await expect(toggle).not.toBeChecked();
+    await expect(page.locator('body')).not.toHaveClass(/dark-mode/);
+  });
+
   test('follows prefers-color-scheme: dark on load', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'dark' });
     await openPage(page);
