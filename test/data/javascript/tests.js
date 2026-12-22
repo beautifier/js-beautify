@@ -193,6 +193,10 @@ exports.test_data = {
         input_: "var' + unicode_char(160) + unicode_char(3232) + '_' + unicode_char(3232) + ' = \"hi\";",
         output: "var ' + unicode_char(3232) + '_' + unicode_char(3232) + ' = \"hi\";"
       }, {
+        comment: 'U+180E (Mongolian vowel separator) is not whitespace: it is no longer a space separator since Unicode 6.3, so it must not be swallowed or normalized like a space',
+        input_: "a' + unicode_char(0x180e) + '=' + unicode_char(0x180e) + 'b;",
+        output: "a' + unicode_char(0x180e) + ' = ' + unicode_char(0x180e) + 'b;"
+      }, {
         comment: 'Issue #2159: Invalid prettification of object with unicode escape character as object key - test scenario: object with unicode as key',
         input: '{\\\\u{1d4b6}:"ascr"}',
         output: [
