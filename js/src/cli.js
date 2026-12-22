@@ -69,7 +69,7 @@ nopt.typeDefs.brace_style = {
 nopt.typeDefs.glob = {
     type: "glob",
     validate: function(data, key, val) {
-        if (typeof val === 'string' && glob.hasMagic(val)) {
+        if (typeof val === 'string' && glob.hasMagic(val) && !fs.existsSync(val)) {
             // Preserve value if it contains glob magic
             data[key] = val;
             return true;
@@ -137,7 +137,8 @@ var path = require('path'),
         "quiet": Boolean,
         "type": ["js", "css", "html"],
         "config": path,
-        "editorconfig": Boolean
+        "editorconfig": Boolean,
+        "element_brace_style": ["collapse", "end-expand"]
     },
     // dasherizeShorthands provides { "indent-size": ["--indent_size"] }
     // translation, allowing more convenient dashes in CLI arguments
@@ -180,6 +181,8 @@ var path = require('path'),
         "H": ["--indent_handlebars"],
         "S": ["--indent_scripts"],
         "E": ["--extra_liners"],
+        // no one-character shorthand for "element_brace_style"; accept the dashed form
+        "element-brace-style": ["--element_brace_style"],
         // non-dasherized hybrid shortcuts
         "good-stuff": [
             "--keep_array_indentation",
@@ -415,6 +418,7 @@ function usage(err) {
             msg.push('  -T, --content_unformatted         List of tags (defaults to pre) whose content should not be reformatted');
             msg.push('  -E, --extra_liners                List of tags (defaults to [head,body,/html] that should have an extra newline');
             msg.push('  --unformatted_content_delimiter   Keep text content together between this string [""]');
+            msg.push('  --element-brace-style             Add a newline before tag closing brackets [collapse|end-expand] ["collapse"]');
             break;
         case "css":
             msg.push('  -b, --brace-style                       [collapse|expand] ["collapse"]');
@@ -663,7 +667,8 @@ function checkFiles(parsed) {
         }
 
         var foundFiles = [];
-        var isGlob = glob.hasMagic(f);
+        // A path like 'test [123]/file.js' has glob magic, but if it exists as-is it is a file, not a glob
+        var isGlob = glob.hasMagic(f) && !fs.existsSync(f);
 
         // Input was a glob
         if (isGlob) {
