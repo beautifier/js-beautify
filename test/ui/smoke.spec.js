@@ -1,5 +1,6 @@
 const {
-  test, expect, DEFAULT_TEXT, openPage, editor, editorText, editorMode, setEditorText
+  test, expect, DEFAULT_TEXT, LINE_NUMBER_SELECTOR, tokenSelector, openPage, editor, editorText,
+  editorMode, setEditorText
 } = require('./fixtures');
 
 test.describe('page load', () => {
@@ -11,8 +12,9 @@ test.describe('page load', () => {
     // jQuery registers itself as an AMD module when a loader is present, but
     // must still expose the `$` global the page scripts use.
     expect(await page.evaluate(() => window.$ === window.jQuery)).toBe(true);
-    expect(await page.evaluate(() => typeof window.CodeMirror)).not.toBe('undefined');
     expect(await page.evaluate(() => typeof window.Cookies)).toBe('object');
+    // Code editor bundle built from web/src/editor.js.
+    expect(await page.evaluate(() => typeof window.BeautifierEditor.fromTextArea)).toBe('function');
     // Unpackers loaded from js/lib/unpackers.
     expect(await page.evaluate(() => [typeof P_A_C_K_E_R, typeof Urlencoded,
       typeof JavascriptObfuscator, typeof MyObfuscate
@@ -54,8 +56,7 @@ test.describe('code editor', () => {
     expect(await editorText(page)).toBe(DEFAULT_TEXT);
     expect(await editorMode(page)).toBe('javascript');
     // Line numbers are enabled.
-    await expect(page.locator('.CodeMirror-linenumber, .cm-lineNumbers .cm-gutterElement')
-      .filter({ hasText: /^3$/ }).first()).toBeAttached();
+    await expect(page.locator(LINE_NUMBER_SELECTOR).filter({ hasText: /^3$/ }).first()).toBeVisible();
   });
 
   test('clicking the editor clears the sample text', async ({ page }) => {
@@ -70,7 +71,8 @@ test.describe('code editor', () => {
     await page.keyboard.type('var answer = 42;');
     await expect.poll(() => editorText(page)).toBe('var answer = 42;');
     // Syntax highlighting is applied to typed code.
-    await expect(editor(page).locator('.cm-keyword, .cm-variable').first()).toBeVisible();
+    await expect(editor(page).locator(tokenSelector('keyword'))).toHaveText('var');
+    await expect(editor(page).locator(tokenSelector('number'))).toHaveText('42');
   });
 
   test('is editable by pasting / inserting text', async ({ page }) => {

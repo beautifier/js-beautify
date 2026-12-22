@@ -1,8 +1,12 @@
 // Shared fixtures and helpers for the web page UI tests.
 //
 // All access to the code editor goes through the helpers in this file so that
-// swapping the editor implementation (e.g. CodeMirror 5 -> 6) only requires
-// updating EDITOR_SELECTOR and the `editor*` helpers below, not every test.
+// swapping the editor implementation only requires updating the selectors and
+// the `editor*` helpers below, not every test.
+//
+// The page's editor is CodeMirror 6, wrapped by the small facade in
+// web/src/editor.js (`window.BeautifierEditor`); `the.editor` is a facade
+// instance and `the.editor.view` the CodeMirror EditorView.
 const path = require('path');
 const base = require('@playwright/test');
 
@@ -15,16 +19,20 @@ const DEFAULT_TEXT = "// This is just a sample script. Paste your real code (jav
   "if ('this_is'==/an_example/){of_beautifier();}else{var a=b?(c%d):e[f];}";
 
 // Visible root element of the code editor.
-// CodeMirror 5: .CodeMirror   CodeMirror 6: .cm-editor
-const EDITOR_SELECTOR = '.CodeMirror, .cm-editor';
+const EDITOR_SELECTOR = '.cm-editor';
 // Element inside the editor that receives keyboard input.
-// CodeMirror 5: hidden textarea inside .CodeMirror   CodeMirror 6: .cm-content
-const EDITOR_INPUT_SELECTOR = '.CodeMirror textarea, .cm-content';
+const EDITOR_INPUT_SELECTOR = '.cm-content';
+// Line number gutter elements.
+const LINE_NUMBER_SELECTOR = '.cm-lineNumbers .cm-gutterElement';
+// Syntax highlighted tokens carry stable `tok-<highlight tag>` classes (from
+// @lezer/highlight's classHighlighter), independent of the colour theme.
+function tokenSelector(...tags) {
+  return tags.map((tag) => '.tok-' + tag).join(', ');
+}
 
 // Third-party requests that are not part of the page under test.
 const BLOCKED_HOSTS = [/google-analytics\.com/, /googletagmanager\.com/];
-// The page loads jQuery, CodeMirror, js-cookie, requirejs and a polyfill from
-// cdnjs. Responses are cached per worker so each test does not re-download
+// The page loads jQuery, js-cookie, requirejs and a polyfill from cdnjs. Responses are cached per worker so each test does not re-download
 // them; the first request in each worker still hits the real CDN, so SRI
 // hashes and CORS headers in index.html are exercised for real.
 const CDN_HOSTS = /^https:\/\/cdnjs\.cloudflare\.com\//;
@@ -109,11 +117,8 @@ function editor(page) {
 function editorText(page) {
   return page.evaluate(() => {
     var ed = window.the && window.the.editor;
-    if (ed && typeof ed.getValue === 'function') {
-      return ed.getValue(); // CodeMirror 5
-    }
-    if (ed && ed.state && ed.state.doc) {
-      return ed.state.doc.toString(); // CodeMirror 6 EditorView
+    if (ed) {
+      return ed.view.state.doc.toString();
     }
     return document.getElementById('source').value;
   });
@@ -123,28 +128,38 @@ function editorText(page) {
 function editorSelection(page) {
   return page.evaluate(() => {
     var ed = window.the && window.the.editor;
-    if (ed && typeof ed.getSelection === 'function') {
-      return ed.getSelection(); // CodeMirror 5
-    }
-    if (ed && ed.state && ed.state.selection) {
-      var sel = ed.state.selection.main; // CodeMirror 6
-      return ed.state.sliceDoc(sel.from, sel.to);
+    if (ed) {
+      var state = ed.view.state;
+      var sel = state.selection.main;
+      return state.sliceDoc(sel.from, sel.to);
     }
     var ta = document.getElementById('source');
     return ta.value.substring(ta.selectionStart, ta.selectionEnd);
   });
 }
 
-// Returns the editor's syntax mode / language name, normalised to
-// 'javascript' | 'css' | 'htmlmixed'.
+// Returns the editor's syntax mode: 'javascript' | 'css' | 'htmlmixed'.
+// Checks that the mode the facade reports is also the language CodeMirror
+// actually uses for the document.
 function editorMode(page) {
   return page.evaluate(() => {
     var ed = window.the && window.the.editor;
-    if (ed && typeof ed.getOption === 'function') {
-      return ed.getOption('mode'); // CodeMirror 5
+    if (!ed) {
+      return null;
     }
-    return null;
+    var languages = { javascript: 'javascript', css: 'css', htmlmixed: 'html' };
+    var mode = ed.getMode();
+    var actual = ed.view.state.facet(window.BeautifierEditor.language).name;
+    if (languages[mode] !== actual) {
+      throw new Error('editor mode ' + mode + ' but CodeMirror language is ' + actual);
+    }
+    return mode;
   });
+}
+
+// Whether the editor uses its dark theme, as reported by CodeMirror.
+function editorIsDark(page) {
+  return page.evaluate(() => window.the.editor.view.state.facet(window.BeautifierEditor.darkTheme));
 }
 
 // Replaces the editor content the way a user would: focus the editor, select
@@ -191,11 +206,15 @@ module.exports = {
   beautifier,
   DEFAULT_TEXT,
   EDITOR_SELECTOR,
+  EDITOR_INPUT_SELECTOR,
+  LINE_NUMBER_SELECTOR,
+  tokenSelector,
   openPage,
   editor,
   editorText,
   editorSelection,
   editorMode,
+  editorIsDark,
   setEditorText,
   clickBeautify,
   selectedOptions,

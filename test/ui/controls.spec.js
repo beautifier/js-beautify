@@ -1,8 +1,23 @@
 const fs = require('fs');
 const {
-  test, expect, DEFAULT_TEXT, openPage, editor, editorText, editorSelection, setEditorText,
-  clickBeautify, expected
+  test, expect, DEFAULT_TEXT, EDITOR_SELECTOR, EDITOR_INPUT_SELECTOR, openPage, editor, editorText,
+  editorSelection, editorIsDark, setEditorText, clickBeautify, expected, tokenSelector
 } = require('./fixtures');
+
+const LIGHT_BACKGROUND = 'rgb(255, 255, 255)';
+const DARK_BACKGROUND = 'rgb(43, 43, 43)'; // #2b2b2b, as CodeMirror 5's darcula theme
+const LIGHT_KEYWORD = 'rgb(119, 0, 136)'; // #708, as CodeMirror 5's default theme
+const DARK_KEYWORD = 'rgb(204, 120, 50)'; // #cc7832, as CodeMirror 5's darcula theme
+
+function cssProperty(locator, name) {
+  return locator.evaluate((el, name) => getComputedStyle(el)[name], name);
+}
+
+async function expectEditorTheme(page, dark) {
+  expect(await editorIsDark(page)).toBe(dark);
+  await expect.poll(() => cssProperty(editor(page), 'backgroundColor'))
+    .toBe(dark ? DARK_BACKGROUND : LIGHT_BACKGROUND);
+}
 
 test.describe('buttons', () => {
   test('Clear empties the editor', async ({ page }) => {
@@ -81,21 +96,28 @@ test.describe('dark mode', () => {
     await page.emulateMedia({ colorScheme: 'light' });
     await openPage(page);
     const logo = page.locator('.logo img');
+    await setEditorText(page, 'var a = 1;');
+    const keyword = editor(page).locator(tokenSelector('keyword'));
     await expect(page.locator('body')).not.toHaveClass(/dark-mode/);
-    await expect(editor(page)).not.toHaveClass(/cm-s-darcula/);
+    await expectEditorTheme(page, false);
+    expect(await cssProperty(keyword, 'color')).toBe(LIGHT_KEYWORD);
     await expect(logo).toHaveAttribute('src', 'web/banner-light.svg');
 
     await page.locator('#theme-toggle-label').click();
     await expect(page.locator('#theme-toggle-btn')).toBeChecked();
     await expect(page.locator('body')).toHaveClass(/dark-mode/);
-    await expect(editor(page)).toHaveClass(/cm-s-darcula/);
+    await expectEditorTheme(page, true);
+    expect(await cssProperty(keyword, 'color')).toBe(DARK_KEYWORD);
     await expect(logo).toHaveAttribute('src', 'web/banner-dark.svg');
 
     await page.locator('#theme-toggle-label').click();
     await expect(page.locator('#theme-toggle-btn')).not.toBeChecked();
     await expect(page.locator('body')).not.toHaveClass(/dark-mode/);
-    await expect(editor(page)).not.toHaveClass(/cm-s-darcula/);
+    await expectEditorTheme(page, false);
+    expect(await cssProperty(keyword, 'color')).toBe(LIGHT_KEYWORD);
     await expect(logo).toHaveAttribute('src', 'web/banner-light.svg');
+    // Content is kept when switching themes.
+    expect(await editorText(page)).toBe('var a = 1;');
   });
 
   test('follows prefers-color-scheme: dark on load', async ({ page }) => {
@@ -103,8 +125,41 @@ test.describe('dark mode', () => {
     await openPage(page);
     await expect(page.locator('#theme-toggle-btn')).toBeChecked();
     await expect(page.locator('body')).toHaveClass(/dark-mode/);
-    await expect(editor(page)).toHaveClass(/cm-s-darcula/);
+    await expectEditorTheme(page, true);
     await expect(page.locator('.logo img')).toHaveAttribute('src', 'web/banner-dark.svg');
+  });
+});
+
+test.describe('editor search', () => {
+  test('ctrl/cmd+f opens the search panel and finds matches', async ({ page }) => {
+    await openPage(page);
+    await setEditorText(page, 'foo();\nbar();\nfoo(bar);');
+    await page.keyboard.press('ControlOrMeta+f');
+    const panel = editor(page).locator('.cm-search');
+    await expect(panel).toBeVisible();
+    const field = panel.locator('input[name=search]');
+    await expect(field).toBeFocused();
+    await field.pressSequentially('bar'); // the panel updates on keyup
+    await expect(editor(page).locator('.cm-searchMatch')).toHaveCount(2);
+    // Enter selects the next match.
+    await field.press('Enter');
+    await expect.poll(() => editorSelection(page)).toBe('bar');
+    // Escape closes the panel and returns focus to the editor; the document
+    // is not modified by searching.
+    await field.press('Escape');
+    await expect(panel).toHaveCount(0);
+    await expect(page.locator(EDITOR_INPUT_SELECTOR)).toBeFocused();
+    expect(await editorText(page)).toBe('foo();\nbar();\nfoo(bar);');
+  });
+
+  test('the search panel follows the dark theme', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await openPage(page);
+    await setEditorText(page, 'foo();');
+    await page.keyboard.press('ControlOrMeta+f');
+    const panels = editor(page).locator('.cm-panels');
+    await expect(panels).toBeVisible();
+    expect(await cssProperty(panels, 'backgroundColor')).toBe('rgb(49, 51, 53)'); // #313335
   });
 });
 
@@ -150,7 +205,8 @@ test.describe('settings persistence', () => {
 test.describe('plain textarea mode (?without-codemirror)', () => {
   test('uses a plain textarea that can beautify', async ({ page }) => {
     await openPage(page, 'without-codemirror');
-    await expect(page.locator('.CodeMirror, .cm-editor')).toHaveCount(0);
+    await expect(page.locator(EDITOR_SELECTOR)).toHaveCount(0);
+    expect(await page.evaluate(() => the.editor)).toBeNull();
     const source = page.locator('#source');
     await expect(source).toBeVisible();
     await expect(source).toHaveValue(DEFAULT_TEXT);
