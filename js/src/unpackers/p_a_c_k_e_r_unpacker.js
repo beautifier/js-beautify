@@ -28,8 +28,6 @@
 //
 // Unpacker for Dean Edward's p.a.c.k.e.r, a part of javascript beautifier
 //
-// Coincidentally, it can defeat a couple of other eval-based compressors.
-//
 // usage:
 //
 // if (P_A_C_K_E_R.detect(some_string)) {
@@ -45,9 +43,70 @@ var P_A_C_K_E_R = {
     return (P_A_C_K_E_R.get_chunks(str).length > 0);
   },
 
+  // Finds each packed chunk in a single pass over the input. The whole chunk
+  // pattern used to be one regex with several lazy [\s\S]*? parts, which
+  // backtracks cubically on hostile input, so it is split into the parts below.
   get_chunks: function(str) {
-    var chunks = str.match(/eval\s*\(\s*\(?\s*function\s*\(p\s*,\s*a\s*,\s*c\s*,\s*k\s*,\s*e[\s\S]*?\.split\(['"]\|['"]\)[\s\S]*?\)\s*\)?\s*\)/g);
-    return chunks ? chunks : [];
+    var header = /eval\s*\(\s*\(?\s*function\s*\(p\s*,\s*a\s*,\s*c\s*,\s*k\s*,\s*e/g;
+    var split = /\.split\(['"]\|['"]\)/g;
+    var heads = [];
+    var match;
+    while ((match = header.exec(str)) !== null) {
+      heads.push(match);
+    }
+
+    var chunks = [];
+    var pos = 0;
+    var splitMatch = null;
+    for (var i = 0; i < heads.length; i++) {
+      var start = heads[i].index;
+      var headEnd = start + heads[i][0].length;
+      if (start < pos) {
+        continue;
+      }
+      // The first .split('|') after this header (reuse the last one found if it is still ahead).
+      if (!splitMatch || splitMatch.index < headEnd) {
+        split.lastIndex = headEnd;
+        splitMatch = split.exec(str);
+        if (!splitMatch) {
+          break;
+        }
+      }
+      // A header whose .split('|') belongs to a later header is malformed; skip it.
+      if (i + 1 < heads.length && heads[i + 1].index < splitMatch.index) {
+        continue;
+      }
+      var end = P_A_C_K_E_R._find_chunk_end(str, splitMatch.index + splitMatch[0].length);
+      if (end < 0) {
+        // No closing parens after this point, so none for any later header either.
+        break;
+      }
+      chunks.push(str.substring(start, end));
+      pos = end;
+    }
+    return chunks;
+  },
+
+  // Returns the index just past the first ")" "\s*" [")"] "\s*" ")" sequence at or after
+  // `from`, or -1. Same text as /[\s\S]*?\)\s*\)?\s*\)/ but without backtracking.
+  _find_chunk_end: function(str, from) {
+    var len = str.length;
+    var i = str.indexOf(')', from);
+    while (i !== -1) {
+      var k = i + 1;
+      while (k < len && /\s/.test(str.charAt(k))) {
+        k++;
+      }
+      if (str.charAt(k) === ')') {
+        var m = k + 1;
+        while (m < len && /\s/.test(str.charAt(m))) {
+          m++;
+        }
+        return str.charAt(m) === ')' ? m + 1 : k + 1;
+      }
+      i = str.indexOf(')', k);
+    }
+    return -1;
   },
 
   unpack: function(str) {
@@ -61,11 +120,18 @@ var P_A_C_K_E_R = {
 
   _filterargs: function(source) {
     var juicers = [
-      /}\s*\('([\s\S]*)',\s*(\d+|\[\]),\s*(\d+),\s*'([\s\S]*)'\.split\(['"]\|['"]\)(?:,\s*(\d+),\s*([\s\S]*)\)\))?/,
-      /}\s*\("([\s\S]*)",\s*(\d+|\[\]),\s*(\d+),\s*"([\s\S]*)"\.split\(['"]\|['"]\)(?:,\s*(\d+),\s*([\s\S]*)\)\))?/
+      /^}\s*\('([\s\S]*)',\s*(\d+|\[\]),\s*(\d+),\s*'([\s\S]*)'\.split\(['"]\|['"]\)(?:,\s*(\d+),\s*([\s\S]*)\)\))?/,
+      /^}\s*\("([\s\S]*)",\s*(\d+|\[\]),\s*(\d+),\s*"([\s\S]*)"\.split\(['"]\|['"]\)(?:,\s*(\d+),\s*([\s\S]*)\)\))?/
     ];
+    // Where each juicer may start. If it fails at the first "}(" it fails at every later one
+    // too, so trying only the first (anchored with ^) avoids a rescan from every "}(".
+    var starts = [/}\s*\('/, /}\s*\("/];
     for (var i = 0; i < juicers.length; i++) {
-      var match = source.match(juicers[i]);
+      var from = source.search(starts[i]);
+      if (from < 0) {
+        continue;
+      }
+      var match = source.slice(from).match(juicers[i]);
       if (match) {
         var radixStr = match[2];
         var radix = radixStr === '[]' ? 62 : parseInt(radixStr, 10);
@@ -116,7 +182,7 @@ var P_A_C_K_E_R = {
     if (match) {
       var varname = match[1];
       var strings = match[2];
-      var startpoint = match[0].length;
+      var startpoint = match.index + match[0].length;
       var lookup = strings.split('","');
       var variable;
       for (var index = 0; index < lookup.length; index++) {

@@ -55,20 +55,20 @@
 
 /*jshint strict:false */
 
-var SIGNATURE = '["\\x41\\x42\\x43\\x44\\x45\\x46\\x47\\x48\\x49\\x4A\\x4B\\x4C\\x4D\\x4E\\x4F' +
-  '\\x50\\x51\\x52\\x53\\x54\\x55\\x56\\x57\\x58\\x59\\x5A\\x61\\x62\\x63\\x64\\x65' +
-  '\\x66\\x67\\x68\\x69\\x6A\\x6B\\x6C\\x6D\\x6E\\x6F\\x70\\x71\\x72\\x73\\x74\\x75' +
-  '\\x76\\x77\\x78\\x79\\x7A\\x30\\x31\\x32\\x33\\x34\\x35\\x36\\x37\\x38\\x39\\x2B' +
-  '\\x2F\\x3D","","\\x63\\x68\\x61\\x72\\x41\\x74","\\x69\\x6E\\x64\\x65\\x78' +
-  '\\x4F\\x66","\\x66\\x72\\x6F\\x6D\\x43\\x68\\x61\\x72\\x43\\x6F\\x64\\x65","' +
-  '\\x6C\\x65\\x6E\\x67\\x74\\x68"]';
-
-var CAVEAT = '//\n// Unpacker warning: be careful when using myobfuscate.com for your projects:\n' +
-  '// scripts obfuscated by the free online version call back home.\n//\n\n';
-
 var MyObfuscate = {
+  SIGNATURE: '["\\x41\\x42\\x43\\x44\\x45\\x46\\x47\\x48\\x49\\x4A\\x4B\\x4C\\x4D\\x4E\\x4F' +
+    '\\x50\\x51\\x52\\x53\\x54\\x55\\x56\\x57\\x58\\x59\\x5A\\x61\\x62\\x63\\x64\\x65' +
+    '\\x66\\x67\\x68\\x69\\x6A\\x6B\\x6C\\x6D\\x6E\\x6F\\x70\\x71\\x72\\x73\\x74\\x75' +
+    '\\x76\\x77\\x78\\x79\\x7A\\x30\\x31\\x32\\x33\\x34\\x35\\x36\\x37\\x38\\x39\\x2B' +
+    '\\x2F\\x3D","","\\x63\\x68\\x61\\x72\\x41\\x74","\\x69\\x6E\\x64\\x65\\x78' +
+    '\\x4F\\x66","\\x66\\x72\\x6F\\x6D\\x43\\x68\\x61\\x72\\x43\\x6F\\x64\\x65","' +
+    '\\x6C\\x65\\x6E\\x67\\x74\\x68"]',
+
+  CAVEAT: '//\n// Unpacker warning: be careful when using myobfuscate.com for your projects:\n' +
+    '// scripts obfuscated by the free online version call back home.\n//\n\n',
+
   detect: function(str) {
-    if (str.indexOf(SIGNATURE) !== -1) {
+    if (str.indexOf(MyObfuscate.SIGNATURE) !== -1) {
       return true;
     }
     if (/^var\s+_?[0O1lI]{3}\s*=\s*('|\[).*\)\)\);/.test(str)) {
@@ -116,7 +116,7 @@ var MyObfuscate = {
       var scriptMatch = unquoted.match(/^var _escape='<script>([\s\S]*?)<\/script>'/);
       var escapeMatch = unquoted.match(/^var _escape='([\s\S]*?)';?$/);
       var polished = scriptMatch ? scriptMatch[1] : (escapeMatch ? escapeMatch[1] : unquoted);
-      return CAVEAT + polished;
+      return MyObfuscate.CAVEAT + polished;
     } catch (e) {
       return str;
     }

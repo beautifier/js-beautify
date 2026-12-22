@@ -101,6 +101,63 @@ describe('unpackers (safe static deobfuscation)', function() {
       assert.strictEqual(P_A_C_K_E_R.unpack(malformed), malformed);
     });
 
+    it('skips a malformed header that comes before a valid chunk', function() {
+      var broken = "eval(function(p,a,c,k,e,r){junk ";
+      assert.strictEqual(P_A_C_K_E_R.get_chunks(broken + pk1).join('\n---\n'), [pk1].join('\n---\n'));
+      assert.strictEqual(P_A_C_K_E_R.unpack(broken + pk1), broken + unpk1);
+    });
+
+    it('unpacks two chunks in one input', function() {
+      assert.strictEqual(P_A_C_K_E_R.get_chunks(pk1 + pk2).join('\n---\n'), [pk1, pk2].join('\n---\n'));
+      assert.strictEqual(P_A_C_K_E_R.unpack(pk1 + pk2), unpk1 + unpk2);
+      assert.strictEqual(
+        P_A_C_K_E_R.unpack(pk1 + ';\nfoo(bar(1));\n' + pk2 + '\nalert(g(2));'),
+        unpk1 + ';\nfoo(bar(1));\n' + unpk2 + '\nalert(g(2));');
+    });
+
+    it('ignores text before the string table when replacing strings', function() {
+      assert.strictEqual(P_A_C_K_E_R._replacestrings('xx var _a=["b"];_a[0]'), '"b"');
+    });
+
+    describe('adversarial input', function() {
+      // Generous limit: these took tens of seconds with the old backtracking regex
+      // and take a few milliseconds now.
+      var LIMIT_MS = 2000;
+      var header = 'eval(function(p,a,c,k,e';
+      var split = ".split('|')";
+
+      function repeat(str, n) {
+        return new Array(n + 1).join(str);
+      }
+
+      function assertFast(name, input) {
+        var start = Date.now();
+        P_A_C_K_E_R.detect(input);
+        P_A_C_K_E_R.unpack(input);
+        var elapsed = Date.now() - start;
+        assert.ok(elapsed < LIMIT_MS, name + ' took ' + elapsed + 'ms');
+      }
+
+      it('finishes quickly on repeated headers and splits', function() {
+        assertFast('interleaved', repeat(header + ' foo ' + split + ' ', 3000));
+        assertFast('headers then splits', repeat(header + ' x ', 4000) + repeat(split, 4000));
+        assertFast('headers without a tail', repeat(header + ' foo ', 4000) + split + ' x(1');
+      });
+
+      it('finishes quickly on whitespace-heavy input', function() {
+        assertFast('spaces after split', header + split + repeat(' ', 50000) + 'x');
+        assertFast('parens and spaces', header + split + repeat(') ', 50000) + 'x');
+        assertFast('spaced header', 'eval' + repeat(' ', 50000) + '(');
+        assertFast('newlines between parens', header + split + repeat(')\n\n\n', 20000) + 'x');
+      });
+
+      it('finishes quickly when the arguments cannot be parsed', function() {
+        assertFast('bad juicer', header + repeat("}('a' ,", 20000) + split + ')))');
+        assertFast('open quotes', header + repeat("}('", 20000) + split + ')))');
+        assertFast('repeated separators', header + "}('" + repeat("',1,2,'", 20000) + "'" + split + ",0,{}))");
+      });
+    });
+
     it('runs internal SanityTest suite with 0 failures', function() {
       var t = P_A_C_K_E_R.run_tests(new SanityTest());
       assert.strictEqual(t.get_exitcode(), 0);
