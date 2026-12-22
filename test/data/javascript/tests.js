@@ -2192,6 +2192,11 @@ exports.test_data = {
           output: 'xml = <![CDATA[ b="c"><d/><e v={z}>\n foo</e>x/]]>;'
         },
         { input: 'xml=<![CDATA[]]>;', output: 'xml = <![CDATA[]]>;' },
+        {
+          comment: 'less-than after postfix ++ is not an xml literal',
+          input: 'str =A++<22 ? "</x>" : "";',
+          output: 'str = A++ < 22 ? "</x>" : "";'
+        },
         { input: 'xml=<a b="c"><![CDATA[d/></a></{}]]></a>;', output: 'xml = <a b="c"><![CDATA[d/></a></{}]]></a>;' },
 
         {

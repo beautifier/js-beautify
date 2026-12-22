@@ -369,6 +369,10 @@ Tokenizer.prototype._read_string = function(c) {
 
 Tokenizer.prototype._allow_regexp_or_xml = function(previous_token) {
   // regex and xml can only appear in specific locations during parsing
+  // "++" and "--" are never followed by an operand, so a following "<" or "/" is an operator
+  if (previous_token.type === TOKEN.OPERATOR && (previous_token.text === '++' || previous_token.text === '--')) {
+    return false;
+  }
   return (previous_token.type === TOKEN.RESERVED && in_array(previous_token.text, ['return', 'case', 'throw', 'else', 'do', 'typeof', 'yield'])) ||
     (previous_token.type === TOKEN.END_EXPR && previous_token.text === ')' &&
       previous_token.opened && previous_token.opened.previous.type === TOKEN.RESERVED && in_array(previous_token.opened.previous.text, ['if', 'while', 'for'])) ||

@@ -507,6 +507,9 @@ class Tokenizer(BaseTokenizer):
     }
 
     def allowRegExOrXML(self, previous_token):
+        # "++" and "--" are never followed by an operand, so a following "<" or "/" is an operator
+        if previous_token.type == TOKEN.OPERATOR and previous_token.text in {"++", "--"}:
+            return False
         return (
             (
                 previous_token.type == TOKEN.RESERVED
