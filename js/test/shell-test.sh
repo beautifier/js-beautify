@@ -64,6 +64,26 @@ test_cli_common()
         echo "[$CLI_SCRIPT_NAME $MISSING_FILE] Stdout should have no text."
         exit 1
     fi
+
+    # html element_brace_style option (dashed and underscored forms)
+    if [ "$CLI_SCRIPT_NAME" = "html-beautify.js" ]; then
+        EBS_INPUT='<div a="1" b="2" c="3">x</div>'
+        EBS_EXPECTED=$'<div a="1"\n     b="2"\n     c="3"\n>x</div>'
+        for EBS_FLAG in --element-brace-style --element_brace_style; do
+            EBS_OUT=$(echo "$EBS_INPUT" | $CLI_SCRIPT -A force-aligned $EBS_FLAG end-expand) || {
+                echo "[$CLI_SCRIPT_NAME $EBS_FLAG end-expand] Return code should be success."
+                exit 1
+            }
+            [ "$EBS_OUT" = "$EBS_EXPECTED" ] || {
+                echo "[$CLI_SCRIPT_NAME $EBS_FLAG end-expand] Output was not as expected: $EBS_OUT"
+                exit 1
+            }
+        done
+        echo "$EBS_INPUT" | $CLI_SCRIPT --element-brace-style invalid > /dev/null 2>&1 && {
+            echo "[$CLI_SCRIPT_NAME --element-brace-style invalid] Return code for invalid value should be error."
+            exit 1
+        }
+    fi
 }
 
 setup_temp()
