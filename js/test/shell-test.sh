@@ -227,28 +227,27 @@ test_cli_js_beautify()
         cleanup 1
     fi
 
-    # A path that exists as-is should be used as a file, even if it looks like a glob (issue #2555)
-    BRACKETS_DIR="$TEST_TEMP/brackets [123]"
-    mkdir -p "$BRACKETS_DIR"
-    cp $TEST_TEMP/js-beautify-n.js "$BRACKETS_DIR/file.js"
-    # TEMP-DEBUG-BEGIN
-    DBGJS='var fs=require("fs");var a=process.argv[1];console.log("DBG argv=["+a+"] exists="+fs.existsSync(a)+" cwd="+process.cwd())'
-    node -e "$DBGJS" "$BRACKETS_DIR/file.js"
-    node -e "$DBGJS" "$TEST_TEMP/js-beautify-n.js"
-    node -e "$DBGJS" "$TEST_TEMP/src/*.js"
-    node -e "$DBGJS" "$TEST_TEMP/src/cli.js"
-    (cd "$TEST_TEMP" && node -e "$DBGJS" "brackets [123]/file.js")
-    echo "DBG CLI_SCRIPT=$CLI_SCRIPT TEST_TEMP=$TEST_TEMP MSYSTEM=$MSYSTEM"
-    # TEMP-DEBUG-END
-    $CLI_SCRIPT "$BRACKETS_DIR/file.js" -o "$BRACKETS_DIR/file_beautified.js" > /dev/null || {
+    # A path that exists as-is should be used as a file, even if it looks like a glob (issue #2555).
+    # Use paths relative to $TEST_TEMP: Git Bash (MSYS) on Windows does not convert arguments that
+    # contain glob characters such as '[' to Windows paths, so an absolute POSIX path like
+    # /d/a/... would not exist for node there.
+    BRACKETS_DIR="brackets [123]"
+    mkdir -p "$TEST_TEMP/$BRACKETS_DIR"
+    cp $TEST_TEMP/js-beautify-n.js "$TEST_TEMP/$BRACKETS_DIR/file.js"
+    (cd "$TEST_TEMP" && $CLI_SCRIPT "$BRACKETS_DIR/file.js" -o "$BRACKETS_DIR/file_beautified.js" > /dev/null) || {
         echo "[$CLI_SCRIPT_NAME \"$BRACKETS_DIR/file.js\"] Return code should be success for an existing path with glob characters."
         cleanup 1
     }
 
-    if [ ! -f "$BRACKETS_DIR/file_beautified.js" ]; then
+    if [ ! -f "$TEST_TEMP/$BRACKETS_DIR/file_beautified.js" ]; then
         echo "[$CLI_SCRIPT_NAME \"$BRACKETS_DIR/file.js\"] Output file was expected for an existing path with glob characters."
         cleanup 1
     fi
+
+    diff -q "$TEST_TEMP/$BRACKETS_DIR/file.js" "$TEST_TEMP/$BRACKETS_DIR/file_beautified.js" || {
+        echo "[$CLI_SCRIPT_NAME \"$BRACKETS_DIR/file.js\"] Output file was expected to match the (already beautified) input."
+        cleanup 1
+    }
 
     # EditorConfig related tests
     cp -r js/test/resources/editorconfig $TEST_TEMP/
