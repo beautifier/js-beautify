@@ -441,6 +441,20 @@ exports.test_data = {
         '</script>'
       ]
     }, {
+      input: '<simple><![CDATA[You will see this in the document]]></simple>',
+      unchanged: '<simple><![CDATA[You will see this in the document]]></simple>'
+    }, {
+      input: '<document><cases><case><simple><![CDATA[You will see this in the document]]></simple></case></cases></document>',
+      output: [
+        '<document>',
+        '    <cases>',
+        '        <case>',
+        '            <simple><![CDATA[You will see this in the document]]></simple>',
+        '        </case>',
+        '    </cases>',
+        '</document>'
+      ]
+    }, {
       input: [
         '<script type="test/null"><![CDATA[',
         ' console.log("</script>" + "</style>");',
