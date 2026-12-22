@@ -20,37 +20,42 @@ from jsbeautifier.unpackers import UnpackingError
 PRIORITY = 1
 
 
+HEADER = re.compile(
+    r"eval[ ]*\([ ]*function[ ]*\([ ]*p[ ]*,[ ]*a[ ]*,[ ]*c["
+    r" ]*,[ ]*k[ ]*,[ ]*e[ ]*,[ ]*"
+)
+
+
 def detect(source):
-    global beginstr
-    global endstr
-    beginstr = ""
-    endstr = ""
-    begin_offset = -1
     """Detects whether `source` is P.A.C.K.E.R. coded."""
-    mystr = re.search(
-        r"eval[ ]*\([ ]*function[ ]*\([ ]*p[ ]*,[ ]*a[ ]*,[ ]*c["
-        " ]*,[ ]*k[ ]*,[ ]*e[ ]*,[ ]*",
-        source,
-    )
-    if mystr:
-        begin_offset = mystr.start()
-        beginstr = source[:begin_offset]
-    if begin_offset != -1:
-        """Find endstr"""
-        source_end = source[begin_offset:]
-        if source_end.split("')))", 1)[0] == source_end:
-            try:
-                endstr = source_end.split("}))", 1)[1]
-            except IndexError:
-                endstr = ""
-        else:
-            endstr = source_end.split("')))", 1)[1]
-    return mystr is not None
+    return HEADER.search(source) is not None
 
 
 def unpack(source):
-    """Unpacks P.A.C.K.E.R. packed js code."""
-    payload, symtab, radix, count = _filterargs(source)
+    """Unpacks every P.A.C.K.E.R. block in source, in order.
+
+    Each block is replaced by its unpacked code; the code around the blocks
+    is kept as it is.
+    """
+    block = _findblock(source)
+    if block is None:
+        raise UnpackingError(
+            "Could not make sense of p.a.c.k.e.r data (unexpected code structure)"
+        )
+    parts = []
+    while block is not None:
+        start, end, args = block
+        parts.append(source[:start])
+        parts.append(_unpackblock(args))
+        source = source[end:]
+        block = _findblock(source)
+    parts.append(source)
+    return "".join(parts)
+
+
+def _unpackblock(args):
+    """Decodes the payload of a single packed block."""
+    payload, symtab, radix, count = _decodeargs(args)
 
     if count != len(symtab):
         raise UnpackingError("Malformed p.a.c.k.e.r. symtab.")
@@ -70,34 +75,39 @@ def unpack(source):
     return _replacestrings(source)
 
 
-def _filterargs(source):
-    """Juice from a source file the four args needed by decoder."""
+def _findblock(source):
+    """Finds the first packed block in source.
+
+    Returns (start, end, args), where source[start:end] is the whole block
+    and args are the groups needed by the decoder, or None if there is none.
+    """
     juicers = [
-        (r"}\('(.*)', *(\d+|\[\]), *(\d+), *'(.*)'\.split\('\|'\), *(\d+), *(.*)\)\)"),
-        (r"}\('(.*)', *(\d+|\[\]), *(\d+), *'(.*)'\.split\('\|'\)"),
+        (
+            r"}\('(.*?)', *(\d+|\[\]), *(\d+), *'(.*?)'\.split\('\|'\), *(\d+), *(.*?)\)\)"
+        ),
+        (r"}\('(.*?)', *(\d+|\[\]), *(\d+), *'(.*?)'\.split\('\|'\)(?:[^()]*\)\))?"),
     ]
     for juicer in juicers:
-        args = re.search(juicer, source, re.DOTALL)
-        if args:
-            a = args.groups()
-            if a[1] == "[]":
-                a = list(a)
-                a[1] = 62
-                a = tuple(a)
-            try:
-                return a[0], a[3].split("|"), int(a[1]), int(a[2])
-            except ValueError:
-                raise UnpackingError("Corrupted p.a.c.k.e.r. data.")
+        match = re.search(juicer, source, re.DOTALL)
+        if match:
+            headers = [h.start() for h in HEADER.finditer(source, 0, match.start())]
+            start = headers[-1] if headers else 0
+            return start, match.end(), match.groups()
+    return None
 
-    # could not find a satisfying regex
-    raise UnpackingError(
-        "Could not make sense of p.a.c.k.e.r data (unexpected code structure)"
-    )
+
+def _decodeargs(args):
+    """Turns the groups of a packed block into payload, symtab, radix, count."""
+    if args[1] == "[]":
+        args = list(args)
+        args[1] = 62
+    try:
+        return args[0], args[3].split("|"), int(args[1]), int(args[2])
+    except ValueError:
+        raise UnpackingError("Corrupted p.a.c.k.e.r. data.")
 
 
 def _replacestrings(source):
-    global beginstr
-    global endstr
     """Strip string lookup table (list) and replace values in source."""
     match = re.search(r'var *(_\w+)\=\["(.*?)"\];', source, re.DOTALL)
 
@@ -109,7 +119,7 @@ def _replacestrings(source):
         for index, value in enumerate(lookup):
             source = source.replace(variable % index, '"%s"' % value)
         return source[startpoint:]
-    return beginstr + source + endstr
+    return source
 
 
 class Unbaser:

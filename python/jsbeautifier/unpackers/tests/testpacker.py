@@ -67,6 +67,33 @@ class TestPacker(unittest.TestCase):
             "$(document).ready(function(){ $('.r8ce6').html(52136); $('.rfab0').html(8088); $('.rb0de').html(555); $('.r542c').html(65103)})",
         )
 
+        # Two packed blocks in one source: each must unpack on its own, in order,
+        # and the code between them must be kept.
+        first = (
+            "eval(function(p,a,c,k,e,d){e=function(c){return c.toString(36)};"
+            "if(!''.replace(/^/,String)){while(c--){d[c.toString(a)]=k[c]||c.toString(a)}"
+            "k=[function(e){return d[e]}];e=function(){return'\\\\w+'};c=1};"
+            "while(c--){if(k[c]){p=p.replace(new RegExp('\\\\b'+e(c)+'\\\\b','g'),k[c])}}"
+            "return p}('2 0=\"4 3!\";2 1=0.5(/b/6);a.9(\"8\").7=1;',12,12,"
+            "'str|n|var|W3Schools|Visit|search|i|innerHTML|demo|getElementById|document|w3Schools'"
+            ".split('|'),0,{}))"
+        )
+        second = (
+            "eval(function(p,a,c,k,e,d){e=function(c){return c.toString(36)};"
+            "if(!''.replace(/^/,String)){while(c--){d[c.toString(a)]=k[c]||c.toString(a)}"
+            "k=[function(e){return d[e]}];e=function(){return'\\\\w+'};c=1};"
+            "while(c--){if(k[c]){p=p.replace(new RegExp('\\\\b'+e(c)+'\\\\b','g'),k[c])}}"
+            "return p}('1 0=\"\";',3,3,'foo|bar|baz'.split('|'),0,{}))"
+        )
+        two_blocks = first + "\n" + second
+        self.assertTrue(detect(two_blocks))
+        self.assertEqual(
+            unpack(two_blocks),
+            'var str="Visit W3Schools!";var n=str.search(/w3Schools/i);'
+            'document.getElementById("demo").innerHTML=n;\n'
+            'bar foo="";',
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
