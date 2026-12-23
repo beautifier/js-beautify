@@ -268,6 +268,35 @@ exports.test_data = {
         unchanged: 'i.exports = "\\\\t\\\\n\\\\x0B\\\\f\\\\r \\\\u2028\\\\u2029"'
       }]
     }, {
+      name: "Preserve statement boundaries before strings",
+      description: "Issue #1163",
+      matrix: [{
+        options: [{ name: "preserve_newlines", value: "true" }]
+      }, {
+        options: [{ name: "preserve_newlines", value: "false" }]
+      }],
+      tests: [{
+        input: 'function f(a) {\nif (false) throw a\n"b" == t || sth()\n}',
+        output: 'function f(a) {\n    if (false) throw a\n    "b" == t || sth()\n}'
+      }, {
+        unchanged: 'a\n"b"'
+      }, {
+        unchanged: 'a = b\n"c".d()\ne()'
+      }, {
+        unchanged: 'let a = 1 // one\n"b".c()'
+      }, {
+        input: 'function f() { return\n"x"; }',
+        output: 'function f() {\n    return\n    "x";\n}'
+      }, {
+        input: 'switch (a) {\ncase "b":\nc = d\n"e".f()\nbreak\n"g"\n}',
+        output: 'switch (a) {\n    case "b":\n        c = d\n        "e".f()\n        break\n        "g"\n}'
+      }, {
+        unchanged: 'return "x"'
+      }, {
+        input: 'import a from\n"b"',
+        output: 'import a from "b"'
+      }]
+    }, {
       name: "Line and paragraph separators in strings",
       description: "Since ES2019, U+2028 and U+2029 may appear unescaped in string literals. They are part of the string value, not line breaks, and not the file's line ending",
       tests: [{

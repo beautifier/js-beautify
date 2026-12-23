@@ -1250,6 +1250,27 @@ class Beautifier:
 
         self.print_token(current_token)
 
+    def is_string_after_statement(self, current_token):
+        # A quoted string cannot continue an expression, so after a line break
+        # it starts a statement:
+        # a = b
+        # "c".d()
+        return (
+            current_token.text[0] in ['"', "'"]
+            and has_newline_before(current_token)
+            and not self.is_expression(self._flags.mode)
+            and not self.is_array(self._flags.mode)
+            and (
+                (
+                    self._flags.last_token.type == TOKEN.WORD
+                    and self._flags.last_token.text != "from"
+                )
+                or reserved_array(
+                    self._flags.last_token, self._newline_restricted_tokens
+                )
+            )
+        )
+
     def handle_string(self, current_token):
         if (
             current_token.text[0] == "`"
@@ -1262,6 +1283,9 @@ class Beautifier:
         ):
             # This conditional checks backtick strings and makes no changes
             pass
+        elif self.is_string_after_statement(current_token):
+            self.handle_whitespace_and_comments(current_token)
+            self.print_newline()
         elif self.start_of_statement(current_token):
             # The conditional starts the statement if appropriate.
             # One difference - strings want at least a space before
