@@ -486,9 +486,13 @@ class Beautifier:
             and current_token.type == TOKEN.WORD
         )
         start = start or reserved_word(self._flags.last_token, "do")
+        # An "async" or "yield" inside a declaration or a property value continues that statement.
         start = start or (
             not (
-                self._flags.parent.mode == MODE.ObjectLiteral
+                (
+                    self._flags.parent.mode == MODE.ObjectLiteral
+                    or self._flags.declaration_statement
+                )
                 and self._flags.mode == MODE.Statement
             )
             and reserved_array(self._flags.last_token, self._newline_restricted_tokens)

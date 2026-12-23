@@ -2687,6 +2687,48 @@ exports.test_data = {
             '    }',
             '}'
           ]
+        },
+        {
+          comment: "Issue #1702: async functions in multiple variable declarations",
+          unchanged: [
+            'var',
+            '    a = async function() {},',
+            '    b = async function() {};'
+          ]
+        },
+        {
+          unchanged: [
+            'const',
+            '    a = async () => {},',
+            '    b = async () => {',
+            '        return 1;',
+            '    },',
+            '    c = async x => x,',
+            '    d = 2;',
+            'foo();'
+          ]
+        },
+        {
+          input: 'let a = async x => x, b = async() => {}, c = 1;',
+          output: [
+            'let a = async x => x,',
+            '    b = async () => {},',
+            '    c = 1;'
+          ]
+        },
+        {
+          unchanged: 'for (let a = async () => {}, b = 2; b < 3; b++) {}'
+        },
+        {
+          comment: "yield in multiple variable declarations",
+          input: 'function* foo() {\n    let a = yield b, c = yield* d, e = 1;\n}',
+          output: [
+            'function* foo() {',
+            '    let a = yield b,',
+            '        c = yield* d,',
+            '        e = 1;',
+            '}'
+          ]
         }
       ]
     }, {
