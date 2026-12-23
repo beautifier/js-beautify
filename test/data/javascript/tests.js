@@ -167,6 +167,37 @@ exports.test_data = {
         output: 'var a = [!x]'
       }]
     }, {
+      name: "Preserve statement boundaries after declarations without a value",
+      matrix: [{
+        options: [{ name: "preserve_newlines", value: "true" }]
+      }, {
+        options: [{ name: "preserve_newlines", value: "false" }]
+      }],
+      tests: [{
+        unchanged: 'let x\n[a, b] = c'
+      }, {
+        unchanged: 'var x\n(a || b)()'
+      }, {
+        unchanged: 'let x\n`a`.trim()'
+      }, {
+        unchanged: 'let x\n"a".trim()'
+      }, {
+        unchanged: 'let x\n{\n    a\n}'
+      }, {
+        unchanged: 'let y, x\n[a, b] = c'
+      }, {
+        input: 'function f() { if (a) var x\n[b] = c }',
+        output: 'function f() {\n    if (a) var x\n    [b] = c\n}'
+      }, {
+        unchanged: 'let x // note\n[a, b] = c'
+      }, {
+        comment: "A value can continue on the next line",
+        unchanged: 'let x = y[a]'
+      }, {
+        input: 'let x = y\n[a]',
+        output: 'let x = y[a]'
+      }]
+    }, {
       name: "Unicode Support",
       description: "",
       tests: [{

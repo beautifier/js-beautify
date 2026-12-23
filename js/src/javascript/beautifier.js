@@ -279,6 +279,12 @@ Beautifier.prototype.beautify = function() {
 
   var current_token = this._tokens.next();
   while (current_token) {
+    if (this.ends_declaration(current_token)) {
+      this.end_statement(current_token);
+      // Continue as if the omitted semicolon had been there.
+      this._last_last_text = this._flags.last_token.text;
+      this._flags.last_token = new Token(TOKEN.SEMICOLON, ';');
+    }
     this.handle_token(current_token);
 
     this._last_last_text = this._flags.last_token.text;
@@ -546,6 +552,25 @@ Beautifier.prototype.start_of_statement = function(current_token) {
     return true;
   }
   return false;
+};
+
+// A declared name without a value cannot be followed by an expression or a block,
+// so a line break there ends the statement: `let a\n[b] = c`
+// A comment in between is left alone, printing it usually ends the statement already.
+Beautifier.prototype.ends_declaration = function(current_token) {
+  return this._flags.mode === MODE.Statement && this._flags.declaration_statement && !this._flags.declaration_assignment &&
+    this._flags.last_token.type === TOKEN.WORD &&
+    in_array(this._last_last_text, ['var', 'let', 'const', ',']) &&
+    in_array(current_token.type, [TOKEN.START_EXPR, TOKEN.START_BLOCK, TOKEN.STRING]) &&
+    current_token.newlines && !current_token.comments_before;
+};
+
+Beautifier.prototype.end_statement = function(next_token) {
+  while (this._flags.mode === MODE.Statement &&
+    !(this._flags.if_block && reserved_word(next_token, 'else')) &&
+    !this._flags.do_block) {
+    this.restore_mode();
+  }
 };
 
 Beautifier.prototype.handle_start_expr = function(current_token) {
@@ -1090,12 +1115,7 @@ Beautifier.prototype.handle_semicolon = function(current_token) {
     this.handle_whitespace_and_comments(current_token);
   }
 
-  var next_token = this._tokens.peek();
-  while (this._flags.mode === MODE.Statement &&
-    !(this._flags.if_block && reserved_word(next_token, 'else')) &&
-    !this._flags.do_block) {
-    this.restore_mode();
-  }
+  this.end_statement(this._tokens.peek());
 
   // hacky but effective for the moment
   if (this._flags.import_block) {

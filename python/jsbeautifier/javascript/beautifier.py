@@ -222,6 +222,12 @@ class Beautifier:
         self._tokens = Tokenizer(source_text, self._options).tokenize()
 
         for current_token in self._tokens:
+            if self.ends_declaration(current_token):
+                self.end_statement(current_token)
+                # Continue as if the omitted semicolon had been there.
+                self._last_last_text = self._flags.last_token.text
+                self._flags.last_token = Token(TOKEN.SEMICOLON, ";")
+
             self.handle_token(current_token)
 
             self._last_last_text = self._flags.last_token.text
@@ -546,6 +552,31 @@ class Beautifier:
             return True
         else:
             return False
+
+    def ends_declaration(self, current_token):
+        # A declared name without a value cannot be followed by an expression or a
+        # block, so a line break there ends the statement: `let a\n[b] = c`
+        # A comment in between is left alone, printing it usually ends the
+        # statement already.
+        return (
+            self._flags.mode == MODE.Statement
+            and self._flags.declaration_statement
+            and not self._flags.declaration_assignment
+            and self._flags.last_token.type == TOKEN.WORD
+            and self._last_last_text in ["var", "let", "const", ","]
+            and current_token.type
+            in [TOKEN.START_EXPR, TOKEN.START_BLOCK, TOKEN.STRING]
+            and current_token.newlines
+            and not current_token.comments_before
+        )
+
+    def end_statement(self, next_token):
+        while (
+            self._flags.mode == MODE.Statement
+            and not (self._flags.if_block and reserved_word(next_token, "else"))
+            and not self._flags.do_block
+        ):
+            self.restore_mode()
 
     def handle_start_expr(self, current_token):
         if self.start_of_statement(current_token):
@@ -1237,13 +1268,7 @@ class Beautifier:
         else:
             self.handle_whitespace_and_comments(current_token)
 
-        next_token = self._tokens.peek()
-        while (
-            self._flags.mode == MODE.Statement
-            and not (self._flags.if_block and reserved_word(next_token, "else"))
-            and not self._flags.do_block
-        ):
-            self.restore_mode()
+        self.end_statement(self._tokens.peek())
 
         if self._flags.import_block:
             self._flags.import_block = False
