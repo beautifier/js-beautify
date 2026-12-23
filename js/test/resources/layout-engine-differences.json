@@ -1,0 +1,512 @@
+[
+  {
+    "kind": "gap",
+    "reason": "With brace_style expand, a `{` after a comment on the same line does not get its own line, or the comment moves.",
+    "cases": [
+      {
+        "options": {
+          "brace_style": "expand"
+        },
+        "input": "test( /*Argument 1*/\n{\n    'Value1': '1'\n}, /*Argument 2\n */ {\n    'Value2': '2'\n});",
+        "output": "test( /*Argument 1*/\n    {\n        'Value1': '1'\n    },\n    /*Argument 2\n     */ {\n        'Value2': '2'\n    });"
+      },
+      {
+        "options": {
+          "brace_style": "expand"
+        },
+        "input": "test( /*Argument 1*/\n{\n    'Value1': '1'\n}, /*Argument 2\n */\n{\n    'Value2': '2'\n});",
+        "output": "test( /*Argument 1*/\n    {\n        'Value1': '1'\n    }, /*Argument 2\n     */\n    {\n        'Value2': '2'\n    });"
+      },
+      {
+        "options": {
+          "brace_style": "expand"
+        },
+        "input": "test( /*Argument 1*/ {\n    'Value1': '1'\n}, /*Argument 2\n */ {\n    'Value2': '2'\n});",
+        "output": "test(\n    /*Argument 1*/ {\n        'Value1': '1'\n    },\n    /*Argument 2\n     */ {\n        'Value2': '2'\n    });"
+      },
+      {
+        "options": {
+          "brace_style": "expand"
+        },
+        "input": "test( /*Argument 1*/ {\n    'Value1': '1'\n}, /*Argument 2\n */\n{\n    'Value2': '2'\n});",
+        "output": "test(\n    /*Argument 1*/ {\n        'Value1': '1'\n    }, /*Argument 2\n     */\n    {\n        'Value2': '2'\n    });"
+      },
+      {
+        "options": {
+          "brace_style": "expand"
+        },
+        "input": "test( /*Argument 1*/{\n    'Value1': '1'\n}, /*Argument 2\n */ {\n    'Value2': '2'\n});",
+        "output": "test(\n    /*Argument 1*/ {\n        'Value1': '1'\n    },\n    /*Argument 2\n     */ {\n        'Value2': '2'\n    });"
+      },
+      {
+        "options": {
+          "brace_style": "expand"
+        },
+        "input": "test( /*Argument 1*/{\n    'Value1': '1'\n}, /*Argument 2\n */\n{\n    'Value2': '2'\n});",
+        "output": "test(\n    /*Argument 1*/ {\n        'Value1': '1'\n    }, /*Argument 2\n     */\n    {\n        'Value2': '2'\n    });"
+      },
+      {
+        "options": {
+          "brace_style": "expand"
+        },
+        "input": "test(\n/*Argument 1*/ {\n    'Value1': '1'\n},\n/*Argument 2\n */ {\n    'Value2': '2'\n});",
+        "output": "test(\n    /*Argument 1*/ {\n        'Value1': '1'\n    },\n    /*Argument 2\n     */ {\n        'Value2': '2'\n    });"
+      }
+    ]
+  },
+  {
+    "kind": "intended",
+    "reason": "A comment belongs to the code after it: `a; /* c */ b` puts both on the next line, and a comment before `{` does not force a newline between them.",
+    "cases": [
+      {
+        "options": {},
+        "input": "a;/*comment*/b;",
+        "output": "a;\n/*comment*/ b;"
+      },
+      {
+        "options": {},
+        "input": "a;/* comment */b;",
+        "output": "a;\n/* comment */ b;"
+      },
+      {
+        "options": {},
+        "input": "a;/*\ncomment\n*/b;",
+        "output": "a;\n/*\ncomment\n*/ b;"
+      },
+      {
+        "options": {},
+        "input": "a;/**\n* javadoc\n*/b;",
+        "output": "a;\n/**\n * javadoc\n */ b;"
+      },
+      {
+        "options": {},
+        "input": "a;/**\n\nno javadoc\n*/b;",
+        "output": "a;\n/**\n\nno javadoc\n*/ b;"
+      },
+      {
+        "options": {},
+        "input": "a;/*\n* javadoc\n*/b;",
+        "output": "a;\n/*\n * javadoc\n */ b;"
+      },
+      {
+        "options": {
+          "brace_style": "collapse"
+        },
+        "input": "test( /*Argument 1*/\n{\n    'Value1': '1'\n}, /*Argument 2\n */ {\n    'Value2': '2'\n});",
+        "output": "test( /*Argument 1*/ {\n    'Value1': '1'\n}, /*Argument 2\n */ {\n    'Value2': '2'\n});"
+      },
+      {
+        "options": {
+          "brace_style": "collapse"
+        },
+        "input": "test( /*Argument 1*/\n{\n    'Value1': '1'\n}, /*Argument 2\n */\n{\n    'Value2': '2'\n});",
+        "output": "test( /*Argument 1*/ {\n        'Value1': '1'\n    }, /*Argument 2\n     */\n    {\n        'Value2': '2'\n    });"
+      },
+      {
+        "options": {
+          "brace_style": "collapse"
+        },
+        "input": "test( /*Argument 1*/ {\n    'Value1': '1'\n}, /*Argument 2\n */ {\n    'Value2': '2'\n});",
+        "output": "test( /*Argument 1*/ {\n    'Value1': '1'\n}, /*Argument 2\n */ {\n    'Value2': '2'\n});"
+      },
+      {
+        "options": {
+          "brace_style": "collapse"
+        },
+        "input": "test( /*Argument 1*/ {\n    'Value1': '1'\n}, /*Argument 2\n */\n{\n    'Value2': '2'\n});",
+        "output": "test( /*Argument 1*/ {\n        'Value1': '1'\n    }, /*Argument 2\n     */\n    {\n        'Value2': '2'\n    });"
+      },
+      {
+        "options": {
+          "brace_style": "collapse"
+        },
+        "input": "test( /*Argument 1*/{\n    'Value1': '1'\n}, /*Argument 2\n */ {\n    'Value2': '2'\n});",
+        "output": "test( /*Argument 1*/ {\n    'Value1': '1'\n}, /*Argument 2\n */ {\n    'Value2': '2'\n});"
+      },
+      {
+        "options": {
+          "brace_style": "collapse"
+        },
+        "input": "test( /*Argument 1*/{\n    'Value1': '1'\n}, /*Argument 2\n */\n{\n    'Value2': '2'\n});",
+        "output": "test( /*Argument 1*/ {\n        'Value1': '1'\n    }, /*Argument 2\n     */\n    {\n        'Value2': '2'\n    });"
+      },
+      {
+        "options": {
+          "brace_style": "collapse"
+        },
+        "input": "test(\n/*Argument 1*/ {\n    'Value1': '1'\n},\n/*Argument 2\n */ {\n    'Value2': '2'\n});",
+        "output": "test( /*Argument 1*/ {\n        'Value1': '1'\n    },\n    /*Argument 2\n     */ {\n        'Value2': '2'\n    });"
+      },
+      {
+        "options": {
+          "brace_style": "end-expand"
+        },
+        "input": "test( /*Argument 1*/\n{\n    'Value1': '1'\n}, /*Argument 2\n */ {\n    'Value2': '2'\n});",
+        "output": "test( /*Argument 1*/ {\n    'Value1': '1'\n}, /*Argument 2\n */ {\n    'Value2': '2'\n});"
+      },
+      {
+        "options": {
+          "brace_style": "end-expand"
+        },
+        "input": "test( /*Argument 1*/\n{\n    'Value1': '1'\n}, /*Argument 2\n */\n{\n    'Value2': '2'\n});",
+        "output": "test( /*Argument 1*/ {\n        'Value1': '1'\n    }, /*Argument 2\n     */\n    {\n        'Value2': '2'\n    });"
+      },
+      {
+        "options": {
+          "brace_style": "end-expand"
+        },
+        "input": "test( /*Argument 1*/ {\n    'Value1': '1'\n}, /*Argument 2\n */ {\n    'Value2': '2'\n});",
+        "output": "test( /*Argument 1*/ {\n    'Value1': '1'\n}, /*Argument 2\n */ {\n    'Value2': '2'\n});"
+      },
+      {
+        "options": {
+          "brace_style": "end-expand"
+        },
+        "input": "test( /*Argument 1*/ {\n    'Value1': '1'\n}, /*Argument 2\n */\n{\n    'Value2': '2'\n});",
+        "output": "test( /*Argument 1*/ {\n        'Value1': '1'\n    }, /*Argument 2\n     */\n    {\n        'Value2': '2'\n    });"
+      },
+      {
+        "options": {
+          "brace_style": "end-expand"
+        },
+        "input": "test( /*Argument 1*/{\n    'Value1': '1'\n}, /*Argument 2\n */ {\n    'Value2': '2'\n});",
+        "output": "test( /*Argument 1*/ {\n    'Value1': '1'\n}, /*Argument 2\n */ {\n    'Value2': '2'\n});"
+      },
+      {
+        "options": {
+          "brace_style": "end-expand"
+        },
+        "input": "test( /*Argument 1*/{\n    'Value1': '1'\n}, /*Argument 2\n */\n{\n    'Value2': '2'\n});",
+        "output": "test( /*Argument 1*/ {\n        'Value1': '1'\n    }, /*Argument 2\n     */\n    {\n        'Value2': '2'\n    });"
+      },
+      {
+        "options": {
+          "brace_style": "end-expand"
+        },
+        "input": "test(\n/*Argument 1*/ {\n    'Value1': '1'\n},\n/*Argument 2\n */ {\n    'Value2': '2'\n});",
+        "output": "test( /*Argument 1*/ {\n        'Value1': '1'\n    },\n    /*Argument 2\n     */ {\n        'Value2': '2'\n    });"
+      },
+      {
+        "options": {
+          "brace_style": "none"
+        },
+        "input": "test( /*Argument 1*/\n{\n    'Value1': '1'\n}, /*Argument 2\n */ {\n    'Value2': '2'\n});",
+        "output": "test( /*Argument 1*/\n    {\n        'Value1': '1'\n    }, /*Argument 2\n     */ {\n        'Value2': '2'\n    });"
+      },
+      {
+        "options": {
+          "brace_style": "none"
+        },
+        "input": "test( /*Argument 1*/\n{\n    'Value1': '1'\n}, /*Argument 2\n */\n{\n    'Value2': '2'\n});",
+        "output": "test( /*Argument 1*/\n    {\n        'Value1': '1'\n    }, /*Argument 2\n     */\n    {\n        'Value2': '2'\n    });"
+      },
+      {
+        "options": {
+          "brace_style": "none"
+        },
+        "input": "test( /*Argument 1*/ {\n    'Value1': '1'\n}, /*Argument 2\n */ {\n    'Value2': '2'\n});",
+        "output": "test( /*Argument 1*/ {\n    'Value1': '1'\n}, /*Argument 2\n */ {\n    'Value2': '2'\n});"
+      },
+      {
+        "options": {
+          "brace_style": "none"
+        },
+        "input": "test( /*Argument 1*/ {\n    'Value1': '1'\n}, /*Argument 2\n */\n{\n    'Value2': '2'\n});",
+        "output": "test( /*Argument 1*/ {\n        'Value1': '1'\n    }, /*Argument 2\n     */\n    {\n        'Value2': '2'\n    });"
+      },
+      {
+        "options": {
+          "brace_style": "none"
+        },
+        "input": "test( /*Argument 1*/{\n    'Value1': '1'\n}, /*Argument 2\n */ {\n    'Value2': '2'\n});",
+        "output": "test( /*Argument 1*/ {\n    'Value1': '1'\n}, /*Argument 2\n */ {\n    'Value2': '2'\n});"
+      },
+      {
+        "options": {
+          "brace_style": "none"
+        },
+        "input": "test( /*Argument 1*/{\n    'Value1': '1'\n}, /*Argument 2\n */\n{\n    'Value2': '2'\n});",
+        "output": "test( /*Argument 1*/ {\n        'Value1': '1'\n    }, /*Argument 2\n     */\n    {\n        'Value2': '2'\n    });"
+      },
+      {
+        "options": {
+          "brace_style": "none"
+        },
+        "input": "test(\n/*Argument 1*/ {\n    'Value1': '1'\n},\n/*Argument 2\n */ {\n    'Value2': '2'\n});",
+        "output": "test(\n    /*Argument 1*/ {\n        'Value1': '1'\n    },\n    /*Argument 2\n     */ {\n        'Value2': '2'\n    });"
+      }
+    ]
+  },
+  {
+    "kind": "intended",
+    "reason": "A line is wrapped only if it is too long as finally indented.",
+    "cases": [
+      {
+        "options": {
+          "preserve_newlines": false,
+          "wrap_line_length": 40
+        },
+        "input": "{\n    foo.bar().baz().cucumber((f && \"sass\") || (leans && mean));\n    Test_very_long_variable_name_this_should_never_wrap\n.but_this_can\n    return between_return_and_expression_should_never_wrap.but_this_can\n    throw between_throw_and_expression_should_never_wrap.but_this_can\n    if (wraps_can_occur && inside_an_if_block) that_is_\n.okay();\n    object_literal = {\n        propertx: first_token + 12345678.99999E-6,\n        property: first_token_should_never_wrap + but_this_can,\n        propertz: first_token_should_never_wrap + !but_this_can,\n        proper: \"first_token_should_never_wrap\" + \"but_this_can\"\n    }}",
+        "output": "{\n    foo.bar().baz().cucumber((f &&\n        \"sass\") || (leans && mean));\n    Test_very_long_variable_name_this_should_never_wrap\n        .but_this_can\n    return between_return_and_expression_should_never_wrap\n        .but_this_can\n    throw between_throw_and_expression_should_never_wrap\n        .but_this_can\n    if (wraps_can_occur &&\n        inside_an_if_block) that_is_\n        .okay();\n    object_literal = {\n        propertx: first_token +\n            12345678.99999E-6,\n        property: first_token_should_never_wrap +\n            but_this_can,\n        propertz: first_token_should_never_wrap +\n            !but_this_can,\n        proper: \"first_token_should_never_wrap\" +\n            \"but_this_can\"\n    }\n}"
+      },
+      {
+        "options": {
+          "preserve_newlines": false,
+          "wrap_line_length": 41
+        },
+        "input": "{\n    foo.bar().baz().cucumber((f && \"sass\") || (leans && mean));\n    Test_very_long_variable_name_this_should_never_wrap\n.but_this_can\n    return between_return_and_expression_should_never_wrap.but_this_can\n    throw between_throw_and_expression_should_never_wrap.but_this_can\n    if (wraps_can_occur && inside_an_if_block) that_is_\n.okay();\n    object_literal = {\n        propertx: first_token + 12345678.99999E-6,\n        property: first_token_should_never_wrap + but_this_can,\n        propertz: first_token_should_never_wrap + !but_this_can,\n        proper: \"first_token_should_never_wrap\" + \"but_this_can\"\n    }}",
+        "output": "{\n    foo.bar().baz().cucumber((f &&\n        \"sass\") || (leans && mean));\n    Test_very_long_variable_name_this_should_never_wrap\n        .but_this_can\n    return between_return_and_expression_should_never_wrap\n        .but_this_can\n    throw between_throw_and_expression_should_never_wrap\n        .but_this_can\n    if (wraps_can_occur &&\n        inside_an_if_block) that_is_\n        .okay();\n    object_literal = {\n        propertx: first_token +\n            12345678.99999E-6,\n        property: first_token_should_never_wrap +\n            but_this_can,\n        propertz: first_token_should_never_wrap +\n            !but_this_can,\n        proper: \"first_token_should_never_wrap\" +\n            \"but_this_can\"\n    }\n}"
+      },
+      {
+        "options": {
+          "wrap_line_length": 40
+        },
+        "input": "{\n    foo.bar().baz().cucumber((f && \"sass\") || (leans && mean));\n    Test_very_long_variable_name_this_should_never_wrap\n.but_this_can\n    return between_return_and_expression_should_never_wrap.but_this_can\n    throw between_throw_and_expression_should_never_wrap.but_this_can\n    if (wraps_can_occur && inside_an_if_block) that_is_\n.okay();\n    object_literal = {\n        propertx: first_token + 12345678.99999E-6,\n        property: first_token_should_never_wrap + but_this_can,\n        propertz: first_token_should_never_wrap + !but_this_can,\n        proper: \"first_token_should_never_wrap\" + \"but_this_can\"\n    }}",
+        "output": "{\n    foo.bar().baz().cucumber((f &&\n        \"sass\") || (leans && mean));\n    Test_very_long_variable_name_this_should_never_wrap\n        .but_this_can\n    return between_return_and_expression_should_never_wrap\n        .but_this_can\n    throw between_throw_and_expression_should_never_wrap\n        .but_this_can\n    if (wraps_can_occur &&\n        inside_an_if_block) that_is_\n        .okay();\n    object_literal = {\n        propertx: first_token +\n            12345678.99999E-6,\n        property: first_token_should_never_wrap +\n            but_this_can,\n        propertz: first_token_should_never_wrap +\n            !but_this_can,\n        proper: \"first_token_should_never_wrap\" +\n            \"but_this_can\"\n    }\n}"
+      },
+      {
+        "options": {
+          "wrap_line_length": 41
+        },
+        "input": "{\n    foo.bar().baz().cucumber((f && \"sass\") || (leans && mean));\n    Test_very_long_variable_name_this_should_never_wrap\n.but_this_can\n    return between_return_and_expression_should_never_wrap.but_this_can\n    throw between_throw_and_expression_should_never_wrap.but_this_can\n    if (wraps_can_occur && inside_an_if_block) that_is_\n.okay();\n    object_literal = {\n        propertx: first_token + 12345678.99999E-6,\n        property: first_token_should_never_wrap + but_this_can,\n        propertz: first_token_should_never_wrap + !but_this_can,\n        proper: \"first_token_should_never_wrap\" + \"but_this_can\"\n    }}",
+        "output": "{\n    foo.bar().baz().cucumber((f &&\n        \"sass\") || (leans && mean));\n    Test_very_long_variable_name_this_should_never_wrap\n        .but_this_can\n    return between_return_and_expression_should_never_wrap\n        .but_this_can\n    throw between_throw_and_expression_should_never_wrap\n        .but_this_can\n    if (wraps_can_occur &&\n        inside_an_if_block) that_is_\n        .okay();\n    object_literal = {\n        propertx: first_token +\n            12345678.99999E-6,\n        property: first_token_should_never_wrap +\n            but_this_can,\n        propertz: first_token_should_never_wrap +\n            !but_this_can,\n        proper: \"first_token_should_never_wrap\" +\n            \"but_this_can\"\n    }\n}"
+      }
+    ]
+  },
+  {
+    "kind": "intended",
+    "reason": "Two statements get two lines, even in `do a(); while (b) c()` and after a label.",
+    "cases": [
+      {
+        "options": {
+          "space_before_conditional": false
+        },
+        "input": "do\n    c();\nwhile(a) b()",
+        "output": "do\n    c();\nwhile(a)\nb()"
+      },
+      {
+        "options": {},
+        "input": "do\n    c();\nwhile (a) b()",
+        "output": "do\n    c();\nwhile (a)\nb()"
+      },
+      {
+        "options": {
+          "brace_style": "expand"
+        },
+        "input": "{a: do {} while (); xxx}",
+        "output": "{\n    a: do {} while ();\n    xxx\n}"
+      },
+      {
+        "options": {
+          "brace_style": "collapse"
+        },
+        "input": "{a: do {} while (); xxx}",
+        "output": "{\n    a: do {} while ();\n    xxx\n}"
+      },
+      {
+        "options": {
+          "brace_style": "end-expand"
+        },
+        "input": "{a: do {} while (); xxx}",
+        "output": "{\n    a: do {} while ();\n    xxx\n}"
+      },
+      {
+        "options": {
+          "brace_style": "none"
+        },
+        "input": "{a: do {} while (); xxx}",
+        "output": "{\n    a: do {} while ();\n    xxx\n}"
+      }
+    ]
+  },
+  {
+    "kind": "intended",
+    "reason": "A tagged template keeps its lack of a space.",
+    "cases": [
+      {
+        "options": {},
+        "input": "fn[0]`tagged`",
+        "output": "fn[0]`tagged`"
+      }
+    ]
+  },
+  {
+    "kind": "intended",
+    "reason": "With comma_first, a trailing comma stays on the line of the last item.",
+    "cases": [
+      {
+        "options": {
+          "comma_first": true
+        },
+        "input": "a=[[1,2],[4,5],[7,8],]",
+        "output": "a = [\n    [1, 2]\n    , [4, 5]\n    , [7, 8],\n]"
+      }
+    ]
+  },
+  {
+    "kind": "intended",
+    "reason": "A comma that a line comment pushes to a new line is indented as part of the object.",
+    "cases": [
+      {
+        "options": {
+          "comma_first": false
+        },
+        "input": "changeCollection.add({\n    name: \"Jonathan\" // New line inserted after this line on every save\n    , age: 25\n});",
+        "output": "changeCollection.add({\n    name: \"Jonathan\" // New line inserted after this line on every save\n    ,\n    age: 25\n});"
+      }
+    ]
+  },
+  {
+    "kind": "intended",
+    "reason": "Blank lines before an operator are dropped.",
+    "cases": [
+      {
+        "options": {},
+        "input": "var res = a + b\n- c /\nd  *     e\n%\nf;\n   var res = g & h\n| i ^\nj\n|> console.log;\nvar res = (k &&\nl\n|| m) ?\nn\n?? nn\n: o\n;\nvar res = p\n>> q <<\nr\n>>> s;\nvar res\n  = t\n\n === u !== v\n !=\nw\n== x >=\ny <= z > aa <\nab;\nres??=a;res||=b;res&&=c;\nac +\n-ad",
+        "output": "var res = a + b -\n    c /\n    d * e %\n    f;\nvar res = g & h |\n    i ^\n    j |>\n    console.log;\nvar res = (k &&\n        l ||\n        m) ?\n    n ??\n    nn :\n    o;\nvar res = p >>\n    q <<\n    r >>>\n    s;\nvar res = t ===\n    u !== v !=\n    w ==\n    x >=\n    y <= z > aa <\n    ab;\nres ??= a;\nres ||= b;\nres &&= c;\nac +\n    -ad"
+      },
+      {
+        "options": {
+          "operator_position": "before-newline"
+        },
+        "input": "var res = a + b\n- c /\nd  *     e\n%\nf;\n   var res = g & h\n| i ^\nj\n|> console.log;\nvar res = (k &&\nl\n|| m) ?\nn\n?? nn\n: o\n;\nvar res = p\n>> q <<\nr\n>>> s;\nvar res\n  = t\n\n === u !== v\n !=\nw\n== x >=\ny <= z > aa <\nab;\nres??=a;res||=b;res&&=c;\nac +\n-ad",
+        "output": "var res = a + b -\n    c /\n    d * e %\n    f;\nvar res = g & h |\n    i ^\n    j |>\n    console.log;\nvar res = (k &&\n        l ||\n        m) ?\n    n ??\n    nn :\n    o;\nvar res = p >>\n    q <<\n    r >>>\n    s;\nvar res = t ===\n    u !== v !=\n    w ==\n    x >=\n    y <= z > aa <\n    ab;\nres ??= a;\nres ||= b;\nres &&= c;\nac +\n    -ad"
+      }
+    ]
+  },
+  {
+    "kind": "intended",
+    "reason": "Spaces are trimmed from blank lines in comments that are indented with the code.",
+    "cases": [
+      {
+        "options": {},
+        "input": "{\n    /* howdy\n    \n    */\n}",
+        "output": "{\n    /* howdy\n\n    */\n}"
+      }
+    ]
+  },
+  {
+    "kind": "gap",
+    "reason": "In a list of variables, `{` on its own line is not indented with the list.",
+    "cases": [
+      {
+        "options": {
+          "brace_style": "expand"
+        },
+        "input": "var a = new function a()\n    {},\n    b = new function b()\n    {};",
+        "output": "var a = new function a()\n{},\n    b = new function b()\n{};"
+      },
+      {
+        "options": {
+          "brace_style": "expand"
+        },
+        "input": "var a = new function a()     {},\n    b = new function b()     {};",
+        "output": "var a = new function a()\n{},\n    b = new function b()\n{};"
+      },
+      {
+        "options": {
+          "brace_style": "expand"
+        },
+        "input": "var a = new function a()    {},\n    b = new function b()    {};",
+        "output": "var a = new function a()\n{},\n    b = new function b()\n{};"
+      },
+      {
+        "options": {
+          "brace_style": "none"
+        },
+        "input": "var a = new function a()\n    {},\n    b = new function b()\n    {};",
+        "output": "var a = new function a()\n{},\n    b = new function b()\n{};"
+      }
+    ]
+  },
+  {
+    "kind": "gap",
+    "reason": "beautify directives: overlapping preserve and ignore regions, and an ignore region that is never closed.",
+    "cases": [
+      {
+        "options": {},
+        "input": "{\n    var a =  1;\n    /* beautify ignore:start */\n       var a,,,{ 1;\n    /*beautify ignore:end*/\n    foo = bar;\n}",
+        "output": "{\n    var a = 1;\n/* beautify ignore:start */\n       var a,,,{ 1;\n    /*beautify ignore:end*/\n    foo = bar;\n}"
+      },
+      {
+        "options": {},
+        "input": "var a = {\n/* beautify ignore:start preserve:start */\n    one   :  {\n /* beautify ignore:end */\n    two   :  2,\n  /* beautify ignore:start */\n    three :  {\n/* beautify ignore:end */\n    ten   : 10\n   // This is all preserved\n};",
+        "output": "var a = {\n    /* beautify ignore:start preserve:start */\n    one   :  {\n /* beautify ignore:end */\n    two: 2,\n    /* beautify ignore:start */\n    three :  {\n/* beautify ignore:end */\n    ten: 10\n    // This is all preserved\n};"
+      },
+      {
+        "options": {},
+        "input": "var a = {\n/* beautify ignore:start preserve:start */\n    one   :  {\n /* beautify ignore:end */\n    two   :  2,\n  /* beautify ignore:start */\n    three :  {\n/* beautify ignore:end */\n    ten   : 10,\n/* beautify preserve:end */\n     eleven: 11\n};",
+        "output": "var a = {\n    /* beautify ignore:start preserve:start */\n    one   :  {\n /* beautify ignore:end */\n    two: 2,\n    /* beautify ignore:start */\n    three :  {\n/* beautify ignore:end */\n    ten: 10,\n    /* beautify preserve:end */\n    eleven: 11\n};"
+      }
+    ]
+  },
+  {
+    "kind": "invalid code",
+    "reason": "Not valid JavaScript, or only after the tests wrap it in a block. Nothing is lost, but the lines break differently.",
+    "cases": [
+      {
+        "options": {
+          "preserve_newlines": false
+        },
+        "input": "(if(a) b())(if(a) b())",
+        "output": "(if (a) b())(if (a) b())"
+      },
+      {
+        "options": {
+          "preserve_newlines": false
+        },
+        "input": "(if(a) b())\n\n\n(if(a) b())",
+        "output": "(if (a) b())(if (a) b())"
+      },
+      {
+        "options": {},
+        "input": "(if(a) b())(if(a) b())",
+        "output": "(if (a) b())(if (a) b())"
+      },
+      {
+        "options": {},
+        "input": "(if(a) b())\n\n\n(if(a) b())",
+        "output": "(if (a) b())(if (a) b())"
+      },
+      {
+        "options": {},
+        "input": "{\n    new function\n    foo = bar;\n}",
+        "output": "{\n    new function foo = bar;\n}"
+      },
+      {
+        "options": {},
+        "input": "{\n    .\n    foo = bar;\n}",
+        "output": "{\n    .foo = bar;\n}"
+      },
+      {
+        "options": {},
+        "input": "{xxx;}()",
+        "output": "{\n    xxx;\n}\n()"
+      },
+      {
+        "options": {},
+        "input": "{foo\n++\nbar;}",
+        "output": "{\n    foo\n    ++bar;\n}"
+      },
+      {
+        "options": {},
+        "input": ") / a / g",
+        "output": ")\n/ a / g"
+      },
+      {
+        "options": {
+          "brace_style": "none"
+        },
+        "input": "\"foo\"\"bar\"\"baz\"",
+        "output": "\"foo\" \"bar\" \"baz\""
+      },
+      {
+        "options": {
+          "brace_style": "none"
+        },
+        "input": "'foo''bar''baz'",
+        "output": "'foo' 'bar' 'baz'"
+      }
+    ]
+  }
+]
