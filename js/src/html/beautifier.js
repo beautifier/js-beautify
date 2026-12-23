@@ -263,6 +263,7 @@ function Beautifier(source_text, options, js_beautify, css_beautify) {
   this._is_wrap_attributes_aligned_multiple = (this._options.wrap_attributes === 'aligned-multiple');
   this._is_wrap_attributes_preserve = this._options.wrap_attributes.substr(0, 'preserve'.length) === 'preserve';
   this._is_wrap_attributes_preserve_aligned = (this._options.wrap_attributes === 'preserve-aligned');
+  this._is_element_brace_style_end_expand = (this._options.element_brace_style === 'end-expand');
 }
 
 Beautifier.prototype.beautify = function() {
@@ -302,7 +303,11 @@ Beautifier.prototype.beautify = function() {
   var raw_token = tokens.next();
   while (raw_token.type !== TOKEN.EOF) {
 
-    if (raw_token.type === TOKEN.TAG_OPEN || raw_token.type === TOKEN.COMMENT) {
+    // CDATA sections are content, not tags: keep them inline with the text
+    // around them instead of forcing them onto their own line.
+    if (raw_token.type === TOKEN.COMMENT && raw_token.text.startsWith('<![CDATA[')) {
+      parser_token = this._handle_text(printer, raw_token, last_tag_token);
+    } else if (raw_token.type === TOKEN.TAG_OPEN || raw_token.type === TOKEN.COMMENT) {
       parser_token = this._handle_tag_open(printer, raw_token, last_tag_token, last_token, tokens);
       last_tag_token = parser_token;
     } else if ((raw_token.type === TOKEN.ATTRIBUTE || raw_token.type === TOKEN.EQUALS || raw_token.type === TOKEN.VALUE) ||
@@ -375,9 +380,15 @@ Beautifier.prototype._handle_tag_close = function(printer, raw_token, last_tag_t
     printer.add_raw_token(raw_token);
   } else {
     if (last_tag_token.tag_start_char === '<') {
-      printer.set_space_before_token(raw_token.text[0] === '/', true); // space before />, no space before >
-      if (this._is_wrap_attributes_force_expand_multiline && last_tag_token.has_wrapped_attrs) {
+      printer.set_space_before_token(raw_token.text[0] === '/' && this._should_space_before_self_closing(raw_token), true); // space before />, no space before >
+      // Add newline before tag closing bracket:
+      // 1. add newline only if 'force_expand_multiline' or 'element-brace-style=end-expand' is specified
+      // 2. add newline only if tag has wrapped_attrs
+      if ((this._is_wrap_attributes_force_expand_multiline || this._is_element_brace_style_end_expand) &&
+        last_tag_token.has_wrapped_attrs) {
         printer.print_newline(false);
+      } else if (this._is_wrap_attributes_preserve && raw_token.newlines) {
+        printer.print_preserved_newlines(raw_token);
       }
     }
     printer.print_token(raw_token);
@@ -398,6 +409,18 @@ Beautifier.prototype._handle_tag_close = function(printer, raw_token, last_tag_t
   }
 
   return parser_token;
+};
+
+Beautifier.prototype._should_space_before_self_closing = function(raw_token) {
+  if (this._options.space_before_self_closing_tag) {
+    return true;
+  }
+  // An unquoted attribute value must keep the space, otherwise the slash
+  // would become part of the value: <img src=a /> must not become <img src=a/>
+  var previous = raw_token.previous;
+  return !!(previous && previous.type === TOKEN.VALUE &&
+    previous.previous && previous.previous.type === TOKEN.EQUALS &&
+    previous.text[0] !== '"' && previous.text[0] !== "'");
 };
 
 Beautifier.prototype._handle_inside_tag = function(printer, raw_token, last_tag_token, last_token) {
@@ -648,16 +671,21 @@ var TagOpenParserToken = function(options, parent, raw_token) {
       tag_check_match = raw_token.text.match(/^<([^\s>]*)/);
       this.tag_check = tag_check_match ? tag_check_match[1] : '';
     } else {
-      tag_check_match = raw_token.text.match(/^{{~?(?:[\^]|#\*?)?([^\s}]+)/);
-      this.tag_check = tag_check_match ? tag_check_match[1] : '';
+      // "{{", then an optional "~", an optional block symbol, and the tag name
+      tag_check_match = raw_token.text.match(/^{{~?(#[>*]?|\^|\/)?([^\s}]*)/);
+      this.tag_check = tag_check_match ? tag_check_match[2] : '';
 
-      // handle "{{#> myPartial}}" or "{{~#> myPartial}}"
-      if ((raw_token.text.startsWith('{{#>') || raw_token.text.startsWith('{{~#>')) && this.tag_check[0] === '>') {
-        if (this.tag_check === '>' && raw_token.next !== null) {
-          this.tag_check = raw_token.next.text.split(' ')[0];
-        } else {
-          this.tag_check = raw_token.text.split('>')[1];
-        }
+      // with whitespace before the name, the name is in the next token:
+      // "{{ else}}", "{{# if}}", "{{/ if}}", "{{#> myPartial}}"
+      if (!this.tag_check && raw_token.next) {
+        this.tag_check = raw_token.next.text.split(/[\s}]/)[0];
+      }
+
+      // whitespace control is not part of the tag name: "{{else~}}" or "{{/if~}}"
+      this.tag_check = this.tag_check.replace(/~$/, '');
+
+      if (tag_check_match && tag_check_match[1] === '/') {
+        this.tag_check = '/' + this.tag_check;
       }
     }
 
@@ -683,7 +711,7 @@ var TagOpenParserToken = function(options, parent, raw_token) {
     // handlebars tags that don't start with # or ^ are single_tags, and so also start and end.
     // if they start with # or ^, they are still considered single tags if indenting of handlebars is set to false
     this.is_end_tag = this.is_end_tag ||
-      (this.tag_start_char === '{' && (!options.indent_handlebars || this.text.length < 3 || (/[^#\^]/.test(this.text.charAt(handlebar_starts)))));
+      (this.tag_start_char === '{' && (!options.indent_handlebars || !(/[#\^]/.test(this.text.charAt(handlebar_starts)))));
   }
 };
 
@@ -743,7 +771,7 @@ Beautifier.prototype._set_tag_position = function(printer, raw_token, parser_tok
       this._tag_stack.indent_to_tag(['if', 'unless', 'each']);
       parser_token.indent_content = true;
       // Don't add a newline if opening {{#if}} tag is on the current line
-      var foundIfOnCurrentLine = printer.current_line_has_match(/{{#if/);
+      var foundIfOnCurrentLine = printer.current_line_has_match(/{{#\s*if/);
       if (!foundIfOnCurrentLine) {
         printer.print_newline(false);
       }

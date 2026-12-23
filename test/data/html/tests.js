@@ -441,6 +441,40 @@ exports.test_data = {
         '</script>'
       ]
     }, {
+      input: '<simple><![CDATA[You will see this in the document]]></simple>',
+      unchanged: '<simple><![CDATA[You will see this in the document]]></simple>'
+    }, {
+      input: '<document><cases><case><simple><![CDATA[You will see this in the document]]></simple></case></cases></document>',
+      output: [
+        '<document>',
+        '    <cases>',
+        '        <case>',
+        '            <simple><![CDATA[You will see this in the document]]></simple>',
+        '        </case>',
+        '    </cases>',
+        '</document>'
+      ]
+    }, {
+      comment: 'CDATA directly after a comment stays on the same line',
+      input: '<div><!-- c --><![CDATA[x]]></div>',
+      unchanged: '<div><!-- c --><![CDATA[x]]></div>'
+    }, {
+      comment: 'CDATA directly before a comment',
+      input: '<div><![CDATA[x]]><!-- c --></div>',
+      unchanged: '<div><![CDATA[x]]><!-- c --></div>'
+    }, {
+      comment: 'unterminated CDATA is kept as it is',
+      input: '<div><![CDATA[ unterminated</div>',
+      unchanged: '<div><![CDATA[ unterminated</div>'
+    }, {
+      comment: 'unterminated CDATA at the end of the input',
+      input: '<![CDATA[ abc',
+      unchanged: '<![CDATA[ abc'
+    }, {
+      comment: 'multi-line CDATA content is not reindented',
+      input: '<root><a><![CDATA[line1\n  line2\n    line3]]></a></root>',
+      unchanged: '<root><a><![CDATA[line1\n  line2\n    line3]]></a></root>'
+    }, {
       input: [
         '<script type="test/null"><![CDATA[',
         ' console.log("</script>" + "</style>");',
@@ -1205,6 +1239,49 @@ exports.test_data = {
         '^^^indent_attr$$$[typeahead]="suggestionsSource" [typeaheadOptionField]="suggestionValueField" [typeaheadItemTemplate]="suggestionTemplate" [typeaheadWaitMs]="300"',
         '^^^indent_attr$$$(typeaheadOnSelect)="onSuggestionSelected($event)" />'
       ]
+    }]
+  }, {
+    name: "Issue #1707 -- Preserve newline before closing bracket",
+    description: "",
+    template: "^^^ $$$",
+    matrix: [{
+      options: [
+        { name: "wrap_attributes", value: "'preserve-aligned'" }
+      ],
+      indent_attr: '     '
+    }, {
+      options: [
+        { name: "wrap_attributes", value: "'preserve'" }
+      ],
+      indent_attr: '    '
+    }],
+    tests: [{
+      input: [
+        '<tag',
+        ' attr1="val1"',
+        ' attr2="val2"',
+        '>content</tag>'
+      ],
+      output: [
+        '<tag',
+        '^^^indent_attr$$$attr1="val1"',
+        '^^^indent_attr$$$attr2="val2"',
+        '>content</tag>'
+      ]
+    }, {
+      input: [
+        '<img',
+        ' src="image.png"',
+        '/>'
+      ],
+      output: [
+        '<img',
+        '^^^indent_attr$$$src="image.png"',
+        '/>'
+      ]
+    }, {
+      fragment: true,
+      unchanged: '<tag attr="value">content</tag>'
     }]
   }, {
     name: "Test wrap_attributes_min_attrs with force/force-xx options",
@@ -2263,6 +2340,48 @@ exports.test_data = {
         '    <br />',
         '</div>'
       ]
+    }]
+  }, {
+    name: "Issue #1646 -- Unencoded < in text",
+    description: "A < followed by whitespace or another < does not start a tag",
+    options: [],
+    tests: [{
+      unchanged: [
+        '<!doctype html>',
+        '',
+        '<html>',
+        '',
+        '<body>',
+        '    <div>',
+        '        <button id="test">test < test</button>',
+        '    </div>',
+        '</body>',
+        '',
+        '</html>'
+      ]
+    }, {
+      input: '<p>a < b</p><p>c > d</p><p>e</p>',
+      output: [
+        '<p>a < b</p>',
+        '<p>c > d</p>',
+        '<p>e</p>'
+      ]
+    }, {
+      input: '<div><p>1 < 2 and 3 > 2</p><p>next</p></div>',
+      output: [
+        '<div>',
+        '    <p>1 < 2 and 3 > 2</p>',
+        '    <p>next</p>',
+        '</div>'
+      ]
+    }, {
+      input: '<p>x <</p><p>y</p>',
+      output: [
+        '<p>x <</p>',
+        '<p>y</p>'
+      ]
+    }, {
+      unchanged: '<span>a << b >> c</span>'
     }]
   }, {
     name: "Single line comment after closing tag",
@@ -3786,6 +3905,432 @@ exports.test_data = {
         '    {{translate "offText"}}',
         '{{/if}}'
       ]
+    }, {
+      comment: "Issue #2074 - whitespace control and spaces around the tag name",
+      input: [
+        '<p>',
+        '{{~#each list ~}}',
+        '<span>',
+        '{{~#if a ~}}',
+        'a',
+        '{{~ else if b ~}}',
+        'b',
+        '{{~ else ~}}',
+        'c',
+        '{{~/if~}}',
+        '</span>',
+        '{{~/each~}}',
+        '</p>'
+      ],
+      output: [
+        '<p>',
+        '    {{~#each list ~}}',
+        '        <span>',
+        '            {{~#if a ~}}',
+        '                a',
+        '            {{~ else if b ~}}',
+        '                b',
+        '            {{~ else ~}}',
+        '                c',
+        '            {{~/if~}}',
+        '        </span>',
+        '    {{~/each~}}',
+        '</p>'
+      ]
+    }, {
+      input: [
+        '{{#if a}}',
+        'a',
+        '{{else~}}',
+        'b',
+        '{{/if~}}',
+        '<p>c</p>'
+      ],
+      output: [
+        '{{#if a}}',
+        '    a',
+        '{{else~}}',
+        '    b',
+        '{{/if~}}',
+        '<p>c</p>'
+      ]
+    }, {
+      input: [
+        '{{#if a}}',
+        'a',
+        '{{ else}}',
+        'b',
+        '{{/if~}}',
+        '<p>c</p>'
+      ],
+      output: [
+        '{{#if a}}',
+        '    a',
+        '{{ else}}',
+        '    b',
+        '{{/if~}}',
+        '<p>c</p>'
+      ]
+    }, {
+      input: [
+        '{{#if a}}',
+        'a',
+        '{{ else~}}',
+        'b',
+        '{{/if~}}',
+        '<p>c</p>'
+      ],
+      output: [
+        '{{#if a}}',
+        '    a',
+        '{{ else~}}',
+        '    b',
+        '{{/if~}}',
+        '<p>c</p>'
+      ]
+    }, {
+      input: [
+        '{{#if a}}',
+        'a',
+        '{{~else~}}',
+        'b',
+        '{{/if~}}',
+        '<p>c</p>'
+      ],
+      output: [
+        '{{#if a}}',
+        '    a',
+        '{{~else~}}',
+        '    b',
+        '{{/if~}}',
+        '<p>c</p>'
+      ]
+    }, {
+      input: [
+        '{{#if a}}',
+        'a',
+        '{{~ else}}',
+        'b',
+        '{{/if~}}',
+        '<p>c</p>'
+      ],
+      output: [
+        '{{#if a}}',
+        '    a',
+        '{{~ else}}',
+        '    b',
+        '{{/if~}}',
+        '<p>c</p>'
+      ]
+    }, {
+      input: [
+        '{{#if a}}',
+        'a',
+        '{{~ else~}}',
+        'b',
+        '{{/if~}}',
+        '<p>c</p>'
+      ],
+      output: [
+        '{{#if a}}',
+        '    a',
+        '{{~ else~}}',
+        '    b',
+        '{{/if~}}',
+        '<p>c</p>'
+      ]
+    }, {
+      input: [
+        '{{#if a}}',
+        'a',
+        '{{ else if b}}',
+        'b',
+        '{{/if~}}',
+        '<p>c</p>'
+      ],
+      output: [
+        '{{#if a}}',
+        '    a',
+        '{{ else if b}}',
+        '    b',
+        '{{/if~}}',
+        '<p>c</p>'
+      ]
+    }, {
+      input: [
+        '{{#>row~}}',
+        '<p>a</p>',
+        '{{~/row~}}',
+        '{{~ field ~}}',
+        '<p>b</p>'
+      ],
+      output: [
+        '{{#>row~}}',
+        '    <p>a</p>',
+        '{{~/row~}}',
+        '{{~ field ~}}',
+        '<p>b</p>'
+      ]
+    }, {
+      comment: "Handlebars allows whitespace between the block symbol and the name",
+      input: [
+        '{{# if a}}',
+        'x',
+        '{{/ if}}',
+        '<p>y</p>'
+      ],
+      output: [
+        '{{# if a}}',
+        '    x',
+        '{{/ if}}',
+        '<p>y</p>'
+      ]
+    }, {
+      input: [
+        '{{~# if a}}',
+        'x',
+        '{{~/ if}}',
+        '<p>y</p>'
+      ],
+      output: [
+        '{{~# if a}}',
+        '    x',
+        '{{~/ if}}',
+        '<p>y</p>'
+      ]
+    }, {
+      input: [
+        '{{# if a~}}',
+        'x',
+        '{{/ if~}}',
+        '<p>y</p>'
+      ],
+      output: [
+        '{{# if a~}}',
+        '    x',
+        '{{/ if~}}',
+        '<p>y</p>'
+      ]
+    }, {
+      input: [
+        '{{^ a}}',
+        'x',
+        '{{/ a}}',
+        '<p>y</p>'
+      ],
+      output: [
+        '{{^ a}}',
+        '    x',
+        '{{/ a}}',
+        '<p>y</p>'
+      ]
+    }, {
+      input: [
+        '{{~^ a~}}',
+        'x',
+        '{{~/ a~}}',
+        '<p>y</p>'
+      ],
+      output: [
+        '{{~^ a~}}',
+        '    x',
+        '{{~/ a~}}',
+        '<p>y</p>'
+      ]
+    }, {
+      input: [
+        '{{#> layout}}',
+        'x',
+        '{{/ layout}}',
+        '<p>y</p>'
+      ],
+      output: [
+        '{{#> layout}}',
+        '    x',
+        '{{/ layout}}',
+        '<p>y</p>'
+      ]
+    }, {
+      input: [
+        '{{#> layout }}',
+        'x',
+        '{{/ layout }}',
+        '<p>y</p>'
+      ],
+      output: [
+        '{{#> layout }}',
+        '    x',
+        '{{/ layout }}',
+        '<p>y</p>'
+      ]
+    }, {
+      input: [
+        '{{~#> layout}}',
+        'x',
+        '{{~/ layout}}',
+        '<p>y</p>'
+      ],
+      output: [
+        '{{~#> layout}}',
+        '    x',
+        '{{~/ layout}}',
+        '<p>y</p>'
+      ]
+    }, {
+      input: [
+        '{{#* inline "x"}}',
+        'x',
+        '{{/ inline}}',
+        '<p>y</p>'
+      ],
+      output: [
+        '{{#* inline "x"}}',
+        '    x',
+        '{{/ inline}}',
+        '<p>y</p>'
+      ]
+    }, {
+      unchanged: [
+        '{{> partial}}',
+        '{{& x}}',
+        '<p>y</p>'
+      ]
+    }, {
+      comment: "tabs and runs of spaces become one space, as elsewhere in handlebars tags",
+      input: [
+        '{{#\tif a}}',
+        'x',
+        '{{/\tif}}',
+        '<p>y</p>'
+      ],
+      output: [
+        '{{# if a}}',
+        '    x',
+        '{{/ if}}',
+        '<p>y</p>'
+      ]
+    }, {
+      input: [
+        '{{#   if a}}',
+        'x',
+        '{{/   if}}',
+        '<p>y</p>'
+      ],
+      output: [
+        '{{# if a}}',
+        '    x',
+        '{{/ if}}',
+        '<p>y</p>'
+      ]
+    }, {
+      comment: "newline after the block symbol",
+      input: [
+        '{{#',
+        'if a}}',
+        'x',
+        '{{/',
+        'if}}',
+        '<p>y</p>'
+      ],
+      output: [
+        '{{#',
+        'if a}}',
+        '    x',
+        '{{/',
+        'if}}',
+        '<p>y</p>'
+      ]
+    }, {
+      comment: "nested blocks",
+      input: [
+        '{{# each a}}',
+        '{{^ b}}',
+        '<div>',
+        '{{#> layout}}',
+        'x',
+        '{{/ layout}}',
+        '</div>',
+        '{{/ b}}',
+        '{{/ each}}',
+        '<p>y</p>'
+      ],
+      output: [
+        '{{# each a}}',
+        '    {{^ b}}',
+        '        <div>',
+        '            {{#> layout}}',
+        '                x',
+        '            {{/ layout}}',
+        '        </div>',
+        '    {{/ b}}',
+        '{{/ each}}',
+        '<p>y</p>'
+      ]
+    }, {
+      comment: "spacing may differ between open and close",
+      input: [
+        '{{# if a}}',
+        'x',
+        '{{/if}}',
+        '<p>y</p>'
+      ],
+      output: [
+        '{{# if a}}',
+        '    x',
+        '{{/if}}',
+        '<p>y</p>'
+      ]
+    }, {
+      input: [
+        '{{#if a}}',
+        'x',
+        '{{/ if}}',
+        '<p>y</p>'
+      ],
+      output: [
+        '{{#if a}}',
+        '    x',
+        '{{/ if}}',
+        '<p>y</p>'
+      ]
+    }, {
+      comment: "else inside the block",
+      input: [
+        '{{# if a}}',
+        'x',
+        '{{else}}',
+        'z',
+        '{{/ if}}',
+        '<p>y</p>'
+      ],
+      output: [
+        '{{# if a}}',
+        '    x',
+        '{{else}}',
+        '    z',
+        '{{/ if}}',
+        '<p>y</p>'
+      ]
+    }, {
+      unchanged: [
+        '{{# if a}}x{{else}}z{{/ if}}',
+        '<p>y</p>'
+      ]
+    }]
+  }, {
+    name: "Handlebars whitespace after the block symbol with indent_handlebars off",
+    description: "Block tags are not indented",
+    template: "^^^ $$$",
+    options: [
+      { name: "indent_handlebars", value: "false" }
+    ],
+    tests: [{
+      unchanged: [
+        '{{# if a}}',
+        'x',
+        '{{/ if}}',
+        '<p>y</p>'
+      ]
     }]
   }, {
     name: "Corrects Partial Behavior Involving Whitespace",
@@ -3942,7 +4487,13 @@ exports.test_data = {
         '@default {',
         'Default case.',
         '}',
-        '}'
+        '}',
+        '@let a = b;',
+        '<div>',
+        '@if (a === b) {',
+        '<p>{{ a }}</p>',
+        '}',
+        '</div>'
       ],
       output: [
         '@if (a > b) {',
@@ -3973,7 +4524,13 @@ exports.test_data = {
         '  @default {',
         '    Default case.',
         '  }',
-        '}'
+        '}',
+        '@let a = b;',
+        '<div>',
+        '  @if (a === b) {',
+        '    <p>{{ a }}</p>',
+        '  }',
+        '</div>'
       ]
     }]
   }, {
@@ -4013,7 +4570,13 @@ exports.test_data = {
         '@default {',
         'Default case.',
         '}',
-        '}'
+        '}',
+        '@let a = b;',
+        '<div>',
+        '@if (a === b) {',
+        '<p>{{ a }}</p>',
+        '}',
+        '</div>'
       ],
       output: [
         '@if (a > b) {',
@@ -4044,7 +4607,13 @@ exports.test_data = {
         '    @default {',
         '        Default case.',
         '    }',
-        '}'
+        '}',
+        '@let a = b;',
+        '<div>',
+        '    @if (a === b) {',
+        '        <p>{{ a }}</p>',
+        '    }',
+        '</div>'
       ]
     }, {
       input: [
@@ -4465,6 +5034,508 @@ exports.test_data = {
         '    }',
         '</style>'
       ]
+    }]
+  }, {
+    name: "Add newline before tag closing bracket when tag has wrapped attributes",
+    description: "Add newline before tag closing bracket when tag has wrapped attributes",
+    template: "^^^ $$$",
+    matrix: [{
+      options: [
+        { name: "wrap_attributes", value: "'auto'" },
+        { name: "element_brace_style", value: "'end-expand'" }
+      ],
+      closing_bracket_newline: ''
+    }, {
+      options: [
+        { name: "wrap_attributes", value: "'preserve'" },
+        { name: "element_brace_style", value: "'end-expand'" }
+      ],
+      fill_indent: '   ', // fill missing indent space
+      closing_bracket_newline: '\n'
+    }, {
+      options: [
+        { name: "element_brace_style", value: "'collapse'" }
+      ],
+      closing_bracket_newline: ''
+    }],
+    tests: [{
+      fragment: true,
+      unchanged: [
+        '<div style="display: block;" width="100" height="200">',
+        '    <p>test content</p>',
+        '</div>'
+      ]
+    }, {
+      fragment: true,
+      input: [
+        '<div',
+        '    style="display: block;" width="100" height="200">',
+        '    <p>test content</p>',
+        '</div>'
+      ],
+      output: [
+        '<div^^^closing_bracket_newline$$$^^^fill_indent$$$ style="display: block;" width="100" height="200"^^^closing_bracket_newline$$$>',
+        '    <p>test content</p>',
+        '</div>'
+      ]
+    }]
+  }, {
+    name: "element_brace_style end-expand with wrap_attributes auto",
+    description: "",
+    options: [
+      { name: "wrap_attributes", value: "'auto'" },
+      { name: "wrap_line_length", value: "40" },
+      { name: "element_brace_style", value: "'end-expand'" }
+    ],
+    tests: [{
+      comment: 'attributes really wrap',
+      fragment: true,
+      input: [
+        '<div a="1" b="2" c="3" d="4" e="5" f="6" g="7">x</div>'
+      ],
+      output: [
+        '<div a="1" b="2" c="3" d="4" e="5" f="6"',
+        '    g="7"',
+        '>x</div>'
+      ]
+    }, {
+      comment: 'single-line tag is unchanged',
+      fragment: true,
+      unchanged: [
+        '<div class="a" id="b">x</div>'
+      ]
+    }, {
+      comment: 'self-closing',
+      fragment: true,
+      input: [
+        '<div a="1" b="2" c="3" d="4" e="5" f="6" g="7"/>'
+      ],
+      output: [
+        '<div a="1" b="2" c="3" d="4" e="5" f="6"',
+        '    g="7"',
+        '/>'
+      ]
+    }]
+  }, {
+    name: "element_brace_style end-expand with wrap_attributes force",
+    description: "",
+    options: [
+      { name: "wrap_attributes", value: "'force'" },
+      { name: "element_brace_style", value: "'end-expand'" }
+    ],
+    tests: [{
+      fragment: true,
+      input: [
+        '<div a="1" b="2" c="3">x</div>'
+      ],
+      output: [
+        '<div a="1"',
+        '    b="2"',
+        '    c="3"',
+        '>x</div>'
+      ]
+    }, {
+      comment: 'void element',
+      fragment: true,
+      input: [
+        '<img a="1" b="2" c="3">'
+      ],
+      output: [
+        '<img a="1"',
+        '    b="2"',
+        '    c="3"',
+        '>'
+      ]
+    }, {
+      comment: 'void element, self-closing',
+      fragment: true,
+      input: [
+        '<img a="1" b="2" c="3" />'
+      ],
+      output: [
+        '<img a="1"',
+        '    b="2"',
+        '    c="3"',
+        '/>'
+      ]
+    }, {
+      comment: 'single attribute is not wrapped',
+      fragment: true,
+      unchanged: [
+        '<div class="a">x</div>'
+      ]
+    }]
+  }, {
+    name: "element_brace_style end-expand with wrap_attributes force-aligned",
+    description: "",
+    options: [
+      { name: "wrap_attributes", value: "'force-aligned'" },
+      { name: "element_brace_style", value: "'end-expand'" }
+    ],
+    tests: [{
+      fragment: true,
+      input: [
+        '<div a="1" b="2" c="3">x</div>'
+      ],
+      output: [
+        '<div a="1"',
+        '     b="2"',
+        '     c="3"',
+        '>x</div>'
+      ]
+    }, {
+      comment: 'self-closing',
+      fragment: true,
+      input: [
+        '<img a="1" b="2" c="3" />'
+      ],
+      output: [
+        '<img a="1"',
+        '     b="2"',
+        '     c="3"',
+        '/>'
+      ]
+    }]
+  }, {
+    name: "element_brace_style end-expand with wrap_attributes preserve",
+    description: "",
+    options: [
+      { name: "wrap_attributes", value: "'preserve'" },
+      { name: "element_brace_style", value: "'end-expand'" }
+    ],
+    tests: [{
+      comment: 'source bracket on its own line: stays on one line, not doubled',
+      fragment: true,
+      unchanged: [
+        '<div',
+        '    a="1"',
+        '    b="2"',
+        '>x</div>'
+      ]
+    }, {
+      comment: 'source bracket not on its own line',
+      fragment: true,
+      input: [
+        '<div',
+        '    a="1"',
+        '    b="2">x</div>'
+      ],
+      output: [
+        '<div',
+        '    a="1"',
+        '    b="2"',
+        '>x</div>'
+      ]
+    }, {
+      comment: 'self-closing, own line',
+      fragment: true,
+      unchanged: [
+        '<img',
+        '    src="a.png"',
+        '    alt="b"',
+        '/>'
+      ]
+    }, {
+      comment: 'self-closing, not own line',
+      fragment: true,
+      input: [
+        '<img',
+        '    src="a.png"',
+        '    alt="b" />'
+      ],
+      output: [
+        '<img',
+        '    src="a.png"',
+        '    alt="b"',
+        '/>'
+      ]
+    }, {
+      comment: 'single-line tag is unchanged',
+      fragment: true,
+      unchanged: [
+        '<div a="1" b="2">x</div>'
+      ]
+    }]
+  }, {
+    name: "element_brace_style collapse with wrap_attributes preserve",
+    description: "",
+    options: [
+      { name: "wrap_attributes", value: "'preserve'" },
+      { name: "element_brace_style", value: "'collapse'" }
+    ],
+    tests: [{
+      comment: 'bracket on its own line is preserved',
+      fragment: true,
+      unchanged: [
+        '<div',
+        '    a="1"',
+        '    b="2"',
+        '>x</div>'
+      ]
+    }, {
+      comment: 'bracket is not moved',
+      fragment: true,
+      unchanged: [
+        '<div',
+        '    a="1"',
+        '    b="2">x</div>'
+      ]
+    }, {
+      fragment: true,
+      unchanged: [
+        '<div a="1" b="2">x</div>'
+      ]
+    }]
+  }, {
+    name: "space_before_self_closing_tag default",
+    description: "https://github.com/beautifier/js-beautify/issues/654",
+    template: "^^^ $$$",
+    tests: [{
+      comment: 'default keeps the space before />',
+      fragment: true,
+      input: '<img class="a"    /><br/>',
+      output: '<img class="a" /><br />'
+    }, {
+      fragment: true,
+      unchanged: '<img src="a" alt="b" />'
+    }, {
+      comment: 'unquoted value',
+      fragment: true,
+      unchanged: '<img src=a />'
+    }]
+  }, {
+    name: "space_before_self_closing_tag true",
+    description: "https://github.com/beautifier/js-beautify/issues/654",
+    template: "^^^ $$$",
+    options: [
+      { name: "space_before_self_closing_tag", value: "true" }
+    ],
+    tests: [{
+      fragment: true,
+      input: '<img class="a"    />',
+      output: '<img class="a" />'
+    }]
+  }, {
+    name: "space_before_self_closing_tag false",
+    description: "https://github.com/beautifier/js-beautify/issues/654",
+    template: "^^^ $$$",
+    options: [
+      { name: "space_before_self_closing_tag", value: "false" }
+    ],
+    tests: [{
+      comment: 'void element',
+      fragment: true,
+      input: '<img class="a"    />',
+      output: '<img class="a"/>'
+    }, {
+      comment: 'void element without attributes',
+      fragment: true,
+      input: '<br />',
+      output: '<br/>'
+    }, {
+      comment: 'already without a space',
+      fragment: true,
+      unchanged: '<br/>'
+    }, {
+      comment: 'non-void and custom elements',
+      fragment: true,
+      input: [
+        '<div class="a" />',
+        '<my-element a="1" />'
+      ],
+      output: [
+        '<div class="a"/>',
+        '<my-element a="1"/>'
+      ]
+    }, {
+      comment: 'svg',
+      fragment: true,
+      input: '<svg><path d="M0 0" /></svg>',
+      output: [
+        '<svg>',
+        '    <path d="M0 0"/>',
+        '</svg>'
+      ]
+    }, {
+      comment: 'a plain > is never affected',
+      fragment: true,
+      input: '<img src="a" >',
+      output: '<img src="a">'
+    }, {
+      comment: 'unquoted value keeps the space so the slash is not part of the value',
+      fragment: true,
+      unchanged: '<img src=a />'
+    }, {
+      comment: 'unquoted value followed by a quoted attribute',
+      fragment: true,
+      input: '<img src=a b="c" />',
+      output: '<img src=a b="c"/>'
+    }, {
+      comment: 'unquoted templated value keeps the space',
+      fragment: true,
+      unchanged: '<img src={{x}} />'
+    }, {
+      comment: 'templating inside the tag',
+      fragment: true,
+      input: '<img {{x}} />',
+      output: '<img {{x}}/>'
+    }, {
+      comment: 'templated quoted value',
+      fragment: true,
+      input: '<img src="{{x}}" />',
+      output: '<img src="{{x}}"/>'
+    }]
+  }, {
+    name: "space_before_self_closing_tag false with wrap_attributes auto",
+    description: "https://github.com/beautifier/js-beautify/issues/654",
+    template: "^^^ $$$",
+    options: [
+      { name: "wrap_attributes", value: "'auto'" },
+      { name: "space_before_self_closing_tag", value: "false" }
+    ],
+    tests: [{
+      fragment: true,
+      input: '<img src="a" alt="b" />',
+      output: '<img src="a" alt="b"/>'
+    }, {
+      fragment: true,
+      input: '<br />',
+      output: '<br/>'
+    }]
+  }, {
+    name: "space_before_self_closing_tag false with wrap_attributes force",
+    description: "https://github.com/beautifier/js-beautify/issues/654",
+    template: "^^^ $$$",
+    options: [
+      { name: "wrap_attributes", value: "'force'" },
+      { name: "space_before_self_closing_tag", value: "false" }
+    ],
+    tests: [{
+      fragment: true,
+      input: '<img src="a" alt="b" />',
+      output: [
+        '<img src="a"',
+        '    alt="b"/>'
+      ]
+    }, {
+      fragment: true,
+      input: '<br />',
+      output: '<br/>'
+    }, {
+      comment: 'unquoted',
+      fragment: true,
+      unchanged: '<img src=a />'
+    }]
+  }, {
+    name: "space_before_self_closing_tag false with wrap_attributes force-aligned",
+    description: "https://github.com/beautifier/js-beautify/issues/654",
+    template: "^^^ $$$",
+    options: [
+      { name: "wrap_attributes", value: "'force-aligned'" },
+      { name: "space_before_self_closing_tag", value: "false" }
+    ],
+    tests: [{
+      fragment: true,
+      input: '<img src="a" alt="b" />',
+      output: [
+        '<img src="a"',
+        '     alt="b"/>'
+      ]
+    }, {
+      fragment: true,
+      input: '<br />',
+      output: '<br/>'
+    }]
+  }, {
+    name: "space_before_self_closing_tag false with wrap_attributes preserve",
+    description: "https://github.com/beautifier/js-beautify/issues/654",
+    template: "^^^ $$$",
+    options: [
+      { name: "wrap_attributes", value: "'preserve'" },
+      { name: "space_before_self_closing_tag", value: "false" }
+    ],
+    tests: [{
+      fragment: true,
+      input: '<img src="a" alt="b" />',
+      output: '<img src="a" alt="b"/>'
+    }, {
+      comment: '/> on its own line is unchanged',
+      fragment: true,
+      unchanged: [
+        '<img src="a"',
+        '    alt="b"',
+        '/>'
+      ]
+    }, {
+      comment: 'no attributes',
+      fragment: true,
+      input: '<br />',
+      output: '<br/>'
+    }]
+  }, {
+    name: "space_before_self_closing_tag false with wrap_attributes force-expand-multiline",
+    description: "https://github.com/beautifier/js-beautify/issues/654",
+    template: "^^^ $$$",
+    options: [
+      { name: "wrap_attributes", value: "'force-expand-multiline'" },
+      { name: "space_before_self_closing_tag", value: "false" }
+    ],
+    tests: [{
+      comment: '/> goes on its own line and is unchanged',
+      fragment: true,
+      input: '<img src="a" alt="b" />',
+      output: [
+        '<img',
+        '    src="a"',
+        '    alt="b"',
+        '/>'
+      ]
+    }, {
+      comment: 'no attributes',
+      fragment: true,
+      input: '<br />',
+      output: '<br/>'
+    }]
+  }, {
+    name: "space_before_self_closing_tag false with wrap_attributes aligned-multiple",
+    description: "https://github.com/beautifier/js-beautify/issues/654",
+    template: "^^^ $$$",
+    options: [
+      { name: "wrap_attributes", value: "'aligned-multiple'" },
+      { name: "space_before_self_closing_tag", value: "false" }
+    ],
+    tests: [{
+      fragment: true,
+      input: '<img src="a" alt="b" />',
+      output: '<img src="a" alt="b"/>'
+    }, {
+      fragment: true,
+      input: '<br />',
+      output: '<br/>'
+    }]
+  }, {
+    name: "space_before_self_closing_tag false with element_brace_style end-expand",
+    description: "https://github.com/beautifier/js-beautify/issues/654",
+    template: "^^^ $$$",
+    options: [
+      { name: "space_before_self_closing_tag", value: "false" },
+      { name: "wrap_attributes", value: "'force-aligned'" },
+      { name: "element_brace_style", value: "'end-expand'" }
+    ],
+    tests: [{
+      comment: '/> goes on its own line and is unchanged',
+      fragment: true,
+      input: '<img src="a" alt="b" />',
+      output: [
+        '<img src="a"',
+        '     alt="b"',
+        '/>'
+      ]
+    }, {
+      comment: 'no attributes',
+      fragment: true,
+      input: '<br />',
+      output: '<br/>'
     }]
   }, {
     name: "New Test Suite"

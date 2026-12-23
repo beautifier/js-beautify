@@ -56,12 +56,8 @@ OutputLine.prototype.item = function(index) {
 };
 
 OutputLine.prototype.has_match = function(pattern) {
-  for (var lastCheckedOutput = this.__items.length - 1; lastCheckedOutput >= 0; lastCheckedOutput--) {
-    if (this.__items[lastCheckedOutput].match(pattern)) {
-      return true;
-    }
-  }
-  return false;
+  // match across items: in "{{# if" the block symbol and the name are separate items
+  return pattern.test(this.__items.join(''));
 };
 
 OutputLine.prototype.set_indent = function(indent, alignment) {

@@ -30,6 +30,7 @@ function loadCommonFunctions() {
   sandbox.requirejs.config = function() {};
 
   vm.createContext(sandbox);
+  runFileInContext(sandbox, path.join(__dirname, '../sanitytest.js'));
   runFileInContext(sandbox, path.join(__dirname, '../../src/unpackers/p_a_c_k_e_r_unpacker.js'));
   runFileInContext(sandbox, path.join(__dirname, '../../src/unpackers/javascriptobfuscator_unpacker.js'));
   runFileInContext(sandbox, path.join(__dirname, '../../../web/common-function.js'));
@@ -93,6 +94,56 @@ describe('web/common-function.js', function() {
       assert.equal(
         common.unpacker_filter('/* encoded */javascript:var%20a=1'),
         '/* encoded */\n\njavascript:var a=1');
+    });
+
+    // Regression test for #1610: '$' in unpacked strings was interpreted as
+    // String.prototype.replace substitution patterns (e.g. $' / $& / $` / $$).
+    it('unpacks JavascriptObfuscator source containing $ without corruption', function() {
+      var input = [
+        'var _0xbe98 = ["\\x63\\x75\\x72\\x72\\x65\\x6e\\x63\\x79\\x53\\x79\\x6d\\x62\\x6f\\x6c", "\\x24"];',
+        'var a = {};',
+        "a['\\x61'] = '\\x31';",
+        "a['\\x62'] = 0x2;",
+        'a[_0xbe98[0]] = _0xbe98[1];',
+        "a['\\x63'] = 0x3;"
+      ].join('\n');
+      var expected = [
+        '',
+        '',
+        'var a = {};',
+        "a['\\x61'] = '\\x31';",
+        "a['\\x62'] = 0x2;",
+        "a['currencySymbol'] = '$';",
+        "a['\\x63'] = 0x3;"
+      ].join('\n');
+
+      assert.equal(common.unpacker_filter(input), expected);
+    });
+  });
+
+  describe('JavascriptObfuscator', function() {
+    it('passes its built-in SanityTest suite', function() {
+      var st = common.JavascriptObfuscator.run_tests(new common.SanityTest());
+      assert.equal(st.get_exitcode(), 0, st.results_raw());
+    });
+
+    // Regression tests for #1610.
+    it('preserves literal $, $$, $&, $`, and $\' sequences when unpacking', function() {
+      assert.equal(
+        common.JavascriptObfuscator.unpack('var _0x1234=["\\x24"];a=_0x1234[0];b=1;'),
+        "a='$';b=1;");
+      assert.equal(
+        common.JavascriptObfuscator.unpack('var _0x1234=["\\x24\\x24"];a=_0x1234[0];b=1;'),
+        "a='$$';b=1;");
+      assert.equal(
+        common.JavascriptObfuscator.unpack('var _0x1234=["\\x24\\x26"];a=_0x1234[0];b=1;'),
+        "a='$&';b=1;");
+      assert.equal(
+        common.JavascriptObfuscator.unpack('var _0x1234=["\\x24\\x60"];prefix;_0x1234[0];suffix;'),
+        "prefix;'$`';suffix;");
+      assert.equal(
+        common.JavascriptObfuscator.unpack('var _0x1234=["\\x24\\x27"];prefix;_0x1234[0];suffix;'),
+        "prefix;'$\\'';suffix;");
     });
   });
 });

@@ -273,6 +273,51 @@ exports.test_data = {
             '    width: calc(100% + 45px);',
             '}'
           ]
+        },
+        {
+          comment: "Issue #2052 -- '~=' in an attribute selector is not a combinator",
+          unchanged: 'a[class~="b"] {}'
+        },
+        { input: 'a[class ~= "b"]{}', output: 'a[class~="b"] {}' },
+        { input: 'a[class~=b]~c[class~="d" i]>e{}', output: 'a[class~=b]{{space}}~{{space}}c[class~="d" i]{{space}}>{{space}}e {}' },
+        {
+          comment: "'>=' is not a combinator",
+          unchanged: 'a >= b {}'
+        },
+        { unchanged: 'a>=b {}' },
+        { unchanged: '@if $a >= 2 {}' },
+        { unchanged: '@if $a>=2 {}' },
+        { unchanged: '@else if $a >= 2 {}' },
+        { unchanged: '@while $i >= 0 {}' },
+        { unchanged: '@media width >= 600px {}' },
+        {
+          comment: 'No space around attribute selector operators',
+          input: 'a[class ~="b"]{}',
+          output: 'a[class~="b"] {}'
+        },
+        { input: 'a[class~= "b"]{}', output: 'a[class~="b"] {}' },
+        { input: 'a[class ~= "b"]{}', output: 'a[class~="b"] {}' },
+        { input: 'a[class |="b"]{}', output: 'a[class|="b"] {}' },
+        { input: 'a[class|= "b"]{}', output: 'a[class|="b"] {}' },
+        { input: 'a[class |= "b"]{}', output: 'a[class|="b"] {}' },
+        { input: 'a[class ^="b"]{}', output: 'a[class^="b"] {}' },
+        { input: 'a[class^= "b"]{}', output: 'a[class^="b"] {}' },
+        { input: 'a[class ^= "b"]{}', output: 'a[class^="b"] {}' },
+        { input: 'a[class $="b"]{}', output: 'a[class$="b"] {}' },
+        { input: 'a[class$= "b"]{}', output: 'a[class$="b"] {}' },
+        { input: 'a[class $= "b"]{}', output: 'a[class$="b"] {}' },
+        { input: 'a[class *="b"]{}', output: 'a[class*="b"] {}' },
+        { input: 'a[class*= "b"]{}', output: 'a[class*="b"] {}' },
+        { input: 'a[class *= "b"]{}', output: 'a[class*="b"] {}' },
+        { input: ':not([class |= "b" i]){}', output: ':not([class|="b" i]) {}' },
+        {
+          comment: "'*=' in an attribute selector next to SCSS math",
+          input: 'a[class *= "b"]{width:$a * 2}',
+          output: [
+            'a[class*="b"] {',
+            '    width: $a * 2',
+            '}'
+          ]
         }
       ]
     }, {
@@ -386,6 +431,38 @@ exports.test_data = {
           output: '@media print{{curly_separator}}{\n    .tab{{curly_separator2}}{}\n}'
         },
         {
+          comment: 'Media query range operators should preserve spaces on both sides',
+          unchanged: '@media (width >= 90rem){{curly_separator}}{\n    .foo{{curly_separator2}}{}\n}'
+        },
+        {
+          comment: 'Media query range operators should preserve spaces on both sides',
+          unchanged: '@media (width <= 90rem){{curly_separator}}{\n    .foo{{curly_separator2}}{}\n}'
+        },
+        {
+          comment: 'Media query range operators - minified input should have spaces enforced around operator',
+          input: '@media (width>=90rem){.foo{}}',
+          output: '@media (width >= 90rem){{curly_separator}}{\n    .foo{{curly_separator2}}{}\n}'
+        },
+        {
+          comment: 'Media query range operators - minified input should have spaces enforced around operator',
+          input: '@media (width<=90rem){.foo{}}',
+          output: '@media (width <= 90rem){{curly_separator}}{\n    .foo{{curly_separator2}}{}\n}'
+        },
+        {
+          comment: 'Media query range operators - both operators in one range',
+          input: '@media (400px<=width<=700px){.foo{}}',
+          output: '@media (400px <= width <= 700px){{curly_separator}}{\n    .foo{{curly_separator2}}{}\n}'
+        },
+        {
+          comment: 'Media query range operators - already spaced range stays unchanged',
+          unchanged: '@media (400px <= width <= 700px){{curly_separator}}{\n    .foo{{curly_separator2}}{}\n}'
+        },
+        {
+          comment: 'Range operator inside parentheses in a Less guard',
+          input: '.a when (@x>=1){.b{}}',
+          output: '.a when (@x >= 1){{curly_separator}}{\n    .b{{curly_separator2}}{}\n}'
+        },
+        {
           input: '@media print {.tab,.bat{}}',
           output: '@media print{{curly_separator}}{\n    .tab,{{separator1}}.bat{{curly_separator2}}{}\n}'
         },
@@ -421,6 +498,62 @@ exports.test_data = {
           ]
         }
       ]
+    }, {
+      name: "First rule in a block",
+      description: "A selector list or comment that opens a block has no empty line above it (#1489)",
+      matrix: [{
+        options: [
+          { name: "newline_between_rules", value: "true" }
+        ],
+        new_rule: '\n'
+      }, {
+        options: [
+          { name: "newline_between_rules", value: "false" }
+        ],
+        new_rule: ''
+      }],
+      tests: [{
+        input: 'div { a,p {} }',
+        output: 'div {\n    a,\n    p {}\n}'
+      }, {
+        input: 'div { /* c */ a {} }',
+        output: 'div {\n    /* c */\n    a {}\n}'
+      }, {
+        input: '@media print { a,p { b,i {} } }',
+        output: '@media print {\n    a,\n    p {\n        b,\n        i {}\n    }\n}'
+      }, {
+        comment: 'A selector list after a declaration still gets an empty line',
+        input: 'div { b:c; a,p {} }',
+        output: 'div {\n    b: c;{{new_rule}}\n    a,\n    p {}\n}'
+      }]
+    }, {
+      name: "First rule in a block - empty line written after the brace",
+      description: "",
+      options: [
+        { name: "newline_between_rules", value: "true" },
+        { name: "preserve_newlines", value: "true" }
+      ],
+      tests: [
+        { unchanged: 'div {\n\n    a,\n    p {}\n}' },
+        { unchanged: 'div {\n\n    /* c */\n    a {}\n}' }
+      ]
+    }, {
+      name: "First rule in a block - brace_style expand",
+      description: "",
+      options: [
+        { name: "newline_between_rules", value: "true" },
+        { name: "brace_style", value: "'expand'" }
+      ],
+      tests: [{
+        input: 'div { a,p {} }',
+        output: 'div\n{\n    a,\n    p\n    {}\n}'
+      }, {
+        input: 'div { /* c */ a {} }',
+        output: 'div\n{\n    /* c */\n    a\n    {}\n}'
+      }, {
+        input: 'div { b:c; a,p {} }',
+        output: 'div\n{\n    b: c;\n\n    a,\n    p\n    {}\n}'
+      }]
     }, {
       name: "Preserve Newlines",
       description: "",
@@ -1460,6 +1593,31 @@ exports.test_data = {
         { unchanged: 'a:b {}' },
         { unchanged: 'a::b {}' },
         {
+          comment: "Issue #2563: newline or tab before a colon is still a descendant combinator",
+          input: 'a\n:hover { color: red }',
+          output: [
+            'a :hover {',
+            '    color: red',
+            '}'
+          ]
+        },
+        {
+          input: 'ul\n\t::marker { color: red }',
+          output: [
+            'ul ::marker {',
+            '    color: red',
+            '}'
+          ]
+        },
+        {
+          input: 'h1\t:any-link { color: red }',
+          output: [
+            'h1 :any-link {',
+            '    color: red',
+            '}'
+          ]
+        },
+        {
           input: 'a {}, a::b {}, a   ::b {}, a:b {}, a   :b {}',
           output: 'a {}\n, a::b {}\n, a ::b {}\n, a:b {}\n, a :b {}'
         },
@@ -1534,6 +1692,32 @@ exports.test_data = {
           '    $d: a !default;',
           '    @if $x !=0 {',
           '        color: $var !important;',
+          '    }',
+          '}'
+        ]
+      }, {
+        comment: "#2223 - Do not remove space after scss comparison operators",
+        unchanged: [
+          '@if $positions == 10 {',
+          '    .a {',
+          '        left: $i * if($i != $positions, 10%, 15%);',
+          '        top: if($a >= $b, 1px, 2px);',
+          '        bottom: if($a <= $b, 1px, 2px);',
+          '    }',
+          '}'
+        ]
+      }, {
+        input: [
+          '@if $x ==10 {',
+          '    a[data-x = "y"] {',
+          '        color: red;',
+          '    }',
+          '}'
+        ],
+        output: [
+          '@if $x ==10 {',
+          '    a[data-x="y"] {',
+          '        color: red;',
           '    }',
           '}'
         ]
@@ -2029,7 +2213,306 @@ exports.test_data = {
           '    @apply flex flex-col lg:flex-row space-y-3 lg:space-x-12 items-start;',
           '}'
         ]
+      }, {
+        unchanged: [
+          '.btn {',
+          '    @apply relative [transition:box-shadow_120ms_ease,transform_120ms_ease] font-bold;',
+          '}'
+        ]
+      }, {
+        comment: 'Tailwind arbitrary value without whitespace after the comma stays unchanged',
+        unchanged: [
+          '.btn {',
+          '    @apply [mask-image:linear-gradient(to_right,transparent,black)] [&_p]:mt-4;',
+          '}'
+        ]
+      }, {
+        comment: 'SCSS bracketed list keeps the space after commas',
+        unchanged: '$grid: [a, b, c];'
+      }, {
+        comment: 'CSS grid line names keep the space after commas',
+        unchanged: [
+          '.a {',
+          '    grid-template-columns: [full-start, main-start] 1fr [main-end, full-end];',
+          '}'
+        ]
+      }, {
+        comment: 'Nested brackets: whitespace after a comma is kept or omitted as in the source',
+        unchanged: '$list: [[a, b],[c,d], e];'
+      }, {
+        comment: 'A newline after a comma inside brackets is kept',
+        input: '$grid: [a,\n b,\n c];',
+        output: '$grid: [a,\n    b,\n    c];'
+      }, {
+        comment: 'Multi-line CSS grid line names keep their line break',
+        unchanged: [
+          '.a {',
+          '    grid-template-columns: [full-start,',
+          '        main-start] 1fr [main-end, full-end];',
+          '}'
+        ]
+      }, {
+        comment: 'Multi-line SCSS list keeps one item per line',
+        input: '$breakpoints: [\n    small,\n    medium,\n    large\n];',
+        output: '$breakpoints: [ small,\n    medium,\n    large];'
+      }, {
+        comment: 'Only the commas followed by a newline break the line',
+        input: '$list: [a, b,\nc,d,\ne, f];',
+        output: '$list: [a, b,\n    c,d,\n    e, f];'
+      }, {
+        comment: 'Newlines after commas inside nested brackets are kept',
+        input: '$list: [[a,\nb], [c,d],\n[e, f]];',
+        output: '$list: [[a,\n    b], [c,d],\n    [e, f]];'
+      }, {
+        comment: 'A comment after a comma inside brackets stays on its own line',
+        input: '$list: [a, // one\nb,\n/* two */\nc];',
+        output: '$list: [a, // one\n    b,\n    /* two */\n    c];'
+      }, {
+        comment: 'Tailwind arbitrary transition list stays unchanged',
+        unchanged: [
+          '.btn {',
+          '    @apply [transition:a_1s,b_1s];',
+          '}'
+        ]
+      }, {
+        comment: 'An unclosed bracket does not affect the rest of the file',
+        input: '.a{$x: [a,b;}\n.b,.c{margin:0 auto}\n.d{$y: [p, q];color:red}',
+        output: '.a {\n    $x: [a,b;\n}\n.b,\n.c {\n    margin: 0 auto\n}\n.d {\n    $y: [p, q];\n    color: red\n}'
+      }, {
+        comment: 'Attribute selectors still break after the comma',
+        input: 'a[b="1,2"],c{color:red}',
+        output: 'a[b="1,2"],\nc {\n    color: red\n}'
+      }, {
+        comment: 'Attribute selectors with unquoted values still break after the comma',
+        input: 'a[b=x],c[d],e{color:red}',
+        output: 'a[b=x],\nc[d],\ne {\n    color: red\n}'
       }]
+    }, {
+      name: "Interpolations",
+      description: "",
+      options: [
+        { name: "preserve_newlines", value: "true" },
+        { name: "newline_between_rules", value: "true" }
+      ],
+      tests: [{
+        comment: 'They end at their own closing brace',
+        input: 'a{b:#{"}"};c:d}',
+        output: 'a {\n    b: #{"}"};\n    c: d\n}'
+      }, {
+        input: 'a{b:#{f(#{$c})};c:d}',
+        output: 'a {\n    b: #{f(#{$c})};\n    c: d\n}'
+      }, {
+        comment: 'They are kept as they are if they have more than one line',
+        input: 'a{b:#{f(\n  $c\n)};c:d}',
+        output: 'a {\n    b: #{f(\n  $c\n)};\n    c: d\n}'
+      }]
+    }, {
+      name: "Braces and semicolons that are only text",
+      description: "",
+      options: [
+        { name: "preserve_newlines", value: "true" },
+        { name: "newline_between_rules", value: "true" }
+      ],
+      tests: [{
+        comment: 'They do not turn a property into a selector',
+        input: 'a{b:"{";c:d}',
+        output: 'a {\n    b: "{";\n    c: d\n}'
+      }, {
+        input: 'a{b:#{$c}px;d:e}',
+        output: 'a {\n    b: #{$c}px;\n    d: e\n}'
+      }, {
+        input: 'a{b:/* { */ c}',
+        output: 'a {\n    b:\n        /* { */\n        c\n}'
+      }, {
+        input: 'a{b:c(#{$d}), e(f);}',
+        output: 'a {\n    b: c(#{$d}), e(f);\n}'
+      }, {
+        unchanged: 'a {\n    b: ~"c(@{d})";\n}'
+      }, {
+        comment: 'They do not turn a selector into a property',
+        input: 'a{b:not([c=";"]){d:e}}',
+        output: 'a {\n    b:not([c=";"]) {\n        d: e\n    }\n}'
+      }, {
+        comment: 'They count in an ignored region',
+        input: 'a{b:c /* beautify ignore:start */ { /* beautify ignore:end */ d}',
+        output: 'a {\n    b:c\n    /* beautify ignore:start */ { /* beautify ignore:end */\n    d\n}'
+      }, {
+        comment: 'A directive can come after other text in its comment',
+        unchanged: '/* a /* beautify ignore:start */ a{b:c} /* beautify ignore:end */'
+      }]
+    }, {
+      name: "Names that only end in a known name",
+      description: "",
+      tests: [{
+        comment: 'Not a url',
+        input: 'a{b:curl($c,$d)}',
+        output: 'a {\n    b: curl($c, $d)\n}'
+      }, {
+        comment: 'Not the scss keyword "with"',
+        input: 'a{b:starts-with($c)}',
+        output: 'a {\n    b: starts-with($c)\n}'
+      }, {
+        input: '@use "a" with($b: 1);',
+        output: '@use "a" with ($b: 1);'
+      }]
+    }, {
+      name: "At-rules",
+      description: "",
+      tests: [{
+        comment: 'The properties of javascript objects are not known at-rules',
+        input: '@toString a{b:c}',
+        output: '@toString a {\n    b: c\n}'
+      }, {
+        comment: 'An unquoted url does not change how the block is formatted',
+        input: '@document url(http://a){b{c:d}}',
+        output: '@document url(http://a) {\n    b {\n        c: d\n    }\n}'
+      }]
+    }, {
+      name: "Urls",
+      description: "",
+      tests: [{
+        comment: 'Whitespace around the content is removed, whether quoted or not',
+        input: 'a{b:url(  c  )}',
+        output: 'a {\n    b: url(c)\n}'
+      }, {
+        input: 'a{b:url(  "c"  )}',
+        output: 'a {\n    b: url("c")\n}'
+      }, {
+        input: 'a{b:url(c\n  )}',
+        output: 'a {\n    b: url(c)\n}'
+      }, {
+        comment: 'The content is not changed',
+        input: 'a{b:url(data:c/d;e,f//g{  h)}',
+        output: 'a {\n    b: url(data:c/d;e,f//g{  h)\n}'
+      }]
+    }, {
+      name: "Urls at the end of the source",
+      description: "",
+      options: [
+        { name: "indent_empty_lines", value: "true" },
+        { name: "end_with_newline", value: "true" }
+      ],
+      tests: [
+        { fragment: true, input: 'url(a)', output: 'url(a)\n' }
+      ]
+    }, {
+      name: "Dollar and at signs without a name",
+      description: "",
+      tests: [
+        { unchanged: '@:/' },
+        { unchanged: '$' },
+        { input: 'a{b:c($ )}', output: 'a {\n    b: c($)\n}' }
+      ]
+    }, {
+      name: "Escaped characters are not punctuation or whitespace",
+      description: "",
+      tests: [{
+        input: '.a\\\\ :hover{b:c}',
+        output: '.a\\\\ :hover {\n    b: c\n}'
+      }, {
+        input: 'a{$b\\\\  c}',
+        output: 'a {\n    $b\\\\  c\n}'
+      }, {
+        input: 'a{b\\\\&:c}',
+        output: 'a {\n    b\\\\&: c\n}'
+      }, {
+        input: 'a{b:c\\\\\\\\!important}',
+        output: 'a {\n    b: c\\\\\\\\ !important\n}'
+      }, {
+        unchanged: 'url(\\\\)a,b)'
+      }]
+    }, {
+      name: "Unicode whitespace",
+      description: "",
+      tests: [{
+        comment: 'The same characters are whitespace in every language',
+        input: '\\ufeffa\\u00a0b\\u3000{c:d}',
+        output: 'a b {\n    c: d\n}'
+      }, {
+        input: 'a\\u0085b\\u001c{c:d}',
+        output: 'a\\u0085b\\u001c {\n    c: d\n}'
+      }]
+    }, {
+      name: "A slash after a semicolon starts a new line, unless it starts a comment",
+      description: "",
+      options: [
+        { name: "newline_between_rules", value: "true" }
+      ],
+      tests: [{
+        input: 'a{b:c;/deep/ d{e:f}}',
+        output: 'a {\n    b: c;\n\n    /deep/ d {\n        e: f\n    }\n}'
+      }, {
+        input: 'a{b:c;// d\n}',
+        output: 'a {\n    b: c; // d\n}'
+      }]
+    }, {
+      name: "Source that is cut off",
+      description: "",
+      options: [
+        { name: "preserve_newlines", value: "true" }
+      ],
+      tests: [{
+        comment: 'No text is added after a backslash at the end',
+        input: 'a{b:"c\\\\',
+        output: 'a {\n    b: "c\\\\'
+      }, {
+        unchanged: '#{\\\\'
+      }, {
+        comment: 'The line after an unclosed string is indented, and no empty line is added',
+        input: 'a{b:"c\n}',
+        output: 'a {\n    b: "c\n}'
+      }, {
+        input: 'a{b:"c\nd}',
+        output: 'a {\n    b: "c\n        d\n}'
+      }, {
+        comment: 'An unclosed url is treated like any other unclosed parenthesis',
+        input: 'a{b:c(d\ne}',
+        output: 'a {\n    b: c(d e\n    }'
+      }, {
+        input: 'a{b:url(d\ne}',
+        output: 'a {\n    b: url(d e\n    }'
+      }]
+    }, {
+      // These describe what the beautifier does now, not what it should do. When one of these is
+      // fixed, change its test. See also the comments marked QUIRK in the beautifiers.
+      name: "Kept quirks",
+      description: "",
+      options: [
+        { name: "preserve_newlines", value: "true" }
+      ],
+      tests: [{
+        comment: 'At-rules without a space after the name are not nested',
+        input: '@media (a){b:c}',
+        output: '@media (a) {\n    b:c\n}'
+      }, {
+        input: '@media(a){b:c}',
+        output: '@media(a) {\n    b: c\n}'
+      }, {
+        comment: 'A space is added after a string',
+        input: 'a{b:"c"+d}',
+        output: 'a {\n    b: "c" +d\n}'
+      }, {
+        comment: 'A space after "!" is kept',
+        input: 'a{b:c ! important}',
+        output: 'a {\n    b: c ! important\n}'
+      }, {
+        comment: 'Any property that ends in grid-template is formatted as a grid',
+        input: 'a{my-grid-template:b\nc}',
+        output: 'a {\n    my-grid-template: b\n        c\n}'
+      }, {
+        comment: 'Lines after "[" and before "]" are joined',
+        input: '$a: [\nb,\nc\n];',
+        output: '$a: [ b,\n    c];'
+      }]
+    }, {
+      name: "Kept quirks - names that are followed by other characters are not formatted",
+      description: "",
+      options: [
+        { name: "space_around_combinator", value: "true" }
+      ],
+      tests: [
+        { unchanged: '@if $a>$b {}' }
+      ]
     }, {
 
     }
