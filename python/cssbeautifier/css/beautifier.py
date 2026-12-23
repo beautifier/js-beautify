@@ -392,6 +392,7 @@ class Beautifier:
 
     def handle_block_open(self, token):
         self._bracketLevel = 0
+        token.inside_rule = self._insideRule
         if self._insidePropertyValue:
             self._insidePropertyValue = False
             self.outdent()
@@ -454,7 +455,8 @@ class Beautifier:
         if token.parent and token.opened and self.skips_block_indent(token.opened):
             # only the "}" is outdented, what follows is still inside whatever is around the block
             self.indent()
-        self._insideRule = False
+        # back to what is around the block, more declarations can follow in a rule
+        self._insideRule = token.opened is not None and token.opened.inside_rule
         # the last declaration in a block may not have a ";"
         self._insideNonSemiColonValues = False
         if self._nestedLevel:

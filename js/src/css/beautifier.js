@@ -412,6 +412,7 @@ Beautifier.prototype.handle_at_keyword = function(token) {
 
 Beautifier.prototype.handle_block_open = function(token) {
   this._bracketLevel = 0;
+  token.inside_rule = this._insideRule;
   if (this._insidePropertyValue) {
     this._insidePropertyValue = false;
     this.outdent();
@@ -483,7 +484,8 @@ Beautifier.prototype.handle_block_close = function(token) {
     // only the "}" is outdented, what follows is still inside whatever is around the block
     this.indent();
   }
-  this._insideRule = false;
+  // back to what is around the block, more declarations can follow in a rule
+  this._insideRule = token.opened !== null && token.opened.inside_rule;
   // the last declaration in a block may not have a ";"
   this._insideNonSemiColonValues = false;
   if (this._nestedLevel) {
