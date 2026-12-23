@@ -368,6 +368,17 @@ exports.test_data = {
         { unchanged: 'x ** -2' }
       ]
     }, {
+      name: "Slash after an exclamation mark",
+      description: "A / after a TypeScript non-null assertion is an operator; a / directly after ! starts a regex",
+      tests: [
+        { input: 'a = b! / 2;c=1;', output: 'a = b! / 2;\nc = 1;' },
+        { input: 'a = `${b! / 2}  z`;c=1;', output: 'a = `${b! / 2}  z`;\nc = 1;' },
+        { comment: 'logical not', unchanged: 'x = void!/["]/.test(y);' },
+        { unchanged: 'for await (const x of y) !/["]/.test(x) && z();' },
+        { unchanged: 'for (const [x] of !/["]/.test(y) ? a : b) z();' },
+        { input: 'x = y\n/* a */ !/["]/.test(z);', output: 'x = y\n/* a */\n!/["]/.test(z);' }
+      ]
+    }, {
       name: "Slash and less-than after increment and decrement",
       description: "Postfix ++/-- end an operand so / and < are operators; prefix ++/-- are followed by an operand",
       tests: [

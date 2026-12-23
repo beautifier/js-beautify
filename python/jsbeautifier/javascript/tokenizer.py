@@ -535,9 +535,16 @@ class Tokenizer(BaseTokenizer):
     def allowRegExOrXML(self, previous_token):
         # A postfix "++" or "--" ends an operand, so a following "<" or "/" is an operator.
         # A prefix "++" or "--" is followed by an operand, so a regex or xml literal may follow it.
+        # A TypeScript "!" counts as postfix only if a space follows it: "a! / 2", but never "!/re/".
         if (
             previous_token.type == TOKEN.OPERATOR
-            and previous_token.text in {"++", "--"}
+            and (
+                previous_token.text in {"++", "--"}
+                or (
+                    previous_token.text == "!"
+                    and self._patterns.whitespace.whitespace_before_token
+                )
+            )
             and self.__is_postfix_increment(previous_token)
         ):
             return False

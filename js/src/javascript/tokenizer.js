@@ -398,7 +398,10 @@ Tokenizer.prototype._allow_regexp_or_xml = function(previous_token) {
   // regex and xml can only appear in specific locations during parsing
   // A postfix "++" or "--" ends an operand, so a following "<" or "/" is an operator.
   // A prefix "++" or "--" is followed by an operand, so a regex or xml literal may follow it.
-  if (previous_token.type === TOKEN.OPERATOR && (previous_token.text === '++' || previous_token.text === '--') &&
+  // A TypeScript "!" counts as postfix only if a space follows it: "a! / 2", but never "!/re/".
+  if (previous_token.type === TOKEN.OPERATOR &&
+    (in_array(previous_token.text, ['++', '--']) ||
+      (previous_token.text === '!' && this._patterns.whitespace.whitespace_before_token)) &&
     this._is_postfix_increment(previous_token)) {
     return false;
   }
