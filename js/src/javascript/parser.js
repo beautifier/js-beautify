@@ -17,7 +17,8 @@ const prefix_operators = new Set(['!', '~', '+', '-', '++', '--', '...']);
 const word_operators = new Set(['in', 'of', 'instanceof', 'as']);
 const restricted = new Set(['async', 'break', 'continue', 'return', 'throw', 'yield']);
 const line_starters = new Set(['var', 'let', 'const', 'return', 'if', 'for', 'while', 'do', 'switch', 'try', 'throw', 'break', 'continue']);
-const declarations = new Set(['var', 'let', 'const']);
+const leaves_case = new Set(['break', 'continue', 'return', 'throw']);
+const declarations =new Set(['var', 'let', 'const']);
 const body_words = new Set(['function', 'class', 'try', 'async', 'export']);
 const call_words = new Set(['do', 'function', 'typeof', 'super', 'import']);
 const value_words = new Set(['this', 'null', 'true', 'false', 'super']);
@@ -71,6 +72,28 @@ function convert_comments(stream, keep_indent) {
     swallowed = ends_line ? 1 : 0;
   }
   return { comments, swallowed };
+}
+
+// Comments usually belong to the token after them. This makes them items of
+// their own instead, from the given one on: one token for each line that can be
+// indented. Any comments before that still trail what came before them.
+function comments_as_tokens(comments, start) {
+  const result = [];
+  for (const { text, newlinesBefore, alignLines } of comments.slice(start)) {
+    let newlines = newlinesBefore;
+    for (const line of alignLines ? text.split('\n') : [text]) {
+      result.push(make_token(line, newlines));
+      newlines = 1;
+    }
+  }
+  if (start > 0) {
+    result[0].commentsBefore = comments.slice(0, start);
+  }
+  return result;
+}
+
+function make_token(text, newlines) {
+  return { text, role: undefined, kind: undefined, spaceBefore: true, newlinesBefore: newlines, commentsBefore: undefined, breakBefore: undefined, breakAfter: undefined, sourceIndent: undefined };
 }
 
 function source_text(token) {
@@ -273,8 +296,22 @@ function parse(token_stream, options, has_preserved) {
     if (has_block) {
       children.push(brace('block'));
     }
+    let runs_on = true;
     while (!is_closer(current) && !at_word('case') && !at_word('default')) {
+      runs_on = !(current.type === TOKEN.RESERVED && leaves_case.has(current.text));
       children.push(statement());
+    }
+    // Comments like `// fallthrough` go with these statements, not the next case.
+    if (runs_on && current.comments_before && !is_closer(current)) {
+      const { comments, swallowed } = convert_comments(current.comments_before, false);
+      const own_line = comments.findIndex(comment => comment.newlinesBefore > 0);
+      if (own_line >= 0) {
+        children.push(...comments_as_tokens(comments, own_line));
+        current.comments_before = null;
+        current.newlines += swallowed;
+      } else {
+        current.comments_before.restart();
+      }
     }
     return make_block(has_block ? 'caseWithBlock' : 'case', children);
   }
