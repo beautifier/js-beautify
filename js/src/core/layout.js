@@ -360,17 +360,22 @@ class Printer {
         this.settings = settings;
     }
     newline(indent) {
+        if (this.settings.indentBlankLines && this.output)
+            this.writeIndent();
         this.output += '\n';
         this.indent = indent;
     }
     text(text) {
         if (!text)
             return;
-        if (this.indent >= 0) {
-            this.output += this.indentText(this.indent);
-            this.indent = -1;
-        }
+        this.writeIndent();
         this.output += text;
+    }
+    writeIndent() {
+        if (this.indent === -1)
+            return;
+        this.output += typeof this.indent === 'string' ? this.indent : this.indentText(this.indent);
+        this.indent = -1;
     }
     lineComment(text) { this.text(text); }
     gap() { }
@@ -393,7 +398,7 @@ class Fitter {
     }
     newline(indent) {
         this.end();
-        this.width = indent < 0 ? 0 : indent + baseWidth(this.settings);
+        this.width = indent === -1 ? 0 : indentWidth(indent, this.settings);
         this.candidates = [];
         this.shallowest = undefined;
         this.fallback = undefined;
@@ -445,8 +450,8 @@ class Fitter {
         this.done = true;
     }
 }
-function baseWidth(settings) {
-    return settings.baseIndent?.length ?? 0;
+function indentWidth(indent, settings) {
+    return typeof indent === 'string' ? indent.length : indent + (settings.baseIndent?.length ?? 0);
 }
 // Whether the child after the gap would fit on one line if the gap broke, along
 // with anything that has to stay on the line with it, such as `;`.
@@ -457,7 +462,7 @@ function nextFits(gap, width) {
     if (indents(gap))
         owner.isIndented = true;
     owner.root.indentVersion++;
-    let column = lineIndent(gap) + baseWidth(owner.settings);
+    let column = indentWidth(lineIndent(gap), owner.settings);
     owner.isIndented = wasIndented;
     owner.root.indentVersion++;
     for (let i = index; i < leaves.length && column <= width; i++) {
@@ -480,10 +485,13 @@ function nextFits(gap, width) {
     return column <= width;
 }
 function lineIndent(gap) {
+    if (gap.next.sourceIndent !== undefined)
+        return gap.next.sourceIndent;
     return gap.role === 'close' || gap.style.indent === false ? gap.owner.outerIndent : gap.owner.innerIndent;
 }
 // Writes out the text and the gaps, from the given leaf on.
 function write(leaves, start, settings, sink) {
+    const blankLine = (gap) => sink.newline(settings.indentBlankLines ? gap.owner.innerIndent : 0);
     function append(text, indent = -1) {
         if (!text.includes('\n'))
             return sink.text(text);
@@ -503,7 +511,7 @@ function write(leaves, start, settings, sink) {
                 const { preserve, blankLines = 0 } = gap.style;
                 const preserved = preserve ? Math.min((next.newlinesBefore ?? 0) - 1, settings.maxBlankLines) : 0;
                 for (let n = Math.max(preserved, blankLines); n > 0; n--)
-                    sink.newline(0);
+                    blankLine(gap);
                 sink.newline(lineIndent(gap));
             }
             else {
@@ -520,14 +528,14 @@ function write(leaves, start, settings, sink) {
         const breaks = newlinePositions(gap);
         pieces.forEach((piece, i) => {
             const isToken = i === last;
-            const indent = isToken ? lineIndent(gap) : owner.innerIndent;
+            const indent = isToken ? lineIndent(gap) : piece.sourceIndent ?? owner.innerIndent;
             if (isCandidate && i === optionalPosition(gap))
                 sink.gap(gap);
             if (breaks.includes(i)) {
                 const preserved = gap.style.preserve ? Math.min((piece.newlinesBefore ?? 0) - 1, settings.maxBlankLines) : 0;
                 const blankLines = i === breaks[0] ? Math.max(preserved, gap.style.blankLines ?? 0) : preserved;
                 for (let n = 0; n < blankLines; n++)
-                    sink.newline(0);
+                    blankLine(gap);
                 sink.newline(indent);
             }
             else if (index > 0 || i > 0) {

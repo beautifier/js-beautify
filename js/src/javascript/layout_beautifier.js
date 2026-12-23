@@ -12,7 +12,7 @@ const { parse } = require('./parser');
 
 // Fails rather than quietly ignoring an option.
 function check_supported(options) {
-  const unsupported = ['keep_array_indentation', 'test_output_raw', 'indent_empty_lines'].filter(name => options[name]);
+  const unsupported = ['test_output_raw'].filter(name => options[name]);
   if (unsupported.length) {
     throw new Error('Not supported by the layout engine: ' + unsupported.join(', '));
   }
@@ -65,6 +65,10 @@ function create_settings(options, first_indent = '') {
     beforeClose: { ...never(inside), preserve: preserve && 'ifBroken' }
   };
   const empty = { ...never(), preserve };
+  // With keep_array_indentation, arrays only break where the source does.
+  const array = options.keep_array_indentation ?
+    { ...list, afterOpen: { ...list.afterOpen, preserve: true }, beforeClose: { ...never(inside), preserve: true } } :
+    { ...list, beforeClose: { break: 'ifBroken', flat: inside, preserve: preserve && 'ifBroken' } };
   const beforeOverrides = options.brace_style === 'expand';
   const block = { empty, before, beforeOverrides, afterOpen: always(''), between: always(), beforeClose: always('') };
   const unless_multiline = { break: 'ifMultiline', flat: ' ' };
@@ -82,6 +86,7 @@ function create_settings(options, first_indent = '') {
     indentText: indent_text,
     baseIndent: options.indent_level > 0 ? indent_text.repeat(options.indent_level) : first_indent,
     maxBlankLines: Math.max(options.max_preserve_newlines - 1, 0),
+    indentBlankLines: options.indent_empty_lines,
     breakOrder: 'lastFit',
     styles: {
       root: { between: always(), beforeClose: { ...never(), preserve } },
@@ -103,7 +108,7 @@ function create_settings(options, first_indent = '') {
       // Keeps the code inside `if (...)` apart from the code in its body.
       head: { ...list, alwaysIndent: true },
       index: list,
-      array: { ...list, beforeClose: { break: 'ifBroken', flat: inside, preserve: preserve && 'ifBroken' } },
+      array,
       statement: { separators },
       functionStatement: { separators, before: { ...always(), blankLines: 1 } },
       invokedFunction: { separators, indent: 0 },

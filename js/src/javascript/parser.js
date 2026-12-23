@@ -35,7 +35,12 @@ function is_closer(token) {
   return token.type === TOKEN.END_EXPR || token.type === TOKEN.END_BLOCK || token.type === TOKEN.EOF;
 }
 
-function convert_comments(stream) {
+// The indentation a token keeps if it starts a line, as it did in the source.
+function source_indent(token, keep) {
+  return keep && token.newlines ? token.whitespace_before : undefined;
+}
+
+function convert_comments(stream, keep_indent) {
   const comments = [];
   // Unknown text counts as a comment here. For `#!` and `#include` lines, it
   // includes the newline after them.
@@ -60,7 +65,8 @@ function convert_comments(stream) {
       newlinesBefore: comment.newlines + swallowed,
       toEndOfLine: comment.type === TOKEN.COMMENT || ends_line,
       alignLines: align,
-      spaceBefore: true
+      spaceBefore: true,
+      sourceIndent: source_indent(comment, keep_indent)
     });
     swallowed = ends_line ? 1 : 0;
   }
@@ -124,6 +130,7 @@ function parse(token_stream, options, has_preserved) {
   let position = 0;
   let current = tokens[0];
   let last_text = '';
+  let in_array = false; // directly in one, not in a call or braces inside it
 
   const at_text = text => current.text === text && current.type !== TOKEN.STRING;
   const at_word = word => current.type === TOKEN.RESERVED && current.text === word;
@@ -138,9 +145,10 @@ function parse(token_stream, options, has_preserved) {
     if (position === 1 && token.comments_before && /^#!/.test(first_comment)) {
       newlines = Math.max(newlines, 1); // a blank line after `#!`
     }
+    const keep_indent = options.keep_array_indentation && in_array;
     let comments;
     if (token.comments_before) {
-      const converted = convert_comments(token.comments_before);
+      const converted = convert_comments(token.comments_before, keep_indent);
       comments = converted.comments;
       newlines += converted.swallowed;
     }
@@ -152,7 +160,8 @@ function parse(token_stream, options, has_preserved) {
       newlinesBefore: newlines,
       commentsBefore: comments,
       breakBefore: break_before,
-      breakAfter: undefined
+      breakAfter: undefined,
+      sourceIndent: source_indent(token, keep_indent || (options.keep_array_indentation && token.text === '['))
     };
   }
 
@@ -291,7 +300,7 @@ function parse(token_stream, options, has_preserved) {
       return brace('block');
     }
     if (is_closer(current)) {
-      return { text: '', role: undefined, kind: undefined, spaceBefore: false, newlinesBefore: 0, commentsBefore: undefined, breakBefore: 'forbid', breakAfter: undefined };
+      return { text: '', role: undefined, kind: undefined, spaceBefore: false, newlinesBefore: 0, commentsBefore: undefined, breakBefore: 'forbid', breakAfter: undefined, sourceIndent: undefined };
     }
     const break_before = at_word('if') || at_word('for') || at_word('while') || at_word('do') ? 'require' : 'allow';
     const node = statement();
@@ -401,7 +410,8 @@ function parse(token_stream, options, has_preserved) {
 
   // Whether `{` stays on the line, whatever the source had.
   function is_collapsed() {
-    return options.brace_style !== 'expand' && options.brace_style !== 'none' && !is_inline();
+    return options.brace_style !== 'expand' && options.brace_style !== 'none' && !is_inline() &&
+      !(in_array && options.keep_array_indentation);
   }
 
   // A lone newline inside `{}` is dropped, but blank lines are kept.
@@ -419,6 +429,8 @@ function parse(token_stream, options, has_preserved) {
       break_before = 'forbid';
     }
     const is_object = kind === 'object';
+    const was_in_array = in_array;
+    in_array = false;
     const open = take(true, undefined, 'open');
     if (options.brace_style === 'expand' && !inline && break_before !== 'forbid' && open.commentsBefore) {
       open.newlinesBefore = Math.max(open.newlinesBefore, 1); // the newline goes after the comments
@@ -439,6 +451,7 @@ function parse(token_stream, options, has_preserved) {
         children.push(take(false, 'forbid'));
       }
     }
+    in_array = was_in_array;
     if (at_text('}')) {
       close_brace(children);
     }
@@ -450,11 +463,13 @@ function parse(token_stream, options, has_preserved) {
 
   function bracket(kind, space_before, break_before) {
     const children = [take(space_before, undefined, 'open')];
+    const was_in_array = in_array;
+    in_array = kind === 'array';
     let row_end = '';
     while (!is_closer(current)) {
       const item = expression('item', kind);
       // Rows of a nested array always get their own lines.
-      if (kind === 'array' && item.length && item[0].kind === 'array' && item[0].children &&
+      if (kind === 'array' && !options.keep_array_indentation && item.length && item[0].kind === 'array' && item[0].children &&
         (children.length === 1 || row_end === ']' || row_end === '}')) {
         const first = children.length > 1 && options.comma_first ? children[children.length - 1] : item[0];
         first.breakBefore = 'require';
@@ -477,6 +492,7 @@ function parse(token_stream, options, has_preserved) {
     if (current.type === TOKEN.END_EXPR) {
       children.push(take(true, undefined, 'close'));
     }
+    in_array = was_in_array;
     return make_block(kind, children, break_before);
   }
 
