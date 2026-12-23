@@ -30,27 +30,22 @@
 
 var Options = require('./options').Options;
 var Output = require('../core/output').Output;
-var InputScanner = require('../core/inputscanner').InputScanner;
-var Directives = require('../core/directives').Directives;
-
-var directives_core = new Directives(/\/\*/, /\*\//);
+var Tokenizer = require('./tokenizer').Tokenizer;
+var TOKEN = require('./tokenizer').TOKEN;
 
 var lineBreak = /\r\n|[\r\n]/;
 var allLineBreaks = /\r\n|[\r\n]/g;
 
-// tokenizer
-var whitespaceChar = /\s/;
-var whitespacePattern = /(?:\s|\n)+/g;
-var block_comment_pattern = /\/\*(?:[\s\S]*?)((?:\*\/)|$)/g;
-var comment_pattern = /\/\/(?:[^\n\r\u2028\u2029]*)/g;
+// Comments marked QUIRK point out behavior that looks like a bug. It is kept for now
+// because changing it changes the output.
 
 function Beautifier(source_text, options) {
   this._source_text = source_text || '';
   // Allow the setting of language/file-type specific options
   // with inheritance of overall settings
   this._options = new Options(options);
-  this._ch = null;
-  this._input = null;
+  this._output = null;
+  this._tokens = null;
 
   // https://developer.mozilla.org/en-US/docs/Web/CSS/At-rule
   this.NESTED_AT_RULE = {
@@ -75,78 +70,18 @@ function Beautifier(source_text, options) {
 
 }
 
-Beautifier.prototype.eatString = function(endChars) {
-  var result = '';
-  this._ch = this._input.next();
-  while (this._ch) {
-    result += this._ch;
-    if (this._ch === "\\") {
-      result += this._input.next();
-    } else if (endChars.indexOf(this._ch) !== -1 || this._ch === "\n") {
-      break;
-    }
-    this._ch = this._input.next();
-  }
-  return result;
-};
-
-// Skips any white space in the source text from the current position.
-// When allowAtLeastOneNewLine is true, will output new lines for each
-// newline character found; if the user has preserve_newlines off, only
-// the first newline will be output
-Beautifier.prototype.eatWhitespace = function(allowAtLeastOneNewLine) {
-  var result = whitespaceChar.test(this._input.peek());
-  var newline_count = 0;
-  while (whitespaceChar.test(this._input.peek())) {
-    this._ch = this._input.next();
-    if (allowAtLeastOneNewLine && this._ch === '\n') {
-      if (newline_count === 0 || newline_count < this._options.max_preserve_newlines) {
-        newline_count++;
-        this._output.add_new_line(true);
-      }
+// Marks the whitespace before the next token as handled, so that it isn't
+// preserved as a space.
+// When preserve_newlines is true, outputs new lines for the newlines in it; if
+// the user has preserve_newlines off, only the first one will be output.
+Beautifier.prototype.skip_whitespace = function(preserve_newlines) {
+  this._whitespace_handled = true;
+  if (preserve_newlines) {
+    var newlines = this._tokens.peek().newlines;
+    for (var i = 0; i < newlines && (i === 0 || i < this._options.max_preserve_newlines); i++) {
+      this._output.add_new_line(true);
     }
   }
-  return result;
-};
-
-// True if the white space at the current position contains a newline
-Beautifier.prototype.newlineAhead = function() {
-  var i = 0;
-  var ch = this._input.peek(i);
-  while (whitespaceChar.test(ch)) {
-    if (ch === '\n') {
-      return true;
-    }
-    ch = this._input.peek(++i);
-  }
-  return false;
-};
-
-// Nested pseudo-class if we are insideRule
-// and the next special character found opens
-// a new block
-Beautifier.prototype.foundNestedPseudoClass = function() {
-  var openParen = 0;
-  var i = 1;
-  var ch = this._input.peek(i);
-  while (ch) {
-    if (ch === "{") {
-      return true;
-    } else if (ch === '(') {
-      // pseudoclasses can contain ()
-      openParen += 1;
-    } else if (ch === ')') {
-      if (openParen === 0) {
-        return false;
-      }
-      openParen -= 1;
-    } else if (ch === ";" || ch === "}") {
-      return false;
-    }
-    i++;
-    ch = this._input.peek(i);
-  }
-  return false;
 };
 
 Beautifier.prototype.print_string = function(output_string) {
@@ -155,8 +90,12 @@ Beautifier.prototype.print_string = function(output_string) {
   this._output.add_token(output_string);
 };
 
-Beautifier.prototype.preserveSingleSpace = function(isAfterSpace) {
-  if (isAfterSpace) {
+Beautifier.prototype.print_token = function(token) {
+  this.print_string(token.text);
+};
+
+Beautifier.prototype.preserve_single_space = function() {
+  if (this._is_after_space) {
     this._output.space_before_token = true;
   }
 };
@@ -195,400 +134,572 @@ Beautifier.prototype.beautify = function() {
   var baseIndentString = source_text.match(/^[\t ]*/)[0];
 
   this._output = new Output(this._options, baseIndentString);
-  this._input = new InputScanner(source_text);
+  this._tokens = new Tokenizer(source_text, this._options).tokenize();
+  this.look_ahead();
   this._indentLevel = 0;
   this._nestedLevel = 0;
+  this._parenLevel = 0;
+  this._bracketLevel = 0; // Tracks nested square brackets; reset at '{', '}' and ';'
 
-  this._ch = null;
-  var parenLevel = 0;
-  var bracketLevel = 0; // Tracks nested square brackets; reset at '{', '}' and ';'
-  var insideRule = false;
+  this._insideRule = false;
   // This is the value side of a property value pair (blue in the following ex)
   // label { content: blue }
-  var insidePropertyValue = false;
-  var enteringConditionalGroup = false;
-  var insideNonNestedAtRule = false;
-  var insideScssMap = false;
-  var topCharacter = this._ch;
-  var insideNonSemiColonValues = false;
-  var whitespace;
-  var isAfterSpace;
-  var previous_ch;
+  this._insidePropertyValue = false;
+  this._enteringConditionalGroup = false;
+  this._insideNonNestedAtRule = false;
+  this._insideScssMap = false;
+  this._insideNonSemiColonValues = false;
 
-  while (true) {
-    whitespace = this._input.read(whitespacePattern);
-    isAfterSpace = whitespace !== '';
-    previous_ch = topCharacter;
-    this._ch = this._input.next();
-    if (this._ch === '\\' && this._input.hasNext()) {
-      this._ch += this._input.next();
+  this._whitespace_handled = false;
+  this._is_after_space = false;
+  // The token that was handled before this one. A handler can take more tokens than the one
+  // it is called for, so this isn't always the token directly before this one.
+  this._previous = this._tokens.peek().previous;
+
+  var token = this._tokens.next();
+  while (token) {
+    this._is_after_space = !this._whitespace_handled && token.full_whitespace_before !== '';
+    this._whitespace_handled = false;
+    this.handle_token(token);
+    this._previous = token;
+    token = this._tokens.next();
+  }
+
+  return this._output.get_code(eol);
+};
+
+// Goes through the tokens once, from the last to the first, to find two things that
+// depend on the tokens after them. Doing it backwards keeps it linear.
+//
+// name_delimited: for a variable or at-rule, whether a space or a colon comes before
+// any other punctuation.
+// block_ahead: for a colon, whether a block opens before the current declaration, block,
+// or parenthesis ends, which means the colon is part of a selector.
+Beautifier.prototype.look_ahead = function() {
+  var token = null;
+  while (this._tokens.hasNext()) {
+    token = this._tokens.next();
+  }
+  this._tokens.restart();
+
+  var name_delimited = false;
+  var block_opens = false; // the next one of "{", "}" and ";" is "{"
+  var unmatched_parens = 0; // number of ")" before it that have no "("
+
+  while (token.type !== TOKEN.START) {
+    var structure = '';
+    switch (token.type) {
+      case TOKEN.VARIABLE:
+      case TOKEN.AT_KEYWORD:
+        token.name_delimited = name_delimited;
+        break;
+      case TOKEN.COLON:
+        // "a:{" has nested properties
+        token.block_ahead = block_opens && unmatched_parens === 0 &&
+          !(token.next.type === TOKEN.BLOCK_OPEN && !token.next.full_whitespace_before);
+        name_delimited = true;
+        break;
+      case TOKEN.BLOCK_OPEN:
+      case TOKEN.BLOCK_CLOSE:
+      case TOKEN.SEMICOLON:
+      case TOKEN.PAREN_OPEN:
+      case TOKEN.PAREN_CLOSE:
+        structure = token.text;
+        name_delimited = false;
+        break;
+      case TOKEN.BLOCK_COMMENT:
+        if (token.directives && token.directives.ignore === 'start') {
+          // An ignored region is not a comment, blocks can open and close in it
+          structure = token.text;
+        }
+        name_delimited = false;
+        break;
+      case TOKEN.OPERATOR:
+        if (token.text === '/') {
+          name_delimited = false;
+        }
+        break;
+      case TOKEN.WORD:
+      case TOKEN.EXCLAMATION:
+      case TOKEN.PARENT_SELECTOR:
+      case TOKEN.UNKNOWN:
+        break;
+      default:
+        name_delimited = false;
+        break;
     }
-    topCharacter = this._ch;
 
-    if (!this._ch) {
+    for (var i = structure.length - 1; i >= 0; i--) {
+      var c = structure.charAt(i);
+      if (c === '{' || c === '}' || c === ';') {
+        block_opens = c === '{';
+        unmatched_parens = 0;
+      } else if (c === ')') {
+        unmatched_parens++;
+      } else if (c === '(' && unmatched_parens > 0) {
+        unmatched_parens--;
+      }
+    }
+
+    if (token.full_whitespace_before.indexOf(' ') !== -1) {
+      name_delimited = true;
+    }
+    token = token.previous;
+  }
+};
+
+Beautifier.prototype.handle_token = function(token) {
+  switch (token.type) {
+    case TOKEN.BLOCK_COMMENT:
+      this.handle_block_comment(token);
       break;
-    } else if (this._ch === '/' && this._input.peek() === '*') {
-      // /* css comment */
-      // Always start block comments on a new line.
-      // This handles scenarios where a block comment immediately
-      // follows a property definition on the same line or where
-      // minified code is being beautified.
-      this._output.add_new_line();
-      this._input.back();
+    case TOKEN.COMMENT:
+      this.handle_comment(token);
+      break;
+    case TOKEN.VARIABLE:
+      this.handle_variable(token);
+      break;
+    case TOKEN.AT_KEYWORD:
+    case TOKEN.UNKNOWN:
+      this.handle_at_keyword(token);
+      break;
+    case TOKEN.INTERPOLATION_OPEN:
+      this.handle_interpolation(token);
+      break;
+    case TOKEN.BLOCK_OPEN:
+      this.handle_block_open(token);
+      break;
+    case TOKEN.BLOCK_CLOSE:
+      this.handle_block_close(token);
+      break;
+    case TOKEN.COLON:
+      this.handle_colon(token);
+      break;
+    case TOKEN.STRING:
+      this.handle_string(token);
+      break;
+    case TOKEN.SEMICOLON:
+      this.handle_semicolon(token);
+      break;
+    case TOKEN.PAREN_OPEN:
+      this.handle_paren_open(token);
+      break;
+    case TOKEN.PAREN_CLOSE:
+      this.handle_paren_close(token);
+      break;
+    case TOKEN.BRACKET_OPEN:
+      // QUIRK: a newline after "[" becomes a space, and one before "]" is removed
+      this.preserve_single_space();
+      this.print_token(token);
+      this._bracketLevel++;
+      break;
+    case TOKEN.BRACKET_CLOSE:
+      this._bracketLevel = Math.max(0, this._bracketLevel - 1);
+      this.print_token(token);
+      break;
+    case TOKEN.COMMA:
+      this.handle_comma(token);
+      break;
+    case TOKEN.OPERATOR:
+      this.handle_operator(token);
+      break;
+    case TOKEN.EQUALS:
+      this.handle_equals(token);
+      break;
+    case TOKEN.EXCLAMATION:
+      this.handle_exclamation(token);
+      break;
+    case TOKEN.EOF:
+      break;
+    default:
+      this.handle_word(token);
+      break;
+  }
+};
 
-      var comment = this._input.read(block_comment_pattern);
+Beautifier.prototype.handle_block_comment = function(token) {
+  // Always start block comments on a new line.
+  // This handles scenarios where a block comment immediately
+  // follows a property definition on the same line or where
+  // minified code is being beautified.
+  this._output.add_new_line();
+  this.print_token(token);
 
-      // Handle ignore directive
-      var directives = directives_core.get_directives(comment);
-      if (directives && directives.ignore === 'start') {
-        comment += directives_core.readIgnored(this._input);
-      }
+  // Ensures any new lines following the comment are preserved
+  this.skip_whitespace(true);
 
-      this.print_string(comment);
+  // Block comments are followed by a new line so they don't
+  // share a line with other properties
+  this._output.add_new_line();
+};
 
-      // Ensures any new lines following the comment are preserved
-      this.eatWhitespace(true);
+Beautifier.prototype.handle_comment = function(token) {
+  // Preserves the space before a comment
+  // on the same line as a rule
+  this._output.space_before_token = true;
+  this.print_token(token);
 
-      // Block comments are followed by a new line so they don't
-      // share a line with other properties
-      this._output.add_new_line();
-    } else if (this._ch === '/' && this._input.peek() === '/') {
-      // // single line comment
-      // Preserves the space before a comment
-      // on the same line as a rule
-      this._output.space_before_token = true;
-      this._input.back();
-      this.print_string(this._input.read(comment_pattern));
+  // Ensures any new lines following the comment are preserved
+  this.skip_whitespace(true);
+};
 
-      // Ensures any new lines following the comment are preserved
-      this.eatWhitespace(true);
-    } else if (this._ch === '$') {
-      this.preserveSingleSpace(isAfterSpace);
+// Prints everything from the token to the last token exactly as in the source
+Beautifier.prototype.print_source = function(token, last) {
+  var text = token.text;
+  while (token !== last) {
+    token = this._tokens.next();
+    text += token.full_whitespace_before + token.text;
+  }
+  this.print_string(text);
+};
 
-      this.print_string(this._ch);
+Beautifier.prototype.handle_interpolation = function(token) {
+  this.preserve_single_space();
+  this.print_source(token, token.closed || token);
+};
 
-      // strip trailing space, if present, for hash property checks
-      var variable = this._input.peekUntilAfter(/[: ,;{}()[\]\/='"]/g);
+// Prints a variable or at-rule name, and returns the last token that was printed.
+Beautifier.prototype.print_name = function(token) {
+  var last = token;
+  this.preserve_single_space();
+  if (token.name_delimited) {
+    // QUIRK: everything before the space, newline or colon is printed like a part of the
+    // name, so "$a>$b " and "$a+1 " are not formatted
+    while (last.type !== TOKEN.COLON && last.next.type !== TOKEN.EOF && !/[ \n]/.test(last.next.full_whitespace_before)) {
+      last = last.next;
+    }
+    this.print_source(token, last);
+    this._output.space_before_token = true;
+  } else {
+    this.print_token(token);
+    this.preserve_grid_row();
+  }
+  return last;
+};
 
-      if (variable.match(/[ :]$/)) {
-        // we have a variable or pseudo-class, add it and insert one space before continuing
-        variable = this.eatString(": ").replace(/\s+$/, '');
-        this.print_string(variable);
-        this._output.space_before_token = true;
-      }
+Beautifier.prototype.handle_variable = function(token) {
+  var last = this.print_name(token);
 
-      // might be sass variable
-      if (!insideScssMap && parenLevel === 0 && variable.indexOf(':') !== -1) {
-        insidePropertyValue = true;
-        this.indent();
-      }
-    } else if (this._ch === '@') {
-      this.preserveSingleSpace(isAfterSpace);
+  // might be sass variable
+  if (!this._insideScssMap && this._parenLevel === 0 && last.type === TOKEN.COLON) {
+    this._insidePropertyValue = true;
+    this.indent();
+  }
+};
 
-      // deal with less property mixins @{...}
-      if (this._input.peek() === '{') {
-        this.print_string(this._ch + this.eatString('}'));
-      } else {
-        this.print_string(this._ch);
+Beautifier.prototype.handle_at_keyword = function(token) {
+  var last = this.print_name(token);
+  // QUIRK: the name is ignored if anything other than a space or colon follows it, so
+  // "@media(" and "@font-face{" are treated as non-nested at-rules
+  var name = token.name_delimited && last === token ? token.text.substring(1) : '';
 
-        // strip trailing space, if present, for hash property checks
-        var variableOrRule = this._input.peekUntilAfter(/[: ,;{}()[\]\/='"]/g);
+  if (this._parenLevel === 0 && last.type === TOKEN.COLON) {
+    // might be less variable
+    this._insidePropertyValue = true;
+    this.indent();
+  } else if (this.NESTED_AT_RULE.hasOwnProperty(name)) {
+    // might be a nesting at-rule
+    this._nestedLevel += 1;
+    if (this.CONDITIONAL_GROUP_RULE.hasOwnProperty(name)) {
+      this._enteringConditionalGroup = true;
+    }
+  } else if (this._parenLevel === 0 && !this._insidePropertyValue) {
+    // might be a non-nested at-rule
+    this._insideNonNestedAtRule = true;
+  }
+};
 
-        if (variableOrRule.match(/[ :]$/)) {
-          // we have a variable or pseudo-class, add it and insert one space before continuing
-          variableOrRule = this.eatString(": ").replace(/\s+$/, '');
-          this.print_string(variableOrRule);
-          this._output.space_before_token = true;
-        }
+Beautifier.prototype.handle_block_open = function(token) {
+  this._bracketLevel = 0;
+  if (this._insidePropertyValue) {
+    this._insidePropertyValue = false;
+    this.outdent();
+  }
 
-        // might be less variable
-        if (parenLevel === 0 && variableOrRule.indexOf(':') !== -1) {
-          insidePropertyValue = true;
-          this.indent();
+  // non nested at rule becomes nested
+  this._insideNonNestedAtRule = false;
 
-          // might be a nesting at-rule
-        } else if (variableOrRule in this.NESTED_AT_RULE) {
-          this._nestedLevel += 1;
-          if (variableOrRule in this.CONDITIONAL_GROUP_RULE) {
-            enteringConditionalGroup = true;
-          }
+  // when entering conditional groups, only rulesets are allowed
+  if (this._enteringConditionalGroup) {
+    this._enteringConditionalGroup = false;
+    this._insideRule = (this._indentLevel >= this._nestedLevel);
+  } else {
+    // otherwise, declarations are also allowed
+    this._insideRule = (this._indentLevel >= this._nestedLevel - 1);
+  }
+  if (this._options.newline_between_rules && this._insideRule) {
+    // QUIRK: this looks at lines of output, so it also adds an empty line before the first
+    // nested rule if that rule starts on an earlier line, as with "a,\nb {" (#1489)
+    if (this._output.previous_line && this._output.previous_line.item(-1) !== '{') {
+      this._output.ensure_empty_line_above('/', ',');
+    }
+  }
 
-          // might be a non-nested at-rule
-        } else if (parenLevel === 0 && !insidePropertyValue) {
-          insideNonNestedAtRule = true;
-        }
-      }
-    } else if (this._ch === '#' && this._input.peek() === '{') {
-      this.preserveSingleSpace(isAfterSpace);
-      this.print_string(this._ch + this.eatString('}'));
-    } else if (this._ch === '{') {
-      bracketLevel = 0;
-      if (insidePropertyValue) {
-        insidePropertyValue = false;
-        this.outdent();
-      }
+  this._output.space_before_token = true;
 
-      // non nested at rule becomes nested
-      insideNonNestedAtRule = false;
+  // The difference in print_token and indent order is necessary to indent the '{' correctly
+  if (this._options.brace_style === 'expand') {
+    this._output.add_new_line();
+    this.print_token(token);
+    this.indent();
+    this._output.set_indent(this._indentLevel);
+  } else {
+    // inside mixin and first param is object
+    // QUIRK: the matching "}" still outdents, so what follows has one level less (#2380)
+    if (token.previous.type === TOKEN.PAREN_OPEN) {
+      this._output.space_before_token = false;
+    } else if (token.previous.type !== TOKEN.COMMA) {
+      this.indent();
+    }
+    this.print_token(token);
+  }
 
-      // when entering conditional groups, only rulesets are allowed
-      if (enteringConditionalGroup) {
-        enteringConditionalGroup = false;
-        insideRule = (this._indentLevel >= this._nestedLevel);
-      } else {
-        // otherwise, declarations are also allowed
-        insideRule = (this._indentLevel >= this._nestedLevel - 1);
-      }
-      if (this._options.newline_between_rules && insideRule) {
-        if (this._output.previous_line && this._output.previous_line.item(-1) !== '{') {
-          this._output.ensure_empty_line_above('/', ',');
-        }
-      }
+  this.skip_whitespace(true);
+  this._output.add_new_line();
+};
 
-      this._output.space_before_token = true;
+Beautifier.prototype.handle_block_close = function(token) {
+  this._bracketLevel = 0;
+  this.outdent();
+  this._output.add_new_line();
+  if (token.previous.type === TOKEN.BLOCK_OPEN) {
+    this._output.trim(true);
+  }
 
-      // The difference in print_string and indent order is necessary to indent the '{' correctly
-      if (this._options.brace_style === 'expand') {
-        this._output.add_new_line();
-        this.print_string(this._ch);
-        this.indent();
-        this._output.set_indent(this._indentLevel);
-      } else {
-        // inside mixin and first param is object
-        if (previous_ch === '(') {
-          this._output.space_before_token = false;
-        } else if (previous_ch !== ',') {
-          this.indent();
-        }
-        this.print_string(this._ch);
-      }
+  if (this._insidePropertyValue) {
+    this.outdent();
+    this._insidePropertyValue = false;
+  }
+  this.print_token(token);
+  this._insideRule = false;
+  if (this._nestedLevel) {
+    this._nestedLevel--;
+  }
 
-      this.eatWhitespace(true);
-      this._output.add_new_line();
-    } else if (this._ch === '}') {
-      bracketLevel = 0;
-      this.outdent();
-      this._output.add_new_line();
-      if (previous_ch === '{') {
-        this._output.trim(true);
-      }
+  this.skip_whitespace(true);
+  this._output.add_new_line();
 
-      if (insidePropertyValue) {
-        this.outdent();
-        insidePropertyValue = false;
-      }
-      this.print_string(this._ch);
-      insideRule = false;
-      if (this._nestedLevel) {
-        this._nestedLevel--;
-      }
+  var next_type = this._tokens.peek().type;
+  if (this._options.newline_between_rules && !this._output.just_added_blankline()) {
+    if (next_type !== TOKEN.BLOCK_CLOSE) {
+      this._output.add_new_line(true);
+    }
+  }
+  if (next_type === TOKEN.PAREN_CLOSE) {
+    this._output.trim(true);
+    if (this._options.brace_style === "expand") {
+      this._output.add_new_line(true);
+    }
+  }
+};
 
-      this.eatWhitespace(true);
-      this._output.add_new_line();
-
-      if (this._options.newline_between_rules && !this._output.just_added_blankline()) {
-        if (this._input.peek() !== '}') {
-          this._output.add_new_line(true);
-        }
-      }
-      if (this._input.peek() === ')') {
-        this._output.trim(true);
-        if (this._options.brace_style === "expand") {
-          this._output.add_new_line(true);
-        }
-      }
-    } else if (this._ch === ":") {
-
-      for (var i = 0; i < this.NON_SEMICOLON_NEWLINE_PROPERTY.length; i++) {
-        if (this._input.lookBack(this.NON_SEMICOLON_NEWLINE_PROPERTY[i])) {
-          insideNonSemiColonValues = true;
-          break;
-        }
-      }
-
-      if ((insideRule || enteringConditionalGroup) && !(this._input.lookBack("&") || this.foundNestedPseudoClass()) && !this._input.lookBack("(") && !insideNonNestedAtRule && parenLevel === 0) {
-        // 'property: value' delimiter
-        // which could be in a conditional group query
-
-        this.print_string(':');
-        if (!insidePropertyValue) {
-          insidePropertyValue = true;
-          this._output.space_before_token = true;
-          this.eatWhitespace(true);
-          this.indent();
-        }
-      } else {
-        // sass/less parent reference don't use a space
-        // sass nested pseudo-class don't use a space
-
-        // preserve space before pseudoclasses/pseudoelements, as it means "in any child"
-        if (isAfterSpace || this._input.lookBack(" ")) {
-          this._output.space_before_token = true;
-        }
-        if (this._input.peek() === ":") {
-          // pseudo-element
-          this._ch = this._input.next();
-          this.print_string("::");
-        } else {
-          // pseudo-class
-          this.print_string(':');
-        }
-      }
-    } else if (this._ch === '"' || this._ch === '\'') {
-      var preserveQuoteSpace = previous_ch === '"' || previous_ch === '\'';
-      this.preserveSingleSpace(preserveQuoteSpace || isAfterSpace);
-      this.print_string(this._ch + this.eatString(this._ch));
-      this.eatWhitespace(true);
-    } else if (this._ch === ';') {
-      bracketLevel = 0;
-      insideNonSemiColonValues = false;
-      if (parenLevel === 0) {
-        if (insidePropertyValue) {
-          this.outdent();
-          insidePropertyValue = false;
-        }
-        insideNonNestedAtRule = false;
-        this.print_string(this._ch);
-        this.eatWhitespace(true);
-
-        // This maintains single line comments on the same
-        // line. Block comments are also affected, but
-        // a new line is always output before one inside
-        // that section
-        if (this._input.peek() !== '/') {
-          this._output.add_new_line();
-        }
-      } else {
-        this.print_string(this._ch);
-        this.eatWhitespace(true);
-        this._output.space_before_token = true;
-      }
-    } else if (this._ch === '(') { // may be a url
-      if (this._input.lookBack("url")) {
-        this.print_string(this._ch);
-        this.eatWhitespace();
-        parenLevel++;
-        this.indent();
-        this._ch = this._input.next();
-        if (this._ch === ')' || this._ch === '"' || this._ch === '\'') {
-          this._input.back();
-        } else if (this._ch) {
-          this.print_string(this._ch + this.eatString(')'));
-          if (parenLevel) {
-            parenLevel--;
-            this.outdent();
-          }
-        }
-      } else {
-        var space_needed = false;
-        if (this._input.lookBack("with")) {
-          // look back is not an accurate solution, we need tokens to confirm without whitespaces
-          space_needed = true;
-        }
-        this.preserveSingleSpace(isAfterSpace || space_needed);
-        this.print_string(this._ch);
-
-        // handle scss/sass map
-        if (!insideScssMap && insidePropertyValue && previous_ch === "$" && this._options.selector_separator_newline) {
-          this._output.add_new_line();
-          insideScssMap = true;
-        } else {
-          this.eatWhitespace();
-          parenLevel++;
-          this.indent();
-        }
-      }
-    } else if (this._ch === ')') {
-      if (parenLevel) {
-        parenLevel--;
-        this.outdent();
-      } else if (insideScssMap) {
-        insideScssMap = false;
-        // Align ')' with the variable, then let the semicolon or brace end the declaration.
-        this.outdent();
-        this._output.add_new_line();
-        this.print_string(this._ch);
-        this.indent();
-        continue;
-      }
-      this.print_string(this._ch);
-    } else if (this._ch === ',') {
-      this.print_string(this._ch);
-      if (bracketLevel > 0 && !this.newlineAhead()) {
-        // Inside [...] (Tailwind arbitrary values, SCSS lists) with no newline after
-        // the comma: keep one space if the source had whitespace, otherwise none.
-        if (this.eatWhitespace()) {
-          this._output.space_before_token = true;
-        }
-      } else {
-        this.eatWhitespace(true);
-        if (this._options.selector_separator_newline && (!insidePropertyValue || insideScssMap) && parenLevel === 0 && !insideNonNestedAtRule) {
-          this._output.add_new_line();
-        } else {
-          this._output.space_before_token = true;
-        }
-      }
-    } else if ((this._ch === '>' || this._ch === '<') && parenLevel > 0 && this._input.peek() === '=') {
-      // Media query range operator: >= or <=
-      // Ensure a single space before and after the operator
-      this._output.space_before_token = true;
-      this.print_string(this._ch);
-      this._input.next(); // consume '='
-      this.print_string('=');
-      this.eatWhitespace();
-      this._output.space_before_token = true;
-      if (whitespaceChar.test(this._ch)) {
-        this._ch = '';
-      }
-    } else if ((this._ch === '>' || this._ch === '+' || this._ch === '~') && !insidePropertyValue && parenLevel === 0) {
-      //handle combinator spacing
-      if (this._options.space_around_combinator) {
-        this._output.space_before_token = true;
-        this.print_string(this._ch);
-        this._output.space_before_token = true;
-      } else {
-        this.print_string(this._ch);
-        this.eatWhitespace();
-        // squash extra whitespace
-        if (this._ch && whitespaceChar.test(this._ch)) {
-          this._ch = '';
-        }
-      }
-    } else if (this._ch === ']') {
-      bracketLevel = Math.max(0, bracketLevel - 1);
-      this.print_string(this._ch);
-    } else if (this._ch === '[') {
-      this.preserveSingleSpace(isAfterSpace);
-      this.print_string(this._ch);
-      bracketLevel++;
-    } else if (this._ch === '=') { // no whitespace before or after
-      if (previous_ch === '=' || previous_ch === '!' || previous_ch === '<' || previous_ch === '>') {
-        // scss comparison operators (==, !=, <=, >=) keep the space after them
-        this.print_string('=');
-      } else {
-        this.eatWhitespace();
-        this.print_string('=');
-        if (whitespaceChar.test(this._ch)) {
-          this._ch = '';
-        }
-      }
-    } else if (this._ch === '!' && !this._input.lookBack("\\")) { // !important
-      this._output.space_before_token = true;
-      this.print_string(this._ch);
-    } else {
-      var preserveAfterSpace = previous_ch === '"' || previous_ch === '\'';
-      this.preserveSingleSpace(preserveAfterSpace || isAfterSpace);
-      this.print_string(this._ch);
-
-      if (!this._output.just_added_newline() && this._input.peek() === '\n' && insideNonSemiColonValues) {
-        this._output.add_new_line();
+Beautifier.prototype.handle_colon = function(token) {
+  if (!token.full_whitespace_before) {
+    // QUIRK: this only looks at the end, so "my-grid-template" counts too
+    var property = token.previous.text.toLowerCase();
+    for (var i = 0; i < this.NON_SEMICOLON_NEWLINE_PROPERTY.length; i++) {
+      if (property.slice(-this.NON_SEMICOLON_NEWLINE_PROPERTY[i].length) === this.NON_SEMICOLON_NEWLINE_PROPERTY[i]) {
+        this._insideNonSemiColonValues = true;
+        break;
       }
     }
   }
 
-  var sweetCode = this._output.get_code(eol);
+  if ((this._insideRule || this._enteringConditionalGroup) &&
+    !this._insideNonNestedAtRule && this._parenLevel === 0 && !token.block_ahead &&
+    !(token.previous.type === TOKEN.PARENT_SELECTOR && !token.full_whitespace_before)) {
+    // 'property: value' delimiter
+    // which could be in a conditional group query
 
-  return sweetCode;
+    this.print_token(token);
+    if (!this._insidePropertyValue) {
+      this._insidePropertyValue = true;
+      this._output.space_before_token = true;
+      this.skip_whitespace(true);
+      this.indent();
+    }
+  } else {
+    // sass/less parent reference don't use a space
+    // sass nested pseudo-class don't use a space
+
+    // preserve space before pseudoclasses/pseudoelements, as it means "in any child"
+    // QUIRK: a space counts here even if it was already skipped, and it is also kept in
+    // media features such as "(max-width : 1px)" (#1737)
+    if (this._is_after_space || / $/.test(token.full_whitespace_before)) {
+      this._output.space_before_token = true;
+    }
+
+    // pseudo-class, or pseudo-element if there is a second colon
+    this.print_token(token);
+    var next = this._tokens.peek();
+    if (next.type === TOKEN.COLON && !next.full_whitespace_before) {
+      this.print_token(this._tokens.next());
+    }
+  }
+};
+
+Beautifier.prototype.handle_string = function(token) {
+  this.add_space_after_string();
+  this.preserve_single_space();
+  this.print_token(token);
+  this.skip_whitespace(true);
+};
+
+// QUIRK: this adds a space even if there was none, so '"a"+b' becomes '"a" +b'
+Beautifier.prototype.add_space_after_string = function() {
+  if (this._previous.type === TOKEN.STRING) {
+    this._output.space_before_token = true;
+  }
+};
+
+Beautifier.prototype.handle_semicolon = function(token) {
+  this._bracketLevel = 0;
+  this._insideNonSemiColonValues = false;
+  if (this._parenLevel === 0) {
+    if (this._insidePropertyValue) {
+      this.outdent();
+      this._insidePropertyValue = false;
+    }
+    this._insideNonNestedAtRule = false;
+    this.print_token(token);
+    this.skip_whitespace(true);
+
+    // This maintains single line comments on the same line
+    if (this._tokens.peek().type !== TOKEN.COMMENT) {
+      this._output.add_new_line();
+    }
+  } else {
+    this.print_token(token);
+    this.skip_whitespace(true);
+    this._output.space_before_token = true;
+  }
+};
+
+Beautifier.prototype.handle_paren_open = function(token) {
+  this.preserve_single_space();
+  if (token.previous.type === TOKEN.WORD && token.previous.text.toLowerCase() === 'with') {
+    this._output.space_before_token = true;
+  }
+  this.print_token(token);
+
+  // handle scss/sass map
+  if (!this._insideScssMap && this._insidePropertyValue && this._options.selector_separator_newline &&
+    this._previous.type === TOKEN.VARIABLE && this._previous.name_delimited) {
+    this._output.add_new_line();
+    this._insideScssMap = true;
+  } else {
+    this.skip_whitespace(false);
+    this._parenLevel++;
+    this.indent();
+  }
+};
+
+Beautifier.prototype.handle_paren_close = function(token) {
+  if (this._parenLevel) {
+    this._parenLevel--;
+    this.outdent();
+    this.print_token(token);
+  } else if (this._insideScssMap) {
+    this._insideScssMap = false;
+    // Align ')' with the variable, then let the semicolon or brace end the declaration.
+    this.outdent();
+    this._output.add_new_line();
+    this.print_token(token);
+    this.indent();
+  } else {
+    this.print_token(token);
+  }
+};
+
+Beautifier.prototype.handle_comma = function(token) {
+  var next = this._tokens.peek();
+  this.print_token(token);
+  if (this._bracketLevel > 0 && !next.newlines) {
+    // Inside [...] (Tailwind arbitrary values, SCSS lists) with no newline after
+    // the comma: keep one space if the source had whitespace, otherwise none.
+    this.skip_whitespace(false);
+    if (next.full_whitespace_before) {
+      this._output.space_before_token = true;
+    }
+  } else {
+    this.skip_whitespace(true);
+    if (this._options.selector_separator_newline && (!this._insidePropertyValue || this._insideScssMap) &&
+      this._parenLevel === 0 && !this._insideNonNestedAtRule) {
+      this._output.add_new_line();
+    } else {
+      this._output.space_before_token = true;
+    }
+  }
+};
+
+Beautifier.prototype.handle_operator = function(token) {
+  var next = this._tokens.peek();
+  if (this._parenLevel > 0 && (token.text === '>' || token.text === '<') &&
+    next.type === TOKEN.EQUALS && !next.full_whitespace_before) {
+    // Media query range operator: >= or <=
+    // Ensure a single space before and after the operator
+    this._output.space_before_token = true;
+    this.print_token(token);
+    this.print_token(this._tokens.next());
+    this.skip_whitespace(false);
+    this._output.space_before_token = true;
+  } else if ((token.text === '>' || token.text === '+' || token.text === '~') &&
+    !this._insidePropertyValue && this._parenLevel === 0 &&
+    // "~=" and ">=" are not combinators
+    !(next.type === TOKEN.EQUALS && !next.full_whitespace_before)) {
+    // handle combinator spacing
+    // QUIRK: ">" may also be a comparison, so "$a > 2" becomes "$a >2" without
+    // space_around_combinator
+    if (this._options.space_around_combinator) {
+      this._output.space_before_token = true;
+      this.print_token(token);
+      this._output.space_before_token = true;
+    } else {
+      this.print_token(token);
+      // squash extra whitespace
+      this.skip_whitespace(false);
+    }
+  } else if (this._bracketLevel > 0 && '~|^$*'.indexOf(token.text) !== -1 &&
+    next.type === TOKEN.EQUALS && !next.full_whitespace_before) {
+    // attribute selector operator: no space before it, handle_equals removes the one after
+    this._output.space_before_token = false;
+    this.print_token(token);
+  } else {
+    this.handle_word(token);
+  }
+};
+
+Beautifier.prototype.handle_equals = function(token) {
+  // no whitespace before or after
+  this.print_token(token);
+
+  // scss comparison operators (==, !=, <=, >=) keep the space after them
+  var previous = token.previous;
+  if (previous.type !== TOKEN.EQUALS && previous.type !== TOKEN.EXCLAMATION &&
+    previous.text !== '<' && previous.text !== '>') {
+    this.skip_whitespace(false);
+  }
+};
+
+Beautifier.prototype.handle_exclamation = function(token) {
+  // !important
+  // QUIRK: a space after it is kept, as in "! important"
+  this._output.space_before_token = true;
+  this.print_token(token);
+};
+
+Beautifier.prototype.handle_word = function(token) {
+  this.add_space_after_string();
+  this.preserve_single_space();
+  this.print_token(token);
+  this.preserve_grid_row();
+};
+
+// Grid templates have one row on each line
+Beautifier.prototype.preserve_grid_row = function() {
+  if (this._insideNonSemiColonValues && this._tokens.peek().full_whitespace_before.charAt(0) === '\n') {
+    this._output.add_new_line();
+  }
 };
 
 module.exports.Beautifier = Beautifier;
