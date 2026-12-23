@@ -399,15 +399,9 @@ function parse(token_stream, options, has_preserved) {
       tokens[position + 1].text === '}' && !tokens[position + 1].comments_before);
   }
 
-  // Where `{` goes at the start of an item in brackets.
-  function break_before_item(last) {
-    if (is_inline()) {
-      return undefined;
-    }
-    if (options.brace_style === 'expand') {
-      return 'require';
-    }
-    return last === ',' || options.brace_style === 'none' ? undefined : 'forbid';
+  // Whether `{` stays on the line, whatever the source had.
+  function is_collapsed() {
+    return options.brace_style !== 'expand' && options.brace_style !== 'none' && !is_inline();
   }
 
   // A lone newline inside `{}` is dropped, but blank lines are kept.
@@ -458,7 +452,7 @@ function parse(token_stream, options, has_preserved) {
     const children = [take(space_before, undefined, 'open')];
     let row_end = '';
     while (!is_closer(current)) {
-      const item = expression('item');
+      const item = expression('item', kind);
       // Rows of a nested array always get their own lines.
       if (kind === 'array' && item.length && item[0].kind === 'array' && item[0].children &&
         (children.length === 1 || row_end === ']' || row_end === '}')) {
@@ -488,7 +482,7 @@ function parse(token_stream, options, has_preserved) {
 
   // A flat run of operands and operators. The whole run gets one indent,
   // whatever the precedence, so there is nothing to gain from nesting.
-  function expression(context) {
+  function expression(context, list_kind) {
     const nodes = [];
     const start = position;
     const is_statement = context === 'statement' || context === 'member';
@@ -496,6 +490,7 @@ function parse(token_stream, options, has_preserved) {
     const is_declaration = is_statement && declarations.has(current.text);
     const has_body = context === 'member' || body_words.has(current.text);
     let is_class = false;
+    let needs_body = false; // after `function` or `class`, until the `{`
     let after_label = false; // `previous` is a `:` that is not part of `?:`
     let previous;
     let is_operand = false; // whether `previous` ends an operand
@@ -517,6 +512,12 @@ function parse(token_stream, options, has_preserved) {
         (is_statement && previous && ends_statement(token, previous, is_operand, has_body))) {
         break;
       }
+      // Without a `;`, in `let a\n[b] = c` and `a = b()\n{ ... }`.
+      if (is_statement && previous && token.newlines && is_operand && !has_body && (
+          (text === '[' && is_declaration && !assigned) ||
+          (type === TOKEN.START_BLOCK && previous.type === TOKEN.END_EXPR && assigned && !needs_body))) {
+        break;
+      }
       if (previous && is_list && (type === TOKEN.UNKNOWN || previous.type === TOKEN.UNKNOWN)) {
         break;
       }
@@ -529,7 +530,11 @@ function parse(token_stream, options, has_preserved) {
         if (!is_statement) {
           break;
         }
-        nodes.push(take(true, undefined, 'separator', is_declaration && assigned ? 'declaration' : 'comma'));
+        const comma = take(true, undefined, 'separator', is_declaration && assigned ? 'declaration' : 'comma');
+        if (options.comma_first && at_word('function')) {
+          comma.breakBefore = 'require';
+        }
+        nodes.push(comma);
         assigned = is_operand = glued = false;
       } else if (type === TOKEN.EQUALS) {
         const equals = take(true, undefined, 'separator', 'assign');
@@ -561,7 +566,9 @@ function parse(token_stream, options, has_preserved) {
         }
         if (text === ':' && ternary_depth === 0) {
           const colon = take(false, 'forbid');
-          colon.breakAfter = 'forbid';
+          if (!at_text('{') || options.brace_style !== 'expand' || is_inline()) {
+            colon.breakAfter = 'forbid';
+          }
           after_label = is_statement;
           nodes.push(colon);
         } else {
@@ -580,8 +587,14 @@ function parse(token_stream, options, has_preserved) {
         if ((previous && previous.type === TOKEN.EQUALS) || last === 'return' || last === 'throw') {
           brace_break = 'forbid';
         } else if (context === 'item' && !previous) {
-          brace_break = break_before_item(tokens[start - 1].text);
+          const after_comma = tokens[start - 1].text === ',';
+          if (is_collapsed() && !(after_comma && (list_kind === 'array' || current.comments_before))) {
+            brace_break = 'forbid';
+          }
+        } else if (last === '=>' && is_collapsed()) {
+          brace_break = 'forbid';
         }
+        needs_body = false;
         is_method = context === 'property' && last === ')';
         nodes.push(brace(is_object ? 'object' : 'block', brace_break, is_class));
         is_class = false;
@@ -589,7 +602,8 @@ function parse(token_stream, options, has_preserved) {
         glued = false;
       } else if (type === TOKEN.START_EXPR) {
         const kind = text !== '[' ? 'call' : is_operand ? 'index' : 'array';
-        const is_named = context === 'member' && nodes.length === 1 && word_operators.has(last); // `in() {}`
+        const is_named = text === '(' && (context === 'member' || context === 'property') && nodes.length === 1 &&
+          (word_operators.has(last) || previous.type === TOKEN.RESERVED); // `in() {}`
         const follows = is_operand || is_named || call_words.has(last) || (last === '*' && !is_operand && nodes.length > 1 && nodes[nodes.length - 1].breakBefore === 'forbid');
         const spaced = text === '(' && space_after_function(last, context, assigned);
         nodes.push(bracket(kind, spaced || (!glued && !follows), follows ? 'forbid' : break_before));
@@ -600,13 +614,14 @@ function parse(token_stream, options, has_preserved) {
           nodes.push(take(true, undefined, 'separator', 'declarationWord'));
         } else {
           // In `a, function() {}` outside brackets, the function gets a new line.
-          const starts_line = is_statement && text === 'function' && last === ',';
+          const starts_line = is_statement && text === 'function' && last === ',' && !options.comma_first;
           const is_tagged = is_operand && text[0] === '`' && !token.newlines && !token.whitespace_before;
           nodes.push(take(!is_tagged && (!glued || text === 'function'), starts_line ? 'require' : break_before));
         }
         if (type === TOKEN.RESERVED && text === 'class' && last !== '.' && !at_text(':')) {
           is_class = true;
         }
+        needs_body = needs_body || text === 'function' || text === 'class';
         glued = false;
         is_operand = type !== TOKEN.RESERVED || last === '.' || value_words.has(text) ||
           (name_words.has(text) && (previous !== undefined || context !== 'property'));

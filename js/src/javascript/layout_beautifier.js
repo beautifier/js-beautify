@@ -32,7 +32,7 @@ function create_settings(options, first_indent = '') {
   const before = {
     break: options.brace_style === 'expand' ? 'always' : 'never',
     flat: ' ',
-    preserve: options.brace_style === 'none',
+    preserve: ['expand', 'none'].includes(options.brace_style) && preserve,
     indent: 'ifIndented'
   };
 
@@ -46,7 +46,7 @@ function create_settings(options, first_indent = '') {
     declarationWord: { after: fill(' ') },
     semicolon: { before: never(), after: never(' ') },
     assign: { before: never(' '), after: fill(' ') },
-    arrow: { before: never(' '), after: never(' ') },
+    arrow: { before: never(' '), after: fill(' ') },
     dot: { before: { ...fill(), ...unindent }, after: never() },
     callDot: { before: { ...call_dot, ...unindent }, after: never() },
     otherOperator: { before: { ...never(' '), preserve }, after: fill(' ') },
@@ -65,8 +65,16 @@ function create_settings(options, first_indent = '') {
     beforeClose: { ...never(inside), preserve: preserve && 'ifBroken' }
   };
   const empty = { ...never(), preserve };
-  const block = { empty, before, afterOpen: always(''), between: always(), beforeClose: always('') };
-  const inline = { empty, before: never(' '), afterOpen: never(' '), between: never(' '), beforeClose: never(' ') };
+  const beforeOverrides = options.brace_style === 'expand';
+  const block = { empty, before, beforeOverrides, afterOpen: always(''), between: always(), beforeClose: always('') };
+  const unless_multiline = { break: 'ifMultiline', flat: ' ' };
+  const inline = {
+    empty,
+    before: never(' '),
+    afterOpen: unless_multiline,
+    between: unless_multiline,
+    beforeClose: unless_multiline
+  };
 
   return {
     width: options.wrap_line_length || Infinity,
@@ -82,6 +90,7 @@ function create_settings(options, first_indent = '') {
       object: {
         empty,
         before,
+        beforeOverrides,
         afterOpen: always(''),
         between: { break: 'always', preserve },
         beforeSeparator: declaration.before,
@@ -89,7 +98,7 @@ function create_settings(options, first_indent = '') {
         beforeClose: always('')
       },
       inlineBlock: inline,
-      inlineObject: { ...inline, beforeSeparator: never(), afterSeparator: never(' ') },
+      inlineObject: { ...inline, beforeSeparator: never(), afterSeparator: unless_multiline },
       call: list,
       // Keeps the code inside `if (...)` apart from the code in its body.
       head: { ...list, alwaysIndent: true },
@@ -102,7 +111,7 @@ function create_settings(options, first_indent = '') {
       caseWithBlock: { between: always(), indent: 0 },
       caseLabel: { separators },
       property: { separators },
-      item: { separators, indentMode: 'merged' },
+      item: { separators, indentMode: 'merged', breaksParent: true },
       bodyStatement: { separators, indentMode: 'merged' },
       clause: { between: { break: 'fill', preserve } },
       if: { indent: 0, between: { break: 'never', flat: ' ', preserve } },

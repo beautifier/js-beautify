@@ -7,8 +7,12 @@ class LaidOutBlock {
     constructor(block, settings, parent, leaves, gapBefore) {
         this.children = [];
         this.gaps = []; // may be fewer than the children: see Gap
-        // True if one of this block's own gaps broke.
+        // True if one of this block's own gaps broke, other than those that do not
+        // count: see GapStyle.indent. Or if a block inside did, with breaksParent.
         this.isBroken = false;
+        // True if any gap in this block broke. Covers the blocks inside it only if
+        // the root's hasOuterEffects is set.
+        this.hasBreak = false;
         // True if one of them was a gap that indents. Only then does the block add
         // its indent, unless the style has alwaysIndent.
         this.isIndented = false;
@@ -20,6 +24,8 @@ class LaidOutBlock {
         this.parent = parent;
         this.root = parent ? parent.root : this;
         this.hasSharedIndent = !parent && Object.values(settings.styles).some(style => style.indentMode === 'shared');
+        this.hasOuterEffects = !parent && Object.values(settings.styles).some(style => style.breaksParent ||
+            Object.values(style).some(value => value?.break === 'ifMultiline'));
         this.position = parent ? parent.gaps.length : 0;
         this.depth = parent ? parent.depth + 1 : 0;
         this.forbid = block.breakInside === 'forbid' || (parent?.forbid ?? false);
@@ -53,8 +59,7 @@ class LaidOutBlock {
     // True if any newline falls inside this block. A block where this is false
     // is what a line-based printer would call a line, or part of one.
     get isMultiline() {
-        return this.isBroken ||
-            this.gaps.some(gap => gap.next.commentsBefore?.some(c => c.text.includes('\n'))) ||
+        return this.gaps.some(gap => gap.broken || gap.next.commentsBefore?.some(c => c.text.includes('\n'))) ||
             this.children.some(c => c instanceof LaidOutBlock ? c.isMultiline : c.text.includes('\n'));
     }
     // The indent for lines that start directly inside this block.
@@ -136,7 +141,7 @@ class LaidOutBlock {
         const flat = next.spaceBefore === 'require' ? ' ' : style.flat ?? (next.spaceBefore ? ' ' : '');
         const mustBreak = !forbidden && (required || rule === 'always' ||
             (style.preserve === true && (hasNewline(next) || this.newlineAcrossSeparator(siblings, i))));
-        const followsBreaks = rule === 'ifBroken' || !!style.alsoIfBroken ||
+        const followsBreaks = rule === 'ifBroken' || rule === 'ifMultiline' || !!style.alsoIfBroken ||
             (style.preserve === 'ifBroken' && hasNewline(next));
         // Not 'group': another gap in the block can make it break.
         const canNeverBreak = forbidden || (!followsBreaks &&
@@ -168,6 +173,11 @@ class LaidOutBlock {
         return gap;
     }
     gapStyle(previous, previousRole, next, nextRole) {
+        for (let node = next; isBlock(node); node = node.children[0]) {
+            const style = this.settings.styles[node.kind];
+            if (style?.beforeOverrides)
+                return style.before;
+        }
         if (nextRole === 'close') {
             if (previousRole !== 'open')
                 return this.style.beforeClose;
@@ -203,7 +213,7 @@ class LaidOutBlock {
             role(siblings[left]) === 'open' || role(siblings[right]) === 'close') {
             return false;
         }
-        const style = this.separatorStyle(siblings[separator], isBefore ? 'after' : 'before');
+        const style = this.gapStyle(siblings[left], role(siblings[left]), siblings[right], role(siblings[right]));
         const next = firstToken(siblings[right]);
         return !style?.preserve && !style?.alsoIfBroken && (style?.break ?? 'never') === 'never' &&
             !next.commentsBefore?.length && hasNewline(next);
@@ -222,7 +232,9 @@ function canBreak(gap) {
 function breakGap(gap) {
     const { owner } = gap;
     gap.broken = true;
-    owner.isBroken = true;
+    owner.hasBreak = true;
+    if (gap.style.indent !== 'ifIndented' || indents(gap))
+        owner.isBroken = true;
     const startsIndent = !owner.isIndented && indents(gap);
     if (startsIndent)
         owner.isIndented = true;
@@ -231,7 +243,8 @@ function breakGap(gap) {
         owner.root.indentVersion++;
 }
 function indents(gap) {
-    return (gap.style.indent ?? true) === true;
+    const { indent = true } = gap.style;
+    return indent === true || (indent === 'ifIndented' && !!gap.next.commentsBefore?.length);
 }
 function layout(root, settings) {
     const leaves = [];
@@ -257,12 +270,18 @@ function layout(root, settings) {
                 gap.followsBreaks = true;
         }
         // Starting again from the same breaks would give the same result. An
-        // 'ifBroken' gap only follows the others.
-        if (leaves.every(gap => gap.fixed || !gap.broken || gap.style.break === 'ifBroken'))
+        // 'ifBroken' or 'ifMultiline' gap only follows the others.
+        if (leaves.every(gap => gap.fixed || !gap.broken || gap.style.break === 'ifBroken' || gap.style.break === 'ifMultiline')) {
             return result;
+        }
         for (const owner of owners) {
-            owner.isBroken = false;
             owner.isIndented = owner.style.alwaysIndent ?? false;
+            // A block can count as broken without having any gaps: see breaksParent.
+            let block = owner;
+            do {
+                block.isBroken = block.hasBreak = false;
+                block = block.parent;
+            } while (block && result.hasOuterEffects);
         }
         result.indentVersion++;
         for (const gap of leaves) {
@@ -282,34 +301,55 @@ function fit(leaves, settings) {
         if (!choice)
             return;
         const { owner } = choice;
-        const { isBroken: wasBroken, isIndented: wasIndented } = owner;
+        const { isBroken: wasBroken, hasBreak: hadBreak, isIndented: wasIndented } = owner;
         breakGap(choice);
         // A break can only affect the block that owns it: its indent, and the gaps
         // that break together. Lines before that block are already done, so go back
         // no further than the line it starts on.
-        const brokeMore = (!wasBroken || choice.style.break === 'group') && breakTogether(owner);
-        const changed = brokeMore || owner.isIndented !== wasIndented;
-        start = changed ? owner.firstLeaf : choice.index - 1;
+        const outermost = !wasBroken || !hadBreak || choice.style.break === 'group' ? breakTogether(owner) : null;
+        const changed = outermost ?? (owner.isIndented !== wasIndented ? owner : null);
+        start = changed ? changed.firstLeaf : choice.index - 1;
         while (start > 0 && !leaves[start].broken)
             start--;
     }
 }
+// Breaks the gaps that follow from others in a block having broken, there and
+// further out. Returns the outermost block where it broke more, if any.
+function breakTogether(owner) {
+    if (!owner.hasBreak)
+        return null;
+    let outermost = breakFollowers(owner) ? owner : null;
+    if (!owner.root.hasOuterEffects)
+        return outermost;
+    for (let block = owner; block.parent; block = block.parent) {
+        const { parent } = block;
+        parent.hasBreak = true;
+        if (block.isBroken && block.style.breaksParent)
+            parent.isBroken = true;
+        if (breakFollowers(parent))
+            outermost = parent;
+    }
+    return outermost;
+}
 // If one 'group' gap in a block breaks, for any reason, they all do. Returns
 // whether this broke any more gaps.
-function breakTogether(owner) {
-    if (!owner.isBroken)
-        return false;
-    const groupBroke = owner.gaps.some(gap => gap.style.break === 'group' &&
-        (gap.broken || (gap.followsBreaks && !gap.forbidden)));
+function breakFollowers(owner) {
     let changed = false;
-    for (const gap of owner.gaps) {
-        if (gap.broken || gap.forbidden)
-            continue;
-        if (gap.followsBreaks || (groupBroke && gap.style.break === 'group')) {
+    function breakWhere(follows) {
+        for (const gap of owner.gaps) {
+            if (gap.broken || gap.forbidden || !follows(gap))
+                continue;
             breakGap(gap);
             changed = true;
         }
     }
+    if (owner.root.hasOuterEffects)
+        breakWhere(gap => gap.style.break === 'ifMultiline');
+    if (!owner.isBroken)
+        return changed;
+    const groupBroke = owner.gaps.some(gap => gap.style.break === 'group' &&
+        (gap.broken || (gap.followsBreaks && !gap.forbidden)));
+    breakWhere(gap => gap.followsBreaks || (groupBroke && gap.style.break === 'group'));
     return changed;
 }
 class Printer {
