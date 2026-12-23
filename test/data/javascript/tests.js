@@ -446,6 +446,56 @@ exports.test_data = {
         }
       ]
     }, {
+      name: "Generator methods and computed names after other class members - (#1594)",
+      description: "They start on a new line, with the indentation of all other members",
+      tests: [{
+          comment: 'Issue #1594',
+          unchanged: [
+            'class Test {',
+            '    constructor(n) {',
+            '        this.n = n;',
+            '    }',
+            '    *[Symbol.iterator]() {',
+            '        yield this.n;',
+            '    }',
+            '}'
+          ]
+        },
+        {
+          unchanged: [
+            'export default class extends foo.bar(Baz) {',
+            '    get a() {}',
+            '    * b() {}',
+            '    [c]() {',
+            '        d();',
+            '    }',
+            '    [Symbol.toStringTag] = "Baz";',
+            '    static {}',
+            '    [e]() {}',
+            '}'
+          ]
+        },
+        {
+          input: 'class A { a() {} *b() {} [c]() {} *[d]() {}; *e() {} }',
+          output: [
+            'class A {',
+            '    a() {}',
+            '    * b() {}',
+            '    [c]() {}',
+            '    *[d]() {};',
+            '    * e() {}',
+            '}'
+          ]
+        },
+        {
+          comment: 'not a class member',
+          unchanged: [
+            'foo = function() {}',
+            '    [bar]()'
+          ]
+        }
+      ]
+    }, {
       name: "End With Newline",
       description: "",
       matrix: [{

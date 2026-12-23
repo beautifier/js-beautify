@@ -154,6 +154,28 @@ def is_qml_property_declaration(token):
     )
 
 
+# True for the members of a class: class A<T> extends b.c(D) implements E, F { MEMBERS }
+def is_in_class_body(token):
+    if token.parent is None or token.parent.text != "{":
+        return False
+
+    token = token.parent.previous
+    while not reserved_word(token, "class"):
+        if token.text == ")" and token.opened is not None:
+            token = token.opened.previous
+        elif token.text != ":" and token.type in [
+            TOKEN.WORD,
+            TOKEN.RESERVED,
+            TOKEN.DOT,
+            TOKEN.COMMA,
+            TOKEN.OPERATOR,
+        ]:
+            token = token.previous
+        else:
+            return False
+    return True
+
+
 _special_word_set = frozenset(
     [
         "case",
@@ -547,6 +569,21 @@ class Beautifier:
         else:
             return False
 
+    # Handles the line break before * or [ if it starts a new class member after a method,
+    # and returns False if it does not.
+    def start_of_class_member(self, current_token):
+        if (
+            self._flags.last_token.type != TOKEN.END_BLOCK
+            or self._previous_flags.mode != MODE.BlockStatement
+            or not is_in_class_body(current_token)
+        ):
+            return False
+        if self._previous_flags.inline_frame and not current_token.newlines:
+            self._output.space_before_token = True
+        else:
+            self.print_newline()
+        return True
+
     def handle_start_expr(self, current_token):
         if self.start_of_statement(current_token):
             # The conditional starts the statement if appropriate.
@@ -689,6 +726,9 @@ class Beautifier:
             or self._flags.last_token.type == TOKEN.START_BLOCK
         ):
             self.print_newline()
+        elif self.start_of_class_member(current_token):
+            # [a]() {} or [a] = 1 after a method
+            pass
         elif (
             self._flags.last_token.type
             in [TOKEN.END_EXPR, TOKEN.START_EXPR, TOKEN.END_BLOCK, TOKEN.COMMA]
@@ -1533,7 +1573,10 @@ class Beautifier:
                 return
 
         if isGeneratorAsterisk:
-            self.allow_wrap_or_preserved_newline(current_token)
+            if self._flags.last_token.type == TOKEN.SEMICOLON:
+                self.print_newline()
+            elif not self.start_of_class_member(current_token):
+                self.allow_wrap_or_preserved_newline(current_token)
             space_before = False
             next_token = self._tokens.peek()
             space_after = next_token and next_token.type in [TOKEN.WORD, TOKEN.RESERVED]

@@ -71,6 +71,25 @@ function is_qml_property_declaration(token) {
     property.text === 'property' &&
     (property.newlines > 0 || in_array(property.previous.text, ['', ';', '{', '}', 'readonly', 'default', 'required']));
 }
+
+// True for the members of a class: class A<T> extends b.c(D) implements E, F { MEMBERS }
+function is_in_class_body(token) {
+  if (!token.parent || token.parent.text !== '{') {
+    return false;
+  }
+  token = token.parent.previous;
+  while (!reserved_word(token, 'class')) {
+    if (token.text === ')' && token.opened) {
+      token = token.opened.previous;
+    } else if (token.text !== ':' && in_array(token.type, [TOKEN.WORD, TOKEN.RESERVED, TOKEN.DOT, TOKEN.COMMA, TOKEN.OPERATOR])) {
+      token = token.previous;
+    } else {
+      return false;
+    }
+  }
+  return true;
+}
+
 // Unsure of what they mean, but they work. Worth cleaning up in future.
 var special_words = ['case', 'return', 'do', 'if', 'throw', 'else', 'await', 'break', 'continue', 'async'];
 
@@ -548,6 +567,21 @@ Beautifier.prototype.start_of_statement = function(current_token) {
   return false;
 };
 
+// Handles the line break before * or [ if it starts a new class member after a method,
+// and returns false if it does not.
+Beautifier.prototype.start_of_class_member = function(current_token) {
+  if (this._flags.last_token.type !== TOKEN.END_BLOCK || this._previous_flags.mode !== MODE.BlockStatement ||
+    !is_in_class_body(current_token)) {
+    return false;
+  }
+  if (this._previous_flags.inline_frame && !current_token.newlines) {
+    this._output.space_before_token = true;
+  } else {
+    this.print_newline();
+  }
+  return true;
+};
+
 Beautifier.prototype.handle_start_expr = function(current_token) {
   // The conditional starts the statement if appropriate.
   if (!this.start_of_statement(current_token)) {
@@ -659,6 +693,8 @@ Beautifier.prototype.handle_start_expr = function(current_token) {
 
   if (this._flags.last_token.text === ';' || this._flags.last_token.type === TOKEN.START_BLOCK) {
     this.print_newline();
+  } else if (this.start_of_class_member(current_token)) {
+    // [a]() {} or [a] = 1 after a method
   } else if (this._flags.last_token.type === TOKEN.END_EXPR || this._flags.last_token.type === TOKEN.START_EXPR || this._flags.last_token.type === TOKEN.END_BLOCK || this._flags.last_token.text === '.' || this._flags.last_token.type === TOKEN.COMMA) {
     // do nothing on (( and )( and ][ and ]( and .(
     // TODO: Consider whether forcing this is required.  Review failing tests when removed.
@@ -1345,7 +1381,11 @@ Beautifier.prototype.handle_operator = function(current_token) {
   }
 
   if (isGeneratorAsterisk) {
-    this.allow_wrap_or_preserved_newline(current_token);
+    if (this._flags.last_token.type === TOKEN.SEMICOLON) {
+      this.print_newline();
+    } else if (!this.start_of_class_member(current_token)) {
+      this.allow_wrap_or_preserved_newline(current_token);
+    }
     space_before = false;
     var next_token = this._tokens.peek();
     space_after = next_token && in_array(next_token.type, [TOKEN.WORD, TOKEN.RESERVED]);
