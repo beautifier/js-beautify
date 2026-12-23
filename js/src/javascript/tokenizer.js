@@ -70,6 +70,12 @@ var number_pattern = /0[xX][0123456789abcdefABCDEF_]*n?|0[oO][01234567_]*n?|0[bB
 
 var digit = /[0-9]/;
 
+// Since ES2019, U+2028 and U+2029 are allowed unescaped in string literals and
+// are part of the value of template literals, so only CR and LF end a string
+// or are normalized inside one.
+var string_newline = /[\n\r]/;
+var all_string_line_breaks = /\r\n|[\n\r]/g;
+
 // Dot "." must be distinguished from "..." and decimal
 var dot_pattern = /[^\d\.]/;
 
@@ -106,7 +112,7 @@ var Tokenizer = function(input_string, options) {
   BaseTokenizer.call(this, input_string, options);
 
   this._patterns.whitespace = this._patterns.whitespace.matching(
-    /\u00A0\u1680\u180e\u2000-\u200a\u202f\u205f\u3000\ufeff/.source,
+    /\u00A0\u1680\u2000-\u200a\u202f\u205f\u3000\ufeff/.source,
     /\u2028\u2029/.source);
 
   var pattern_reader = new Pattern(this._input);
@@ -127,8 +133,8 @@ var Tokenizer = function(input_string, options) {
     include: pattern_reader.starting_with(/#include/).until_after(acorn.lineBreak),
     shebang: pattern_reader.starting_with(/#!/).until_after(acorn.lineBreak),
     xml: pattern_reader.matching(/[\s\S]*?<(\/?)([-a-zA-Z:0-9_.]+|{[^}]+?}|!\[CDATA\[[^\]]*?\]\]|)(\s*{[^}]+?}|\s+[-a-zA-Z:0-9_.]+|\s+[-a-zA-Z:0-9_.]+\s*=\s*('[^']*'|"[^"]*"|{([^{}]|{[^}]+?})+?}))*\s*(\/?)\s*>/),
-    single_quote: templatable.until(/['\\\n\r\u2028\u2029]/),
-    double_quote: templatable.until(/["\\\n\r\u2028\u2029]/),
+    single_quote: templatable.until(/['\\\n\r]/),
+    double_quote: templatable.until(/["\\\n\r]/),
     template_text: templatable.until(/[`\\$]/),
     template_expression: templatable.until(/[`}\\]/)
   };
@@ -167,6 +173,7 @@ Tokenizer.prototype._get_next_token = function(previous_token, open_token) { // 
 
   token = token || this._read_non_javascript(c);
   token = token || this._read_string(c);
+  token = token || this._read_pair(c, this._input.peek(1)); // Issue #2062 hack for record type '#{'
   token = token || this._read_word(previous_token);
   token = token || this._read_singles(c);
   token = token || this._read_comment(c);
@@ -220,6 +227,19 @@ Tokenizer.prototype._read_singles = function(c) {
   }
 
   if (token) {
+    this._input.next();
+  }
+  return token;
+};
+
+Tokenizer.prototype._read_pair = function(c, d) {
+  var token = null;
+  if (c === '#' && d === '{') {
+    token = this._create_token(TOKEN.START_BLOCK, c + d);
+  }
+
+  if (token) {
+    this._input.next();
     this._input.next();
   }
   return token;
@@ -345,7 +365,7 @@ Tokenizer.prototype._read_string = function(c) {
       resulting_string += this._input.next();
     }
 
-    resulting_string = resulting_string.replace(acorn.allLineBreaks, '\n');
+    resulting_string = resulting_string.replace(all_string_line_breaks, '\n');
 
     return this._create_token(TOKEN.STRING, resulting_string);
   }
@@ -353,11 +373,38 @@ Tokenizer.prototype._read_string = function(c) {
   return null;
 };
 
+Tokenizer.prototype._is_postfix_increment = function(operator_token) {
+  // postfix only if the token before ends an operand: identifier, ")" or "]".
+  // No line break is allowed before a postfix operator, so "a\n++/re/" is a prefix use.
+  var before = operator_token.previous;
+  if (!before || operator_token.newlines > 0) {
+    return false;
+  }
+  if (before.type === TOKEN.WORD) {
+    return true;
+  }
+  if (before.type === TOKEN.END_EXPR) {
+    if (before.text === ']') {
+      return true;
+    }
+    // the ")" closing "if (...)", "while (...)", "for (...)" is followed by a statement, not an operator
+    return before.text === ')' && !(before.opened && before.opened.previous &&
+      before.opened.previous.type === TOKEN.RESERVED && in_array(before.opened.previous.text, ['if', 'while', 'for']));
+  }
+  return false;
+};
+
 Tokenizer.prototype._allow_regexp_or_xml = function(previous_token) {
   // regex and xml can only appear in specific locations during parsing
+  // A postfix "++" or "--" ends an operand, so a following "<" or "/" is an operator.
+  // A prefix "++" or "--" is followed by an operand, so a regex or xml literal may follow it.
+  if (previous_token.type === TOKEN.OPERATOR && (previous_token.text === '++' || previous_token.text === '--') &&
+    this._is_postfix_increment(previous_token)) {
+    return false;
+  }
   return (previous_token.type === TOKEN.RESERVED && in_array(previous_token.text, ['return', 'case', 'throw', 'else', 'do', 'typeof', 'yield'])) ||
     (previous_token.type === TOKEN.END_EXPR && previous_token.text === ')' &&
-      previous_token.opened.previous.type === TOKEN.RESERVED && in_array(previous_token.opened.previous.text, ['if', 'while', 'for'])) ||
+      previous_token.opened && previous_token.opened.previous.type === TOKEN.RESERVED && in_array(previous_token.opened.previous.text, ['if', 'while', 'for'])) ||
     (in_array(previous_token.type, [TOKEN.COMMENT, TOKEN.START_EXPR, TOKEN.START_BLOCK, TOKEN.START,
       TOKEN.END_BLOCK, TOKEN.OPERATOR, TOKEN.EQUALS, TOKEN.EOF, TOKEN.SEMICOLON, TOKEN.COMMA
     ]));
@@ -470,6 +517,9 @@ function unescape_string(s) {
         matched = input_scan.match(/x([0-9A-Fa-f]{2})/g);
       } else if (input_scan.peek() === 'u') {
         matched = input_scan.match(/u([0-9A-Fa-f]{4})/g);
+        if (!matched) {
+          matched = input_scan.match(/u\{([0-9A-Fa-f]+)\}/g);
+        }
       } else {
         out += '\\';
         if (input_scan.hasNext()) {
@@ -493,7 +543,14 @@ function unescape_string(s) {
       } else if (escaped >= 0x00 && escaped < 0x20) {
         // leave 0x00...0x1f escaped
         out += '\\' + matched[0];
-        continue;
+      } else if (escaped === 0x2028 || escaped === 0x2029) {
+        // leave U+2028 LINE SEPARATOR and U+2029 PARAGRAPH SEPARATOR escaped.
+        // They are line terminators, and a raw one inside a string literal is
+        // not valid in older JavaScript (before ES2019) or in JSON-like contexts.
+        out += '\\' + matched[0];
+      } else if (escaped > 0x10FFFF) {
+        // If the escape sequence is out of bounds, keep the original sequence and continue conversion
+        out += '\\' + matched[0];
       } else if (escaped === 0x22 || escaped === 0x27 || escaped === 0x5c) {
         // single-quote, apostrophe, backslash - escape these
         out += '\\' + String.fromCharCode(escaped);
@@ -526,7 +583,7 @@ Tokenizer.prototype._read_string_recursive = function(delimiter, allow_unescaped
   while (this._input.hasNext()) {
     next = this._input.next();
     if (next === delimiter ||
-      (!allow_unescaped_newlines && acorn.newline.test(next))) {
+      (!allow_unescaped_newlines && string_newline.test(next))) {
       this._input.back();
       break;
     } else if (next === '\\' && this._input.hasNext()) {

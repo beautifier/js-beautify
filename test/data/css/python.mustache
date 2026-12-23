@@ -44,6 +44,7 @@ class CSSBeautifierTest(unittest.TestCase):
     def reset_options(self):
         false = False
         true = True
+        null = None
 
         default_options = cssbeautifier.default_options()
         default_options.indent_size = 4
@@ -64,6 +65,7 @@ class CSSBeautifierTest(unittest.TestCase):
 
         false = False
         true = True
+        null = None
 
 {{#groups}}{{#set_mustache_tags}}.{{/set_mustache_tags}}
         #============================================================
@@ -90,6 +92,13 @@ class CSSBeautifierTest(unittest.TestCase):
 
     {{/matrix}}
 {{#unset_mustache_tags}}.{{/unset_mustache_tags}}{{/groups}}
+
+    def testInvalidSelectorSeparator(self):
+        for value in ["invalid", " ", "none space"]:
+            options = cssbeautifier.default_options()
+            options.selector_separator = value
+            with self.assertRaisesRegex(ValueError, "selector_separator"):
+                cssbeautifier.beautify("a,b {}", options)
 
     def testNewline(self):
         self.reset_options()

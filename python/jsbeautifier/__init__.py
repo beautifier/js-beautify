@@ -1,4 +1,3 @@
-from __future__ import print_function
 import sys
 import os
 import platform
@@ -87,11 +86,8 @@ def beautify_file(file_name, opts=default_options()):
 
 
 def usage(stream=sys.stdout):
-
     print(
-        "jsbeautifier.py@"
-        + __version__
-        + """
+        "jsbeautifier.py@" + __version__ + """
 
 Javascript beautifier (https://beautifier.io/)
 
@@ -121,6 +117,9 @@ Output options:
  --quiet                           Suppress info about a file if nothing was changed.
  -r,  --replace                    Write output in-place, replacing input
  -o,  --outfile=FILE               Specify a file to output to (default stdout)
+      --check                      Only check if input is already beautified. Writes nothing,
+                                   lists inputs that would change, exits 1 if any would change
+                                   or a pattern matches no files
  -f,  --keep-function-indentation  Do not re-indent function bodies defined in var lines.
  -x,  --unescape-strings           Decode printable chars encoded in \\xNN notation.
  -X,  --e4x                        Pass E4X xml literals through untouched
@@ -132,7 +131,7 @@ Output options:
                                    NOTE: Line continues until next wrap point is found.
  -n,  --end-with-newline           End output with newline
  --indent-empty-lines              Keep indentation on empty lines
- --templating                      List of templating languages (auto,none,django,erb,handlebars,php,smarty) ["auto"] auto = none in JavaScript, all in html
+ --templating                      List of templating languages (auto,none,django,erb,handlebars,php,smarty,angular) ["auto"] auto = none in JavaScript, all in html
  --editorconfig                    Enable setting configuration from EditorConfig
 
 Rarely needed options:
@@ -156,7 +155,6 @@ Rarely needed options:
 
 
 def main():
-
     argv = sys.argv[1:]
 
     try:
@@ -165,6 +163,7 @@ def main():
             "f:s:c:e:o:rdEPjab:kil:xhtvXnCO:w:m:",
             [
                 "brace-style=",
+                "check",
                 "comma-first",
                 "disable-preserve-newlines",
                 "e4x",
@@ -192,7 +191,7 @@ def main():
                 "space-in-empty-paren",
                 "space-in-paren",
                 "stdin",
-                "templating",
+                "templating=",
                 "unescape-strings",
                 "usage",
                 "version",
@@ -210,6 +209,7 @@ def main():
 
     outfile_param = "stdout"
     replace = False
+    check = False
 
     for opt, arg in opts:
         if opt in ("--file", "-f"):
@@ -222,6 +222,8 @@ def main():
             outfile_param = arg
         elif opt in ("--replace", "-r"):
             replace = True
+        elif opt in ("--check",):
+            check = True
         elif opt in ("--indent-size", "-s"):
             js_options.indent_size = int(arg)
         elif opt in ("--indent-char", "-c"):
@@ -276,8 +278,18 @@ def main():
         elif opt in ("--help", "--usage", "-h"):
             return usage()
 
+    all_beautified = True
+
     try:
-        filepaths, replace = get_filepaths_from_params(filepath_params, replace)
+        unmatched = []
+        filepaths, replace = get_filepaths_from_params(
+            filepath_params, replace, unmatched if check else None
+        )
+        # --check must not silently pass when a pattern matches nothing.
+        # Keep going so the other inputs are still checked.
+        for pattern in unmatched:
+            print('--check: no files match pattern "' + pattern + '"', file=sys.stderr)
+            all_beautified = False
         for filepath in filepaths:
             if not replace:
                 outfile = outfile_param
@@ -287,6 +299,14 @@ def main():
             js_options = integrate_editorconfig_options(
                 filepath, js_options, outfile, "js"
             )
+
+            if check:
+                # --check never writes: compare the beautified output with the input
+                original = read_input(filepath)
+                pretty = beautify(original, js_options)
+                if not check_beautified_output(original, pretty, js_options, filepath):
+                    all_beautified = False
+                continue
 
             pretty = beautify_file(filepath, js_options)
 
@@ -304,6 +324,9 @@ def main():
 
     except Exception as ex:
         print(ex, file=sys.stderr)
+        return 1
+
+    if not all_beautified:
         return 1
 
     # Success

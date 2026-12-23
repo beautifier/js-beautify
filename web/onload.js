@@ -1,8 +1,8 @@
 /*jshint node:false, jquery:true, strict:false */
+/*global BeautifierEditor*/
 $(function() {
 
   read_settings_from_cookie();
-
   $.getJSON("./package.json", function(data) {
     $('#version-number').text('(v' + data.version + ')');
   });
@@ -12,33 +12,35 @@ $(function() {
   var textArea = $('#source')[0];
   $('#source').val(default_text);
 
-  if (the.use_codemirror && typeof CodeMirror !== 'undefined') {
+  if (the.use_codemirror && typeof BeautifierEditor !== 'undefined') {
 
-    the.editor = CodeMirror.fromTextArea(textArea, {
+    the.editor = BeautifierEditor.fromTextArea(textArea, {
       lineNumbers: true
     });
+
     set_editor_mode();
     the.editor.focus();
 
-    $('.CodeMirror').click(function() {
+    $(the.editor.getWrapperElement()).on('click', function() {
       if (the.editor.getValue() === default_text) {
         the.editor.setValue('');
       }
     });
   } else {
-    $('#source').bind('click focus', function() {
+    $('#source').on('click focus', function() {
       if ($(this).val() === default_text) {
         $(this).val('');
       }
-    }).bind('blur', function() {
+    }).on('blur', function() {
       if (!$(this).val()) {
         $(this).val(default_text);
       }
     });
   }
 
+  setPreferredColorScheme();
 
-  $(window).bind('keydown', function(e) {
+  $(window).on('keydown', function(e) {
     if ((e.ctrlKey || e.metaKey) && e.keyCode === 13) {
       beautify();
     }
@@ -48,10 +50,12 @@ $(function() {
     $(".submit em").text("(cmd-enter)");
   }
 
-  $('.submit').click(beautify);
-  $('select').change(beautify);
-  $(':checkbox').change(beautify);
-  $('#additional-options').change(beautify);
+  $('.submit').on('click', beautify);
+  $('select').on('change', beautify);
+  $(':checkbox').on('change', beautify);
+  $('#additional-options').on('change', beautify);
+
+
 
 
 });

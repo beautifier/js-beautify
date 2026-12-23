@@ -102,15 +102,13 @@ class TestOptions(unittest.TestCase):
 
     def test__get_selection_list(self):
         # should raise error with empty selection
-        with self.assertRaisesRegexp(
-            ValueError, "Selection list cannot" + " be empty."
-        ):
+        with self.assertRaisesRegex(ValueError, "Selection list cannot" + " be empty."):
             Options()._get_selection_list("a", [])
         # should raise error with invalid default
-        with self.assertRaisesRegexp(ValueError, "Invalid Default Value!"):
+        with self.assertRaisesRegex(ValueError, "Invalid Default Value!"):
             Options()._get_selection_list("a", ["a", "b"], ["c"])
         # should raise error with invalid option
-        with self.assertRaisesRegexp(
+        with self.assertRaisesRegex(
             ValueError, "^Invalid Option Value:" + " The option"
         ):
             Options({"a": ["c", "d"]})._get_selection_list("a", ["a", "b"], ["a", "b"])
@@ -120,13 +118,32 @@ class TestOptions(unittest.TestCase):
 
     def test__get_selection(self):
         # should raise error with multiple selection
-        with self.assertRaisesRegexp(
+        with self.assertRaisesRegex(
             ValueError, "^Invalid Option" + " Value: The option"
         ):
             Options({"a": ["a", "b"]})._get_selection("a", ["a", "b"], ["a"])
         # should return [\'a\'] as in option
         options = Options({"a": ["a"]})
         self.assertEqual(options._get_selection("a", ["a", "b"], ["a"]), "a")
+
+    def test_constructor_indent_with_tabs_normalization(self):
+        # should force indent_char to tab and normalize indent_size from 1 to 4
+        options = Options(
+            {"indent_char": " ", "indent_size": 1, "indent_with_tabs": True}
+        )
+        self.assertEqual(options.indent_char, "\t")
+        self.assertEqual(options.indent_size, 4)
+
+    def test_constructor_preserve_newlines_overrides_max(self):
+        # should force max_preserve_newlines to 0 when preserve_newlines is false
+        options = Options({"preserve_newlines": False, "max_preserve_newlines": 99})
+        self.assertEqual(options.preserve_newlines, False)
+        self.assertEqual(options.max_preserve_newlines, 0)
+
+    def test_constructor_wrap_line_length_falls_back_to_max_char(self):
+        # should use max_char for wrap_line_length when wrap_line_length is not set
+        options = Options({"max_char": 120})
+        self.assertEqual(options.wrap_line_length, 120)
 
 
 if __name__ == "__main__":

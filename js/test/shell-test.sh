@@ -64,6 +64,68 @@ test_cli_common()
         echo "[$CLI_SCRIPT_NAME $MISSING_FILE] Stdout should have no text."
         exit 1
     fi
+
+    # css selector_separator option (dashed and underscored forms)
+    if [ "$CLI_SCRIPT_NAME" = "css-beautify.js" ]; then
+        for SS_FLAG in --selector-separator --selector_separator; do
+            SS_OUT=$(echo 'a, b {}' | $CLI_SCRIPT $SS_FLAG none) || {
+                echo "[$CLI_SCRIPT_NAME $SS_FLAG none] Return code should be success."
+                exit 1
+            }
+            [ "$SS_OUT" = 'a,b {}' ] || {
+                echo "[$CLI_SCRIPT_NAME $SS_FLAG none] Output was not as expected: $SS_OUT"
+                exit 1
+            }
+        done
+        # the deprecated option is still accepted
+        SS_OUT=$(echo 'a,b {}' | $CLI_SCRIPT --no-selector_separator_newline) && [ "$SS_OUT" = 'a, b {}' ] || {
+            echo "[$CLI_SCRIPT_NAME --no-selector_separator_newline] Output was not as expected: $SS_OUT"
+            exit 1
+        }
+        echo 'a,b {}' | $CLI_SCRIPT --selector-separator invalid > /dev/null 2>&1 && {
+            echo "[$CLI_SCRIPT_NAME --selector-separator invalid] Return code for invalid value should be error."
+            exit 1
+        }
+    fi
+
+    # html element_brace_style option (dashed and underscored forms)
+    if [ "$CLI_SCRIPT_NAME" = "html-beautify.js" ]; then
+        EBS_INPUT='<div a="1" b="2" c="3">x</div>'
+        EBS_EXPECTED=$'<div a="1"\n     b="2"\n     c="3"\n>x</div>'
+        for EBS_FLAG in --element-brace-style --element_brace_style; do
+            EBS_OUT=$(echo "$EBS_INPUT" | $CLI_SCRIPT -A force-aligned $EBS_FLAG end-expand) || {
+                echo "[$CLI_SCRIPT_NAME $EBS_FLAG end-expand] Return code should be success."
+                exit 1
+            }
+            [ "$EBS_OUT" = "$EBS_EXPECTED" ] || {
+                echo "[$CLI_SCRIPT_NAME $EBS_FLAG end-expand] Output was not as expected: $EBS_OUT"
+                exit 1
+            }
+        done
+        # html space_before_self_closing_tag option (dashed and underscored forms)
+        SBS_INPUT='<img class="a" /><br /><img src=a />'
+        SBS_EXPECTED=$'<img class="a"/><br/><img src=a />'
+        for SBS_FLAG in --no-space-before-self-closing-tag --no-space_before_self_closing_tag; do
+            SBS_OUT=$(echo "$SBS_INPUT" | $CLI_SCRIPT $SBS_FLAG) || {
+                echo "[$CLI_SCRIPT_NAME $SBS_FLAG] Return code should be success."
+                exit 1
+            }
+            [ "$SBS_OUT" = "$SBS_EXPECTED" ] || {
+                echo "[$CLI_SCRIPT_NAME $SBS_FLAG] Output was not as expected: $SBS_OUT"
+                exit 1
+            }
+        done
+        SBS_OUT=$(echo "$SBS_INPUT" | $CLI_SCRIPT) || exit 1
+        [ "$SBS_OUT" = '<img class="a" /><br /><img src=a />' ] || {
+            echo "[$CLI_SCRIPT_NAME default] space before /> should be kept by default: $SBS_OUT"
+            exit 1
+        }
+
+        echo "$EBS_INPUT" | $CLI_SCRIPT --element-brace-style invalid > /dev/null 2>&1 && {
+            echo "[$CLI_SCRIPT_NAME --element-brace-style invalid] Return code for invalid value should be error."
+            exit 1
+        }
+    fi
 }
 
 setup_temp()
@@ -206,6 +268,28 @@ test_cli_js_beautify()
         echo $(cd $TEST_TEMP && $CLI_SCRIPT 'src/**/t*.js')
         cleanup 1
     fi
+
+    # A path that exists as-is should be used as a file, even if it looks like a glob (issue #2555).
+    # Use paths relative to $TEST_TEMP: Git Bash (MSYS) on Windows does not convert arguments that
+    # contain glob characters such as '[' to Windows paths, so an absolute POSIX path like
+    # /d/a/... would not exist for node there.
+    BRACKETS_DIR="brackets [123]"
+    mkdir -p "$TEST_TEMP/$BRACKETS_DIR"
+    cp $TEST_TEMP/js-beautify-n.js "$TEST_TEMP/$BRACKETS_DIR/file.js"
+    (cd "$TEST_TEMP" && $CLI_SCRIPT "$BRACKETS_DIR/file.js" -o "$BRACKETS_DIR/file_beautified.js" > /dev/null) || {
+        echo "[$CLI_SCRIPT_NAME \"$BRACKETS_DIR/file.js\"] Return code should be success for an existing path with glob characters."
+        cleanup 1
+    }
+
+    if [ ! -f "$TEST_TEMP/$BRACKETS_DIR/file_beautified.js" ]; then
+        echo "[$CLI_SCRIPT_NAME \"$BRACKETS_DIR/file.js\"] Output file was expected for an existing path with glob characters."
+        cleanup 1
+    fi
+
+    diff -q "$TEST_TEMP/$BRACKETS_DIR/file.js" "$TEST_TEMP/$BRACKETS_DIR/file_beautified.js" || {
+        echo "[$CLI_SCRIPT_NAME \"$BRACKETS_DIR/file.js\"] Output file was expected to match the (already beautified) input."
+        cleanup 1
+    }
 
     # EditorConfig related tests
     cp -r js/test/resources/editorconfig $TEST_TEMP/
@@ -417,6 +501,220 @@ test_cli_js_beautify()
     cleanup
 }
 
+test_cli_check()
+{
+    echo ----------------------------------------
+    echo Testing --check cli behavior...
+    JS_CLI=${1:-$SCRIPT_DIR/../bin/js-beautify.js}
+    CSS_CLI=${2:-$SCRIPT_DIR/../bin/css-beautify.js}
+    HTML_CLI=${3:-$SCRIPT_DIR/../bin/html-beautify.js}
+
+    setup_temp
+    mkdir -p $TEST_TEMP/check
+    printf 'function a(){return 1;}\n' > $TEST_TEMP/check/ugly.js
+    cp $TEST_TEMP/check/ugly.js $TEST_TEMP/ugly-original.js
+    # let the beautifier produce the "already beautified" file so the test does not depend on defaults
+    $JS_CLI -o $TEST_TEMP/check/clean.js $TEST_TEMP/ugly-original.js > /dev/null
+
+    $JS_CLI --check $TEST_TEMP/check/clean.js > $TEST_TEMP/out.txt || {
+        echo "[js-beautify --check clean.js] Return code should be success for a beautified file."
+        cleanup 1
+    }
+    if [ -s $TEST_TEMP/out.txt ]; then
+        cat $TEST_TEMP/out.txt
+        echo "[js-beautify --check clean.js] Stdout should be empty for a beautified file."
+        cleanup 1
+    fi
+
+    $JS_CLI --check $TEST_TEMP/check/ugly.js > $TEST_TEMP/out.txt && {
+        echo "[js-beautify --check ugly.js] Return code should be error for a file that is not beautified."
+        cleanup 1
+    }
+    grep -q "would beautify .*ugly.js" $TEST_TEMP/out.txt || {
+        cat $TEST_TEMP/out.txt
+        echo "[js-beautify --check ugly.js] Stdout should name the file that would be beautified."
+        cleanup 1
+    }
+    cmp -s $TEST_TEMP/check/ugly.js $TEST_TEMP/ugly-original.js || {
+        echo "[js-beautify --check ugly.js] File should not be modified."
+        cleanup 1
+    }
+
+    # several files normally implies --replace; --check must still not write anything
+    $JS_CLI --check $TEST_TEMP/check/clean.js $TEST_TEMP/check/ugly.js > $TEST_TEMP/out.txt && {
+        echo "[js-beautify --check clean.js ugly.js] Return code should be error when any file is not beautified."
+        cleanup 1
+    }
+    grep -q "clean.js" $TEST_TEMP/out.txt && {
+        cat $TEST_TEMP/out.txt
+        echo "[js-beautify --check clean.js ugly.js] Stdout should only list files that would be beautified."
+        cleanup 1
+    }
+    cmp -s $TEST_TEMP/check/ugly.js $TEST_TEMP/ugly-original.js || {
+        echo "[js-beautify --check clean.js ugly.js] Files should not be modified."
+        cleanup 1
+    }
+
+    # Globs are run from inside $TEST_TEMP with relative patterns: Git Bash (MSYS) on Windows does not
+    # convert arguments containing glob characters to Windows paths, so an absolute POSIX path
+    # would match nothing there.
+    (cd $TEST_TEMP && $JS_CLI --check 'check/*.js' > out-glob.txt 2> err-glob.txt) && {
+        echo "[js-beautify --check 'check/*.js'] Return code should be error when a matched file is not beautified."
+        cleanup 1
+    }
+    grep -q "would beautify check.ugly.js" $TEST_TEMP/out-glob.txt || {
+        cat $TEST_TEMP/out-glob.txt $TEST_TEMP/err-glob.txt
+        echo "[js-beautify --check 'check/*.js'] Stdout should name the matched file that would be beautified."
+        cleanup 1
+    }
+    if [ -s $TEST_TEMP/err-glob.txt ]; then
+        cat $TEST_TEMP/err-glob.txt
+        echo "[js-beautify --check 'check/*.js'] Stderr should be empty when the pattern matches files."
+        cleanup 1
+    fi
+
+    # a pattern that matches nothing must fail with a message naming it, even with --quiet,
+    # and without a message when --check is not given
+    (cd $TEST_TEMP && $JS_CLI --check 'nomatch/*.js' > out-nomatch.txt 2> err-nomatch.txt) && {
+        echo "[js-beautify --check 'nomatch/*.js'] Return code should be error when a pattern matches no files."
+        cleanup 1
+    }
+    grep -q 'nomatch/\*\.js' $TEST_TEMP/err-nomatch.txt || {
+        cat $TEST_TEMP/err-nomatch.txt
+        echo "[js-beautify --check 'nomatch/*.js'] Stderr should name the pattern that matched no files."
+        cleanup 1
+    }
+    (cd $TEST_TEMP && $JS_CLI --check --quiet 'nomatch/*.js' > /dev/null 2> err-nomatch.txt) && {
+        echo "[js-beautify --check --quiet 'nomatch/*.js'] Return code should be error when a pattern matches no files."
+        cleanup 1
+    }
+    grep -q 'nomatch/\*\.js' $TEST_TEMP/err-nomatch.txt || {
+        cat $TEST_TEMP/err-nomatch.txt
+        echo "[js-beautify --check --quiet 'nomatch/*.js'] Stderr should name the pattern even with --quiet."
+        cleanup 1
+    }
+    # other patterns are still checked
+    (cd $TEST_TEMP && $JS_CLI --check 'nomatch/*.js' 'check/*.js' > out-nomatch.txt 2> err-nomatch.txt) && {
+        echo "[js-beautify --check 'nomatch/*.js' 'check/*.js'] Return code should be error."
+        cleanup 1
+    }
+    grep -q 'nomatch/\*\.js' $TEST_TEMP/err-nomatch.txt || {
+        cat $TEST_TEMP/err-nomatch.txt
+        echo "[js-beautify --check 'nomatch/*.js' 'check/*.js'] Stderr should name the unmatched pattern."
+        cleanup 1
+    }
+    grep -q "would beautify check.ugly.js" $TEST_TEMP/out-nomatch.txt || {
+        cat $TEST_TEMP/out-nomatch.txt
+        echo "[js-beautify --check 'nomatch/*.js' 'check/*.js'] The other pattern should still be checked."
+        cleanup 1
+    }
+    # a matching pattern whose files are all beautified does not fail
+    mkdir -p $TEST_TEMP/check-clean
+    cp $TEST_TEMP/check/clean.js $TEST_TEMP/check-clean/clean.js
+    (cd $TEST_TEMP && $JS_CLI --check 'check-clean/*.js' > /dev/null 2> err-nomatch.txt) || {
+        cat $TEST_TEMP/err-nomatch.txt
+        echo "[js-beautify --check 'check-clean/*.js'] Return code should be success when all matched files are beautified."
+        cleanup 1
+    }
+    # without --check, a pattern that matches nothing is still silent success
+    (cd $TEST_TEMP && $JS_CLI 'nomatch/*.js' > /dev/null 2> err-nomatch.txt) || {
+        echo "[js-beautify 'nomatch/*.js'] Return code should be success without --check."
+        cleanup 1
+    }
+    if [ -s $TEST_TEMP/err-nomatch.txt ]; then
+        cat $TEST_TEMP/err-nomatch.txt
+        echo "[js-beautify 'nomatch/*.js'] Stderr should be empty without --check."
+        cleanup 1
+    fi
+
+    $JS_CLI --check -r $TEST_TEMP/check/ugly.js > /dev/null
+    cmp -s $TEST_TEMP/check/ugly.js $TEST_TEMP/ugly-original.js || {
+        echo "[js-beautify --check -r ugly.js] File should not be modified."
+        cleanup 1
+    }
+
+    $JS_CLI --check -o $TEST_TEMP/check-outfile.js $TEST_TEMP/check/ugly.js > /dev/null
+    if [ -e $TEST_TEMP/check-outfile.js ]; then
+        echo "[js-beautify --check -o check-outfile.js ugly.js] Outfile should not be written."
+        cleanup 1
+    fi
+
+    $JS_CLI --check -q $TEST_TEMP/check/ugly.js > $TEST_TEMP/out.txt && {
+        echo "[js-beautify --check -q ugly.js] Return code should be error."
+        cleanup 1
+    }
+    if [ -s $TEST_TEMP/out.txt ]; then
+        cat $TEST_TEMP/out.txt
+        echo "[js-beautify --check -q ugly.js] Stdout should be empty."
+        cleanup 1
+    fi
+
+    cat $TEST_TEMP/check/ugly.js | $JS_CLI --check - > $TEST_TEMP/out.txt && {
+        echo "[js-beautify --check -] Return code should be error for stdin that is not beautified."
+        cleanup 1
+    }
+    grep -q "would beautify stdin" $TEST_TEMP/out.txt || {
+        cat $TEST_TEMP/out.txt
+        echo "[js-beautify --check -] Stdout should report stdin."
+        cleanup 1
+    }
+
+    cat $TEST_TEMP/check/clean.js | $JS_CLI --check - > $TEST_TEMP/out.txt || {
+        echo "[js-beautify --check -] Return code should be success for beautified stdin."
+        cleanup 1
+    }
+    if [ -s $TEST_TEMP/out.txt ]; then
+        cat $TEST_TEMP/out.txt
+        echo "[js-beautify --check -] Stdout should be empty for beautified stdin (no code is printed)."
+        cleanup 1
+    fi
+
+    printf 'a{color:red}\n' > $TEST_TEMP/check/ugly.css
+    $CSS_CLI -o $TEST_TEMP/check/clean.css $TEST_TEMP/check/ugly.css > /dev/null
+    $CSS_CLI --check $TEST_TEMP/check/clean.css > /dev/null || {
+        echo "[css-beautify --check clean.css] Return code should be success."
+        cleanup 1
+    }
+    $CSS_CLI --check $TEST_TEMP/check/ugly.css > /dev/null && {
+        echo "[css-beautify --check ugly.css] Return code should be error."
+        cleanup 1
+    }
+
+    printf '<div><p>hi</p></div>\n' > $TEST_TEMP/check/ugly.html
+    $HTML_CLI -o $TEST_TEMP/check/clean.html $TEST_TEMP/check/ugly.html > /dev/null
+    $HTML_CLI --check $TEST_TEMP/check/clean.html > /dev/null || {
+        echo "[html-beautify --check clean.html] Return code should be success."
+        cleanup 1
+    }
+    $HTML_CLI --check $TEST_TEMP/check/ugly.html > /dev/null && {
+        echo "[html-beautify --check ugly.html] Return code should be error."
+        cleanup 1
+    }
+
+
+    (cd $TEST_TEMP && $CSS_CLI --check --quiet 'nomatch/*.css' > /dev/null 2> err-nomatch.txt) && {
+        echo "[css-beautify --check --quiet 'nomatch/*.css'] Return code should be error when a pattern matches no files."
+        cleanup 1
+    }
+    grep -q 'nomatch/\*\.css' $TEST_TEMP/err-nomatch.txt || {
+        cat $TEST_TEMP/err-nomatch.txt
+        echo "[css-beautify --check --quiet 'nomatch/*.css'] Stderr should name the pattern that matched no files."
+        cleanup 1
+    }
+
+    (cd $TEST_TEMP && $HTML_CLI --check --quiet 'nomatch/*.html' > /dev/null 2> err-nomatch.txt) && {
+        echo "[html-beautify --check --quiet 'nomatch/*.html'] Return code should be error when a pattern matches no files."
+        cleanup 1
+    }
+    grep -q 'nomatch/\*\.html' $TEST_TEMP/err-nomatch.txt || {
+        cat $TEST_TEMP/err-nomatch.txt
+        echo "[html-beautify --check --quiet 'nomatch/*.html'] Stderr should name the pattern that matched no files."
+        cleanup 1
+    }
+
+    cleanup
+}
+
 main() {
     test_cli_common css-beautify
     test_cli_common html-beautify
@@ -428,6 +726,8 @@ main() {
 
 
     test_cli_js_beautify
+    test_cli_check
+    test_cli_check $SCRIPT_DIR/../../build/node_modules/.bin/js-beautify $SCRIPT_DIR/../../build/node_modules/.bin/css-beautify $SCRIPT_DIR/../../build/node_modules/.bin/html-beautify
 
     echo ----------------------------------------
     echo $0 - PASSED.

@@ -40,9 +40,14 @@ function Options(options) {
   this.indent_body_inner_html = this._get_boolean('indent_body_inner_html', true);
   this.indent_head_inner_html = this._get_boolean('indent_head_inner_html', true);
 
+  this.space_before_self_closing_tag = this._get_boolean('space_before_self_closing_tag', true);
+
+  this.space_before_self_closing_tag = this._get_boolean('space_before_self_closing_tag', true);
+
   this.indent_handlebars = this._get_boolean('indent_handlebars', true);
   this.wrap_attributes = this._get_selection('wrap_attributes',
     ['auto', 'force', 'force-aligned', 'force-expand-multiline', 'aligned-multiple', 'preserve', 'preserve-aligned']);
+  this.wrap_attributes_min_attrs = this._get_number('wrap_attributes_min_attrs', 2);
   this.wrap_attributes_indent_size = this._get_number('wrap_attributes_indent_size', this.indent_size);
   this.extra_liners = this._get_array('extra_liners', ['head', 'body', '/html']);
 
@@ -60,6 +65,7 @@ function Options(options) {
     // obsolete inline tags
     'acronym', 'big', 'strike', 'tt'
   ]);
+  this.inline_custom_elements = this._get_boolean('inline_custom_elements', true);
   this.void_elements = this._get_array('void_elements', [
     // HTLM void elements - aka self-closing tags - aka singletons
     // https://www.w3.org/html/wg/drafts/html/master/syntax.html#void-elements
@@ -82,7 +88,7 @@ function Options(options) {
   ]);
   this.unformatted_content_delimiter = this._get_characters('unformatted_content_delimiter');
   this.indent_scripts = this._get_selection('indent_scripts', ['normal', 'keep', 'separate']);
-
+  this.element_brace_style = this._get_selection('element_brace_style', ['collapse', 'end-expand']);
 }
 Options.prototype = new BaseOptions();
 

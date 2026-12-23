@@ -19,9 +19,38 @@ function test_legacy_names() {
   results.expect(typeof beautify.html, 'function');
 
   console.log('Ensure defaultOptions are defined');
+  results.expect(typeof beautify.defaultOptions, 'function');
   results.expect(typeof beautify.js.defaultOptions, 'function');
   results.expect(typeof beautify.css.defaultOptions, 'function');
   results.expect(typeof beautify.html.defaultOptions, 'function');
+
+  var defaults = beautify.defaultOptions();
+  results.expect(defaults.indent_size, 4);
+  results.expect(defaults.raw_options, undefined);
+  results.expect(typeof defaults.js, 'object');
+  results.expect(typeof defaults.css, 'object');
+  results.expect(typeof defaults.html, 'object');
+  results.expect(defaults.js.raw_options, undefined);
+  results.expect(defaults.js.indent_size, undefined);
+  results.expect(defaults.css.raw_options, undefined);
+  results.expect(defaults.css.indent_size, undefined);
+  results.expect(defaults.html.raw_options, undefined);
+  results.expect(defaults.html.indent_size, undefined);
+  results.expect(defaults.js.brace_style, 'collapse');
+  results.expect(defaults.css.selector_separator_newline, true);
+  results.expect(defaults.css.selector_separator, 'default');
+
+  console.log('Ensure invalid selector_separator values are errors');
+  ['invalid', ' ', 'none space'].forEach(function(value) {
+    var message = '';
+    try {
+      beautify.css('a,b {}', { selector_separator: value });
+    } catch (e) {
+      message = e.message;
+    }
+    results.expect(message.indexOf("The option 'selector_separator'") !== -1, true);
+  });
+  results.expect(defaults.html.indent_scripts, 'normal');
 
   console.log('Ensure that legacy import names equal the new ones');
   results.expect(beautify.js, beautify.js_beautify);

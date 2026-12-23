@@ -1,4 +1,3 @@
-from __future__ import print_function
 import sys
 import os
 import platform
@@ -40,7 +39,9 @@ from jsbeautifier.javascript.beautifier import Beautifier
 
 __all__ = [
     "MissingInputStreamError",
+    "read_input",
     "process_file",
+    "check_beautified_output",
     "get_filepaths_from_params",
     "integrate_editorconfig_options",
     "write_beautified_output",
@@ -89,7 +90,7 @@ def set_file_editorconfig_opts(filename, js_options):
         print("Error loading EditorConfig.  Ignoring.", file=sys.stderr)
 
 
-def process_file(file_name, opts, beautify_code):
+def read_input(file_name):
     input_string = ""
     if file_name == "-":  # stdin
         if sys.stdin.isatty():
@@ -97,18 +98,7 @@ def process_file(file_name, opts, beautify_code):
 
         stream = sys.stdin
         if platform.platform().lower().startswith("windows"):
-            if sys.version_info.major >= 3:
-                # for python 3 on windows this prevents conversion
-                stream = io.TextIOWrapper(sys.stdin.buffer, newline="")
-            elif platform.architecture()[0] == "32bit":
-                # for python 2 x86 on windows this prevents conversion
-                import msvcrt
-
-                msvcrt.setmode(sys.stdin.fileno(), os.O_BINARY)
-            else:
-                raise Exception(
-                    "Pipe to stdin not supported on Windows with Python 2.x 64-bit."
-                )
+            stream = io.TextIOWrapper(sys.stdin.buffer, newline="")
 
         input_string = stream.read()
 
@@ -116,10 +106,28 @@ def process_file(file_name, opts, beautify_code):
         if input_string == "":
             raise MissingInputStreamError()
     else:
-        stream = io.open(file_name, "rt", newline="", encoding="UTF-8")
+        stream = open(file_name, newline="", encoding="UTF-8")
         input_string = stream.read()
 
-    return beautify_code(input_string, opts)
+    return input_string
+
+
+def process_file(file_name, opts, beautify_code):
+    return beautify_code(read_input(file_name), opts)
+
+
+def check_beautified_output(original, pretty, local_options, filepath):
+    """Used by --check: report the input if beautifying would change it.
+
+    Returns True when the input is already beautified. Nothing is written.
+    """
+    if original == pretty:
+        return True
+
+    if not getattr(local_options, "keep_quiet", False):
+        name = "stdin" if filepath == "-" else filepath
+        print("would beautify " + name, file=sys.stdout)
+    return False
 
 
 def mkdir_p(path):
@@ -135,12 +143,13 @@ def mkdir_p(path):
 
 def isFileDifferent(filepath, expected):
     try:
-        return "".join(io.open(filepath, "rt", newline="").readlines()) != expected
+        return "".join(open(filepath, newline="").readlines()) != expected
     except BaseException:
         return True
 
 
-def get_filepaths_from_params(filepath_params, replace):
+def get_filepaths_from_params(filepath_params, replace, unmatched=None):
+    # If a list is passed as `unmatched`, glob patterns that match no files are appended to it.
     filepaths = []
     if not filepath_params or (len(filepath_params) == 1 and filepath_params[0] == "-"):
         # default to stdin
@@ -158,14 +167,15 @@ def get_filepaths_from_params(filepath_params, replace):
         elif "*" in filepath_param or "?" in filepath_param:
             # handle globs
             # empty result is okay
-            if sys.version_info.major == 2 or (
-                sys.version_info.major == 3 and sys.version_info.minor <= 4
-            ):
+            if sys.version_info <= (3, 4):
                 if "**" in filepath_param:
                     raise Exception("Recursive globs not supported on Python <= 3.4.")
-                filepaths.extend(glob.glob(filepath_param))
+                matches = glob.glob(filepath_param)
             else:
-                filepaths.extend(glob.glob(filepath_param, recursive=True))
+                matches = glob.glob(filepath_param, recursive=True)
+            if not matches and unmatched is not None:
+                unmatched.append(filepath_param)
+            filepaths.extend(matches)
         else:
             # not a glob and not a file
             raise OSError(errno.ENOENT, os.strerror(errno.ENOENT), filepath_param)
@@ -207,18 +217,7 @@ def write_beautified_output(pretty, local_options, outfile):
         # python automatically converts newlines in text to "\r\n" when on windows
         # switch to binary to prevent this
         if platform.platform().lower().startswith("windows"):
-            if sys.version_info.major >= 3:
-                # for python 3 on windows this prevents conversion
-                stream = io.TextIOWrapper(sys.stdout.buffer, newline="")
-            elif platform.architecture()[0] == "32bit":
-                # for python 2 x86 on windows this prevents conversion
-                import msvcrt
-
-                msvcrt.setmode(sys.stdout.fileno(), os.O_BINARY)
-            else:
-                raise Exception(
-                    "Pipe to stdout not supported on Windows with Python 2.x 64-bit."
-                )
+            stream = io.TextIOWrapper(sys.stdout.buffer, newline="")
 
         stream.write(pretty)
     else:
@@ -227,17 +226,9 @@ def write_beautified_output(pretty, local_options, outfile):
 
             # python automatically converts newlines in text to "\r\n" when on windows
             # set newline to empty to prevent this
-            with io.open(outfile, "wt", newline="", encoding="UTF-8") as f:
+            with open(outfile, "w", newline="", encoding="UTF-8") as f:
                 if not local_options.keep_quiet:
                     print("beautified " + outfile, file=sys.stdout)
-
-                try:
-                    f.write(pretty)
-                except TypeError:
-                    # This is not pretty, but given how we did the version import
-                    # it is the only way to do this without having setup.py
-                    # fail on a missing six dependency.
-                    six = __import__("six")
-                    f.write(six.u(pretty))
+                f.write(pretty)
         elif not local_options.keep_quiet:
             print("beautified " + outfile + " - unchanged", file=sys.stdout)

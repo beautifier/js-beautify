@@ -32,6 +32,9 @@
 
 */
 /*jshint strict:false */
+/*jshint esversion: 6 */
+
+const { globSync } = require('glob');
 
 var debug = process.env.DEBUG_JSBEAUTIFY || process.env.JSBEAUTIFY_DEBUG ? function() {
     console.error.apply(console, arguments);
@@ -41,7 +44,7 @@ var fs = require('fs'),
     cc = require('config-chain'),
     beautify = require('../index'),
     nopt = require('nopt'),
-    glob = require('glob');
+    glob = require("glob");
 
 nopt.invalidHandler = function(key, val) {
     throw new Error(key + " was invalid with value \"" + val + "\"");
@@ -61,6 +64,19 @@ nopt.typeDefs.brace_style = {
             }
         }
         return true;
+    }
+};
+nopt.typeDefs.glob = {
+    type: "glob",
+    validate: function(data, key, val) {
+        if (typeof val === 'string' && glob.hasMagic(val) && !fs.existsSync(val)) {
+            // Preserve value if it contains glob magic
+            data[key] = val;
+            return true;
+        } else {
+            // Otherwise validate it as regular path
+            return nopt.typeDefs.path.validate(data, key, val);
+        }
     }
 };
 var path = require('path'),
@@ -86,6 +102,7 @@ var path = require('path'),
         "unescape_strings": Boolean,
         "wrap_line_length": Number,
         "wrap_attributes": ["auto", "force", "force-aligned", "force-expand-multiline", "aligned-multiple", "preserve", "preserve-aligned"],
+        "wrap_attributes_min_attrs": Number,
         "wrap_attributes_indent_size": Number,
         "e4x": Boolean,
         "end_with_newline": Boolean,
@@ -97,12 +114,14 @@ var path = require('path'),
         "newline_between_rules": Boolean,
         "space_around_combinator": Boolean,
         "selector_separator": String,
+        //deprecated - replaced with selector_separator, remove in future version
+        "selector_separator_newline": Boolean,
         //deprecated - replaced with space_around_combinator, remove in future version
         "space_around_selector_separator": Boolean,
-        "selector_separator_newline": Boolean,
         // HTML-only
         "max_char": Number, // obsolete since 1.3.5
         "inline": [String, Array],
+        "inline_custom_elements": [Boolean],
         "unformatted": [String, Array],
         "content_unformatted": [String, Array],
         "indent_inner_html": [Boolean],
@@ -113,13 +132,16 @@ var path = require('path'),
         // CLI
         "version": Boolean,
         "help": Boolean,
-        "files": [path, Array],
+        "files": ["glob", Array],
         "outfile": path,
         "replace": Boolean,
+        "check": Boolean,
         "quiet": Boolean,
         "type": ["js", "css", "html"],
         "config": path,
-        "editorconfig": Boolean
+        "editorconfig": Boolean,
+        "element_brace_style": ["collapse", "end-expand"],
+        "space_before_self_closing_tag": Boolean
     },
     // dasherizeShorthands provides { "indent-size": ["--indent_size"] }
     // translation, allowing more convenient dashes in CLI arguments
@@ -149,17 +171,25 @@ var path = require('path'),
         // CSS-only
         "L": ["--selector_separator_newline"],
         "N": ["--newline_between_rules"],
+        // no one-character shorthand for "selector_separator"; accept the dashed form
+        "selector-separator": ["--selector_separator"],
         // HTML-only
         "A": ["--wrap_attributes"],
+        "M": ["--wrap_attributes_min_attrs"],
         "i": ["--wrap_attributes_indent_size"],
         "W": ["--max_char"], // obsolete since 1.3.5
         "d": ["--inline"],
+        // no shorthand for "inline_custom_elements"
         "U": ["--unformatted"],
         "T": ["--content_unformatted"],
         "I": ["--indent_inner_html"],
         "H": ["--indent_handlebars"],
         "S": ["--indent_scripts"],
         "E": ["--extra_liners"],
+        // no one-character shorthand for "element_brace_style"; accept the dashed form
+        "element-brace-style": ["--element_brace_style"],
+        // no one-character shorthand for "space_before_self_closing_tag"; accept the dashed form
+        "space-before-self-closing-tag": ["--space_before_self_closing_tag"],
         // non-dasherized hybrid shortcuts
         "good-stuff": [
             "--keep_array_indentation",
@@ -177,11 +207,11 @@ var path = require('path'),
         "o": ["--outfile"],
         "r": ["--replace"],
         "q": ["--quiet"]
+        // no shorthand for "check"
         // no shorthand for "config"
         // no shorthand for "editorconfig"
         // no shorthand for "indent_empty_lines"
-        // not shorthad for "templating"
-        // no shorthand for "selector_separator"
+        // no shorthad for "templating"
     });
 
 function verifyExists(fullPath) {
@@ -338,6 +368,9 @@ function usage(err) {
         '  -f, --file       Input file(s) (Pass \'-\' for stdin)',
         '  -r, --replace    Write output in-place, replacing input',
         '  -o, --outfile    Write output to file (default stdout)',
+        '  --check          Only check if input is already beautified. Writes nothing,',
+        '                   lists inputs that would change, exits 1 if any would change',
+        '                   or a pattern matches no files',
         '  --config         Path to config file',
         '  --type           [js|css|html] ["js"]',
         '  -q, --quiet      Suppress logging to stdout',
@@ -352,7 +385,8 @@ function usage(err) {
         '                                    [first newline in file, otherwise "\\n]',
         '  -n, --end-with-newline            End output with newline',
         '  --indent-empty-lines              Keep indentation on empty lines',
-        '  --templating                      List of templating languages (auto,none,django,erb,handlebars,php,smarty) ["auto"] auto = none in JavaScript, all in html',
+        '  --templating                      List of templating languages (auto,none,angular,django,erb,handlebars,php,smarty)',
+        '                                    ["auto", auto = none in JavaScript, auto = all except angular in html (and inline javascript/css)]',
         '  --editorconfig                    Use EditorConfig to set up the options'
     ];
 
@@ -384,18 +418,21 @@ function usage(err) {
             msg.push('  -S, --indent-scripts              [keep|separate|normal] ["normal"]');
             msg.push('  -w, --wrap-line-length            Wrap lines that exceed N characters [0]');
             msg.push('  -A, --wrap-attributes             Wrap html tag attributes to new lines [auto|force|force-aligned|force-expand-multiline|aligned-multiple|preserve|preserve-aligned] ["auto"]');
+            msg.push('  -M, --wrap-attributes-min-attrs   Minimum number of html tag attributes for force wrap attribute options [2]');
             msg.push('  -i, --wrap-attributes-indent-size Indent wrapped tags to after N characters [indent-level]');
             msg.push('  -p, --preserve-newlines           Preserve line-breaks (--no-preserve-newlines disables)');
             msg.push('  -m, --max-preserve-newlines       Number of line-breaks to be preserved in one chunk [10]');
             msg.push('  -U, --unformatted                 List of tags (defaults to inline) that should not be reformatted');
             msg.push('  -T, --content_unformatted         List of tags (defaults to pre) whose content should not be reformatted');
             msg.push('  -E, --extra_liners                List of tags (defaults to [head,body,/html] that should have an extra newline');
-            msg.push('  --unformatted_content_delimiter    Keep text content together between this string [""]');
+            msg.push('  --unformatted_content_delimiter   Keep text content together between this string [""]');
+            msg.push('  --element-brace-style             Add a newline before tag closing brackets [collapse|end-expand] ["collapse"]');
+            msg.push('  --space-before-self-closing-tag   Add a space before /> in self-closing tags [true]');
             break;
         case "css":
             msg.push('  -b, --brace-style                       [collapse|expand] ["collapse"]');
             msg.push('  -N, --newline-between-rules             Add a newline between CSS rules.');
-            msg.push('  --selector-separator                    Whitespace between selectors [none|newline|space] [space]');
+            msg.push('  --selector-separator                    What goes between selectors [default|newline|space|none] ["default"]');
     }
 
     if (err) {
@@ -421,6 +458,14 @@ function processInputSync(filepath) {
     }
 
     var fileType = getOutputType(outfile, filepath, config.type);
+
+    // --check never writes: compare the beautified output with the input instead
+    var onPretty = writePretty;
+    if (config.check) {
+        onPretty = function(err, pretty) {
+            checkPretty(err, pretty, data, filepath, config);
+        };
+    }
 
     if (config.editorconfig) {
         var editorconfig_filepath = filepath;
@@ -457,14 +502,14 @@ function processInputSync(filepath) {
             if (data === null) {
                 throw 'Must pipe input or define at least one file.';
             }
-            makePretty(fileType, data, config, outfile, writePretty); // Where things get beautified
+            makePretty(fileType, data, config, outfile, onPretty); // Where things get beautified
         });
 
         input.resume();
 
     } else {
         data = fs.readFileSync(filepath, 'utf8');
-        makePretty(fileType, data, config, outfile, writePretty);
+        makePretty(fileType, data, config, outfile, onPretty);
     }
 }
 
@@ -500,6 +545,24 @@ function writePretty(err, pretty, outfile, config) {
         }
     } else {
         process.stdout.write(pretty);
+    }
+}
+
+// --check handler: report inputs that would change, without writing anything.
+// Uses process.exitCode (not process.exit) so every input is still checked,
+// including stdin, which is read asynchronously.
+
+function checkPretty(err, pretty, original, filepath, config) {
+    if (err) {
+        console.error(err);
+        process.exit(1);
+        return;
+    }
+
+    if (pretty !== original) {
+        process.exitCode = 1;
+        var name = filepath === '-' ? 'stdin' : path.relative(process.cwd(), filepath);
+        logToStdout('would beautify ' + name, config);
     }
 }
 
@@ -613,16 +676,23 @@ function checkFiles(parsed) {
         }
 
         var foundFiles = [];
-        var isGlob = glob.hasMagic(f);
+        // A path like 'test [123]/file.js' has glob magic, but if it exists as-is it is a file, not a glob
+        var isGlob = glob.hasMagic(f) && !fs.existsSync(f);
 
         // Input was a glob
         if (isGlob) {
             hadGlob = true;
-            foundFiles = glob(f, {
-                sync: true,
+            foundFiles = globSync(f, {
                 absolute: true,
                 ignore: ['**/node_modules/**', '**/.git/**']
             });
+
+            // --check must not silently pass when a pattern matches nothing.
+            // Keep going so the other inputs are still checked.
+            if (parsed.check && !foundFiles.length) {
+                console.error('--check: no files match pattern "' + f + '"');
+                process.exitCode = 1;
+            }
         } else {
             // Input was not a glob, add it to an array so we are able to handle it in the same loop below
             try {

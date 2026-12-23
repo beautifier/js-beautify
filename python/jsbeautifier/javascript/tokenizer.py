@@ -32,7 +32,6 @@ from ..core.directives import Directives
 from ..core.pattern import Pattern
 from ..core.templatablepattern import TemplatablePattern
 
-
 __all__ = ["TOKEN", "Tokenizer", "TokenTypes"]
 
 
@@ -65,6 +64,12 @@ number_pattern = re.compile(
     r"0[xX][0123456789abcdefABCDEF_]*n?|0[oO][01234567_]*n?|0[bB][01_]*n?|\d[\d_]*n|(?:\.\d[\d_]*|\d[\d_]*\.?[\d_]*)(?:[eE][+-]?[\d_]+)?"
 )
 digit = re.compile(r"[0-9]")
+
+# Since ES2019, U+2028 and U+2029 are allowed unescaped in string literals and
+# are part of the value of template literals, so only CR and LF end a string
+# or are normalized inside one.
+string_newline = re.compile(r"[\n\r]")
+all_string_line_breaks = re.compile(r"\r\n|[\n\r]")
 
 
 positionable_operators = frozenset(
@@ -131,15 +136,9 @@ class TokenizerPatterns(BaseTokenizerPatterns):
     def __init__(self, input_scanner, acorn, options):
         BaseTokenizerPatterns.__init__(self, input_scanner)
 
-        # This is not pretty, but given how we did the version import
-        # it is the only way to do this without having setup.py fail on a missing
-        # six dependency.
-        six = __import__("six")
-
-        # IMPORTANT: This string must be run through six to handle \u chars
         self.whitespace = self.whitespace.matching(
-            six.u(r"\u00A0\u1680\u180e\u2000-\u200a\u202f\u205f\u3000\ufeff"),
-            six.u(r"\u2028\u2029"),
+            r"\u00A0\u1680\u2000-\u200a\u202f\u205f\u3000\ufeff",
+            r"\u2028\u2029",
         )
 
         pattern = Pattern(input_scanner)
@@ -150,7 +149,7 @@ class TokenizerPatterns(BaseTokenizerPatterns):
         )
         self.number = pattern.matching(number_pattern)
         self.punct = pattern.matching(punct_pattern)
-        self.comment = pattern.starting_with(r"//").until(six.u(r"[\n\r\u2028\u2029]"))
+        self.comment = pattern.starting_with(r"//").until(r"[\n\r\u2028\u2029]")
         self.block_comment = pattern.starting_with(r"/\*").until_after(r"\*/")
         self.html_comment_start = pattern.matching(r"<!--")
         self.html_comment_end = pattern.matching(r"-->")
@@ -159,8 +158,8 @@ class TokenizerPatterns(BaseTokenizerPatterns):
 
         self.xml = pattern.matching(xmlRegExp)
 
-        self.single_quote = templatable.until(six.u(r"['\\\n\r\u2028\u2029]"))
-        self.double_quote = templatable.until(six.u(r'["\\\n\r\u2028\u2029]'))
+        self.single_quote = templatable.until(r"['\\\n\r]")
+        self.double_quote = templatable.until(r'["\\\n\r]')
         self.template_text = templatable.until(r"[`\\$]")
         self.template_expression = templatable.until(r"[`}\\]")
 
@@ -220,6 +219,9 @@ class Tokenizer(BaseTokenizer):
 
         token = token or self._read_non_javascript(c)
         token = token or self._read_string(c)
+        token = token or self._read_pair(
+            c, self._input.peek(1)
+        )  # Issue #2062 hack for record type '#{'
         token = token or self._read_word(previous_token)
         token = token or self._read_singles(c)
         token = token or self._read_comment(c)
@@ -253,6 +255,18 @@ class Tokenizer(BaseTokenizer):
             token = self._create_token(TOKEN.COMMA, c)
 
         if token is not None:
+            self._input.next()
+
+        return token
+
+    def _read_pair(self, c, d):
+        token = None
+
+        if c == "#" and d == "{":
+            token = self._create_token(TOKEN.START_BLOCK, c + d)
+
+        if token is not None:
+            self._input.next()
             self._input.next()
 
         return token
@@ -320,14 +334,13 @@ class Tokenizer(BaseTokenizer):
             if self._input.peek() == c:
                 resulting_string += self._input.next()
 
-            resulting_string = re.sub(self.acorn.allLineBreaks, "\n", resulting_string)
+            resulting_string = re.sub(all_string_line_breaks, "\n", resulting_string)
 
             return self._create_token(TOKEN.STRING, resulting_string)
 
         return None
 
     def _read_regexp(self, c, previous_token):
-
         if c == "/" and self.allowRegExOrXML(previous_token):
             # handle regexp
             resulting_string = self._input.next()
@@ -410,7 +423,6 @@ class Tokenizer(BaseTokenizer):
         resulting_string = ""
 
         if c == "#":
-
             # she-bang
             if self._is_first_token():
                 resulting_string = self._patterns.shebang.read()
@@ -456,7 +468,6 @@ class Tokenizer(BaseTokenizer):
             self._input.back()
 
         elif c == "<" and self._is_first_token():
-
             if self._patterns.html_comment_start.read():
                 c = "<!--"
                 while self._input.hasNext() and not self._input.testChar(
@@ -501,7 +512,35 @@ class Tokenizer(BaseTokenizer):
         TOKEN.COMMA,
     }
 
+    def __is_postfix_increment(self, operator_token):
+        # postfix only if the token before ends an operand: identifier, ")" or "]".
+        # No line break is allowed before a postfix operator, so "a\n++/re/" is a prefix use.
+        before = operator_token.previous
+        if before is None or operator_token.newlines > 0:
+            return False
+        if before.type == TOKEN.WORD:
+            return True
+        if before.type == TOKEN.END_EXPR:
+            if before.text == "]":
+                return True
+            # the ")" closing "if (...)", "while (...)", "for (...)" is followed by a statement
+            return before.text == ")" and not (
+                before.opened is not None
+                and before.opened.previous is not None
+                and before.opened.previous.type == TOKEN.RESERVED
+                and before.opened.previous.text in {"if", "while", "for"}
+            )
+        return False
+
     def allowRegExOrXML(self, previous_token):
+        # A postfix "++" or "--" ends an operand, so a following "<" or "/" is an operator.
+        # A prefix "++" or "--" is followed by an operand, so a regex or xml literal may follow it.
+        if (
+            previous_token.type == TOKEN.OPERATOR
+            and previous_token.text in {"++", "--"}
+            and self.__is_postfix_increment(previous_token)
+        ):
+            return False
         return (
             (
                 previous_token.type == TOKEN.RESERVED
@@ -511,6 +550,7 @@ class Tokenizer(BaseTokenizer):
             or (
                 previous_token.type == TOKEN.END_EXPR
                 and previous_token.text == ")"
+                and previous_token.opened != None
                 and previous_token.opened.previous.type == TOKEN.RESERVED
                 and previous_token.opened.previous.text in {"if", "while", "for"}
             )
@@ -531,7 +571,7 @@ class Tokenizer(BaseTokenizer):
         while self._input.hasNext():
             next = self._input.next()
             if next == delimiter or (
-                not allow_unescaped_newlines and self.acorn.newline.match(next)
+                not allow_unescaped_newlines and string_newline.match(next)
             ):
                 self._input.back()
                 break
@@ -566,7 +606,7 @@ class Tokenizer(BaseTokenizer):
         #         return String.fromCharCode(parseInt(val, 16));
         #     })
         # However, dealing with '\xff', '\\xff', '\\\xff' makes this more fun.
-        out = self.acorn.six.u("")
+        out = ""
         escaped = 0
 
         input_scan = InputScanner(s)
@@ -588,6 +628,8 @@ class Tokenizer(BaseTokenizer):
                 matched = input_scan.match(re.compile(r"x([0-9A-Fa-f]{2})"))
             elif input_scan.peek() == "u":
                 matched = input_scan.match(re.compile(r"u([0-9A-Fa-f]{4})"))
+                if not matched:
+                    matched = input_scan.match(re.compile(r"u\{([0-9A-Fa-f]+)\}"))
             else:
                 out += "\\"
                 if input_scan.hasNext():
@@ -608,11 +650,18 @@ class Tokenizer(BaseTokenizer):
             elif escaped >= 0x00 and escaped < 0x20:
                 # leave 0x00...0x1f escaped
                 out += "\\" + matched.group(0)
-                continue
+            elif escaped == 0x2028 or escaped == 0x2029:
+                # leave U+2028 LINE SEPARATOR and U+2029 PARAGRAPH SEPARATOR escaped.
+                # They are line terminators, and a raw one inside a string literal is
+                # not valid in older JavaScript (before ES2019) or in JSON-like contexts.
+                out += "\\" + matched.group(0)
+            elif escaped > 0x10FFFF:
+                # If the escape sequence is out of bounds, keep the original sequence and continue conversion
+                out += "\\" + matched.group(0)
             elif escaped == 0x22 or escaped == 0x27 or escaped == 0x5C:
                 # single-quote, apostrophe, backslash - escape these
                 out += "\\" + chr(escaped)
             else:
-                out += self.acorn.six.unichr(escaped)
+                out += chr(escaped)
 
         return out

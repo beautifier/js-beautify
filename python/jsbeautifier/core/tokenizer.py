@@ -61,6 +61,8 @@ class Tokenizer:
         self._input.restart()
         self.__tokens = TokenStream()
 
+        self._reset()
+
         current = None
         previous = Token(TOKEN.START, "")
         open_token = None

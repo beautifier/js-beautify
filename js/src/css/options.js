@@ -33,20 +33,16 @@ var BaseOptions = require('../core/options').Options;
 function Options(options) {
   BaseOptions.call(this, options, 'css');
 
+  // Deprecated - replaced with selector_separator, only used when that is "default"
   this.selector_separator_newline = this._get_boolean('selector_separator_newline', true);
-  this.selector_separator = this._get_selection('selector_separator', [' ', 'none', 'space', 'newline']);
-  if (this.selector_separator === ' ') {
-    if (this.selector_separator_newline) {
-      this.selector_separator = 'newline';
-    } else {
-      this.selector_separator = 'space';
-    }
+  // What goes between the selectors of a selector list. null and "" mean "default".
+  this.selector_separator = 'default';
+  if (this.raw_options.selector_separator !== '') {
+    this.selector_separator = this._get_selection('selector_separator', ['default', 'newline', 'space', 'none']);
   }
-
   this.newline_between_rules = this._get_boolean('newline_between_rules', true);
   var space_around_selector_separator = this._get_boolean('space_around_selector_separator');
   this.space_around_combinator = this._get_boolean('space_around_combinator') || space_around_selector_separator;
-
 
   var brace_style_split = this._get_selection_list('brace_style', ['collapse', 'expand', 'end-expand', 'none', 'preserve-inline']);
   this.brace_style = 'collapse';
@@ -60,5 +56,7 @@ function Options(options) {
   }
 }
 Options.prototype = new BaseOptions();
+
+
 
 module.exports.Options = Options;
