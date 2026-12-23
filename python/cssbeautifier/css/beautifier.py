@@ -349,6 +349,7 @@ class Beautifier:
                 last = last.next
             self.print_source(token, last)
             self._output.space_before_token = True
+            self.preserve_grid_row()
         else:
             self.print_token(token)
             self.preserve_grid_row()
@@ -655,5 +656,5 @@ class Beautifier:
     # Grid templates have one row on each line
     def preserve_grid_row(self):
         next = self._tokens.peek()
-        if self._insideNonSemiColonValues and next.full_whitespace_before[:1] == "\n":
+        if self._insideNonSemiColonValues and "\n" in next.full_whitespace_before:
             self._output.add_new_line()

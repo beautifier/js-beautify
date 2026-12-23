@@ -369,6 +369,7 @@ Beautifier.prototype.print_name = function(token) {
     }
     this.print_source(token, last);
     this._output.space_before_token = true;
+    this.preserve_grid_row();
   } else {
     this.print_token(token);
     this.preserve_grid_row();
@@ -689,7 +690,7 @@ Beautifier.prototype.handle_word = function(token) {
 
 // Grid templates have one row on each line
 Beautifier.prototype.preserve_grid_row = function() {
-  if (this._insideNonSemiColonValues && this._tokens.peek().full_whitespace_before.charAt(0) === '\n') {
+  if (this._insideNonSemiColonValues && /\n/.test(this._tokens.peek().full_whitespace_before)) {
     this._output.add_new_line();
   }
 };
