@@ -103,6 +103,10 @@ class OutputLine:
 
         return False
 
+    def is_preserved_indent(self):
+        # true if the line holds nothing but indentation preserved from the input
+        return self.__indent_count == -1 and len(self.__items) == 1
+
     def last(self):
         if not self.is_empty():
             return self.__items[-1]

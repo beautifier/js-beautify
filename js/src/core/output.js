@@ -107,6 +107,11 @@ OutputLine.prototype.is_empty = function() {
   return this.__items.length === 0;
 };
 
+// true if the line holds nothing but indentation preserved from the input
+OutputLine.prototype.is_preserved_indent = function() {
+  return this.__indent_count === -1 && this.__items.length === 1;
+};
+
 OutputLine.prototype.last = function() {
   if (!this.is_empty()) {
     return this.__items[this.__items.length - 1];
