@@ -296,6 +296,7 @@ Beautifier.prototype.handle_token = function(token) {
     case TOKEN.BRACKET_CLOSE:
       this._bracketLevel = Math.max(0, this._bracketLevel - 1);
       this.print_token(token);
+      this.preserve_grid_row_after_group();
       break;
     case TOKEN.COMMA:
       this.handle_comma(token);
@@ -472,6 +473,8 @@ Beautifier.prototype.handle_block_close = function(token) {
   }
   this.print_token(token);
   this._insideRule = false;
+  // the last declaration in a block may not have a ";"
+  this._insideNonSemiColonValues = false;
   if (this._nestedLevel) {
     this._nestedLevel--;
   }
@@ -494,7 +497,7 @@ Beautifier.prototype.handle_block_close = function(token) {
 };
 
 Beautifier.prototype.handle_colon = function(token) {
-  if (!token.full_whitespace_before) {
+  if (!token.full_whitespace_before && !token.block_ahead) {
     // QUIRK: this only looks at the end, so "my-grid-template" counts too
     var property = token.previous.text.toLowerCase();
     for (var i = 0; i < this.NON_SEMICOLON_NEWLINE_PROPERTY.length; i++) {
@@ -599,6 +602,7 @@ Beautifier.prototype.handle_paren_close = function(token) {
     this._parenLevel--;
     this.outdent();
     this.print_token(token);
+    this.preserve_grid_row_after_group();
   } else if (this._insideScssMap) {
     this._insideScssMap = false;
     // Align ')' with the variable, then let the semicolon or brace end the declaration.
@@ -699,6 +703,14 @@ Beautifier.prototype.handle_word = function(token) {
 Beautifier.prototype.preserve_grid_row = function() {
   if (this._insideNonSemiColonValues && this._tokens.peek().full_whitespace_before.charAt(0) === '\n') {
     this._output.add_new_line();
+  }
+};
+
+// A row can also end in "]" or ")". A line break inside brackets, parentheses or a SCSS map
+// doesn't end a row.
+Beautifier.prototype.preserve_grid_row_after_group = function() {
+  if (this._insidePropertyValue && !this._insideScssMap && this._parenLevel === 0 && this._bracketLevel === 0) {
+    this.preserve_grid_row();
   }
 };
 

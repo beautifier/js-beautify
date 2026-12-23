@@ -92,7 +92,11 @@ class Beautifier:
             "document",
         }
         self.CONDITIONAL_GROUP_RULE = {"media", "supports", "document"}
-        self.NON_SEMICOLON_NEWLINE_PROPERTY = ["grid-template-areas", "grid-template", "grid"]
+        self.NON_SEMICOLON_NEWLINE_PROPERTY = [
+            "grid-template-areas",
+            "grid-template",
+            "grid",
+        ]
 
     # Marks the whitespace before the next token as handled, so that it isn't
     # preserved as a space.
@@ -284,6 +288,7 @@ class Beautifier:
         elif token.type == TOKEN.BRACKET_CLOSE:
             self._bracketLevel = max(0, self._bracketLevel - 1)
             self.print_token(token)
+            self.preserve_grid_row_after_group()
         elif token.type == TOKEN.COMMA:
             self.handle_comma(token)
         elif token.type == TOKEN.OPERATOR:
@@ -443,6 +448,8 @@ class Beautifier:
             self._insidePropertyValue = False
         self.print_token(token)
         self._insideRule = False
+        # the last declaration in a block may not have a ";"
+        self._insideNonSemiColonValues = False
         if self._nestedLevel:
             self._nestedLevel -= 1
 
@@ -462,7 +469,7 @@ class Beautifier:
                 self._output.add_new_line(True)
 
     def handle_colon(self, token):
-        if not token.full_whitespace_before:
+        if not token.full_whitespace_before and not token.block_ahead:
             # QUIRK: this only looks at the end, so "my-grid-template" counts too
             property = token.previous.text.lower()
             for name in self.NON_SEMICOLON_NEWLINE_PROPERTY:
@@ -561,6 +568,7 @@ class Beautifier:
             self._parenLevel -= 1
             self.outdent()
             self.print_token(token)
+            self.preserve_grid_row_after_group()
         elif self._insideScssMap:
             self._insideScssMap = False
             # Align ')' with the variable, then let the semicolon or brace end the declaration.
@@ -668,3 +676,14 @@ class Beautifier:
         next = self._tokens.peek()
         if self._insideNonSemiColonValues and next.full_whitespace_before[:1] == "\n":
             self._output.add_new_line()
+
+    # A row can also end in "]" or ")". A line break inside brackets, parentheses or a SCSS map
+    # doesn't end a row.
+    def preserve_grid_row_after_group(self):
+        if (
+            self._insidePropertyValue
+            and not self._insideScssMap
+            and self._parenLevel == 0
+            and self._bracketLevel == 0
+        ):
+            self.preserve_grid_row()
