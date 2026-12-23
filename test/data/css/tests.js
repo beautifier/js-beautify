@@ -1800,6 +1800,163 @@ exports.test_data = {
         ]
       }]
     }, {
+      name: "Issue #2214",
+      description: "",
+      tests: [{
+        comment: "the grid shorthand keeps multiline values",
+        unchanged: [
+          'body {',
+          '    grid:',
+          '        "header" auto',
+          '        "main" 1fr',
+          '        "footer" auto;',
+          '}'
+        ]
+      }, {
+        comment: "rows can end with a bracket",
+        unchanged: [
+          'a {',
+          '    grid: [top] "header" 1fr [middle]',
+          '        [middle] "main" 2fr [bottom];',
+          '}'
+        ]
+      }, {
+        comment: "rows can end with a parenthesis",
+        unchanged: [
+          'a {',
+          '    grid-template:',
+          '        "a" minmax(10px, 1fr)',
+          '        "b" repeat(2, 1fr)',
+          '        / auto 1fr;',
+          '}'
+        ]
+      }, {
+        comment: "rows ending with a bracket, !important and comments",
+        unchanged: [
+          'a {',
+          '    grid:',
+          '        "a" 1fr [x] // one',
+          '        "b" minmax(1px, 2px)',
+          '        /* two */',
+          '        "c" auto [y]',
+          '        !important;',
+          '}'
+        ]
+      }, {
+        comment: "line breaks inside parentheses don't end a row",
+        input: [
+          'a {',
+          '    grid: repeat(2, minmax(1px, 1fr)',
+          '        10px) / auto;',
+          '}'
+        ],
+        output: [
+          'a {',
+          '    grid: repeat(2, minmax(1px, 1fr) 10px) / auto;',
+          '}'
+        ]
+      }, {
+        comment: "function arguments and SCSS maps don't change",
+        input: [
+          'a {',
+          '    grid: f(a, [b]',
+          '        [c]);',
+          '    $m: (',
+          '        grid: minmax(1px, 2px)',
+          '        [b]',
+          '    );',
+          '}'
+        ],
+        output: [
+          'a {',
+          '    grid: f(a, [b] [c]);',
+          '    $m: (',
+          '        grid: minmax(1px, 2px) [b]',
+          '    );',
+          '}'
+        ]
+      }, {
+        comment: "properties that are not listed don't change",
+        input: [
+          'a {',
+          '    grid-template-columns: [start] minmax(1em, 1fr)',
+          '        [end];',
+          '}'
+        ],
+        output: [
+          'a {',
+          '    grid-template-columns: [start] minmax(1em, 1fr) [end];',
+          '}'
+        ]
+      }, {
+        comment: "a selector that ends in grid is not the grid property",
+        input: [
+          '.grid:hover .a',
+          '.b {',
+          '    margin: 0',
+          '        auto;',
+          '}'
+        ],
+        output: [
+          '.grid:hover .a .b {',
+          '    margin: 0 auto;',
+          '}'
+        ]
+      }, {
+        comment: "the last declaration in a block may not have a semicolon",
+        input: [
+          'a {',
+          '    grid: auto-flow / 1fr',
+          '}',
+          '.b',
+          '.c {',
+          '    color: red;',
+          '}'
+        ],
+        output: [
+          'a {',
+          '    grid: auto-flow / 1fr',
+          '}',
+          '.b .c {',
+          '    color: red;',
+          '}'
+        ]
+      }, {
+        comment: "a \"/\" can start its own line, and empty lines between rows are removed",
+        input: [
+          'a {',
+          '    grid:',
+          '        [a] "x" 1fr [b]',
+          '',
+          '        [c] "y" 1fr [d]',
+          '        / auto 1fr;',
+          '}'
+        ],
+        output: [
+          'a {',
+          '    grid:',
+          '        [a] "x" 1fr [b]',
+          '        [c] "y" 1fr [d]',
+          '        / auto 1fr;',
+          '}'
+        ]
+      }]
+    }, {
+      name: "Issue #2214 with brace_style expand",
+      description: "",
+      options: [
+        { name: "brace_style", value: "'expand'" }
+      ],
+      tests: [{
+        unchanged: [
+          'a',
+          '{',
+          '    grid: [top] "header" 1fr [middle]',
+          '        [middle] "main" 2fr [bottom];',
+          '}'
+        ]
+      }]
+    }, {
       name: "Issue #645, #1233",
       description: "",
       options: [
