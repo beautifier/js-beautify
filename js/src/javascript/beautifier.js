@@ -214,6 +214,7 @@ Beautifier.prototype.create_flags = function(flags_base, mode) {
     inline_frame: false,
     if_block: false,
     else_block: false,
+    try_block: false,
     class_start_block: false, // class A { INSIDE HERE } or class B extends C { INSIDE HERE }
     do_block: false,
     do_while: false,
@@ -507,6 +508,32 @@ Beautifier.prototype.restore_mode = function() {
     }
     this._output.set_indent(this._flags.indentation_level, this._flags.alignment);
   }
+};
+
+// else, catch, finally and the while of a do don't start a statement, they continue the one with
+// the closest open if, try or do.
+Beautifier.prototype.continues_statement = function(current_token, flags) {
+  return (reserved_word(current_token, 'else') && flags.if_block && !flags.else_block) ||
+    (reserved_array(current_token, ['catch', 'finally']) && flags.try_block) ||
+    (reserved_word(current_token, 'while') && flags.do_block && !flags.do_while);
+};
+
+// Ends the open statements, up to the one that current_token continues.
+Beautifier.prototype.end_statements = function(current_token) {
+  var last_token = this._flags.last_token;
+  while (this._flags.mode === MODE.Statement && !this.continues_statement(current_token, this._flags)) {
+    this.restore_mode();
+  }
+  this._flags.last_token = last_token;
+};
+
+Beautifier.prototype.is_while_of_do = function(current_token) {
+  var flags = this._flags;
+  while (flags.mode === MODE.Statement && !flags.do_block) {
+    flags = flags.parent;
+  }
+  return this.continues_statement(current_token, flags) &&
+    (current_token.newlines > 0 || in_array(this._flags.last_token.type, [TOKEN.END_BLOCK, TOKEN.SEMICOLON]));
 };
 
 Beautifier.prototype.start_of_object_property = function() {
@@ -867,10 +894,23 @@ Beautifier.prototype.handle_word = function(current_token) {
     }
   }
 
+  var multiline_frame = this._flags.multiline_frame;
   if (this.start_of_statement(current_token)) {
     // The conditional starts the statement if appropriate.
     if (reserved_array(this._flags.last_token, ['var', 'let', 'const']) && current_token.type === TOKEN.WORD) {
       this._flags.declaration_statement = true;
+    }
+  } else if (reserved_array(current_token, ['else', 'catch', 'finally'])) {
+    this.end_statements(current_token);
+    multiline_frame = this._flags.multiline_frame;
+    this.handle_whitespace_and_comments(current_token, true);
+  } else if (reserved_word(current_token, 'while') && this.is_while_of_do(current_token)) {
+    var nested = this._flags.mode === MODE.Statement && !this._flags.do_block;
+    this.end_statements(current_token);
+    multiline_frame = this._flags.multiline_frame;
+    this.handle_whitespace_and_comments(current_token, true);
+    if (current_token.newlines || nested) {
+      this.print_newline(false, true);
     }
   } else if (current_token.newlines && !is_expression(this._flags.mode) &&
     (this._flags.last_token.type !== TOKEN.OPERATOR || (this._flags.last_token.text === '--' || this._flags.last_token.text === '++')) &&
@@ -889,6 +929,7 @@ Beautifier.prototype.handle_word = function(current_token) {
       this.print_token(current_token);
       this._output.space_before_token = true;
       this._flags.do_while = true;
+      this._flags.multiline_frame = multiline_frame;
       return;
     } else {
       // do {} should always have while as the next word.
@@ -904,10 +945,11 @@ Beautifier.prototype.handle_word = function(current_token) {
   if (this._flags.if_block) {
     if (!this._flags.else_block && reserved_word(current_token, 'else')) {
       this._flags.else_block = true;
+    } else if (reserved_word(current_token, 'if') && reserved_word(this._flags.last_token, 'else')) {
+      // else if: same statement, and it may be followed by another else
+      this._flags.else_block = false;
     } else {
-      while (this._flags.mode === MODE.Statement) {
-        this.restore_mode();
-      }
+      this.end_statements(current_token);
       this._flags.if_block = false;
       this._flags.else_block = false;
     }
@@ -1026,17 +1068,19 @@ Beautifier.prototype.handle_word = function(current_token) {
         this._options.brace_style === "end-expand" ||
         (this._options.brace_style === "none" && current_token.newlines)) &&
       !this._flags.inline_frame) {
-      this.print_newline();
+      this.print_newline(false, true);
     } else {
       this._output.trim(true);
       var line = this._output.current_line;
       // If we trimmed and there's something other than a close block before us
       // put a newline back in.  Handles '} // comment' scenario.
       if (line.last() !== '}') {
-        this.print_newline();
+        this.print_newline(false, true);
       }
       this._output.space_before_token = true;
     }
+    // The line break is not inside of the statement's own first line
+    this._flags.multiline_frame = multiline_frame;
   } else if (prefix === 'NEWLINE') {
     if (reserved_array(this._flags.last_token, special_words)) {
       // no newline between 'return nnn'
@@ -1073,6 +1117,8 @@ Beautifier.prototype.handle_word = function(current_token) {
       this._flags.do_block = true;
     } else if (current_token.text === 'if') {
       this._flags.if_block = true;
+    } else if (current_token.text === 'try') {
+      this._flags.try_block = true;
     } else if (current_token.text === 'import') {
       this._flags.import_block = true;
     } else if (this._flags.import_block && reserved_word(current_token, 'from')) {

@@ -64,6 +64,7 @@ class BeautifierFlags:
         self.inline_frame = False
         self.if_block = False
         self.else_block = False
+        self.try_block = False
         self.class_start_block = False
         self.do_block = False
         self.do_while = False
@@ -468,6 +469,41 @@ class Beautifier:
                 remove_redundant_indentation(self._output, self._previous_flags)
 
         self._output.set_indent(self._flags.indentation_level, self._flags.alignment)
+
+    # else, catch, finally and the while of a do don't start a statement, they
+    # continue the one with the closest open if, try or do.
+    def continues_statement(self, current_token, flags):
+        return (
+            (
+                reserved_word(current_token, "else")
+                and flags.if_block
+                and not flags.else_block
+            )
+            or (reserved_array(current_token, ["catch", "finally"]) and flags.try_block)
+            or (
+                reserved_word(current_token, "while")
+                and flags.do_block
+                and not flags.do_while
+            )
+        )
+
+    # Ends the open statements, up to the one that current_token continues.
+    def end_statements(self, current_token):
+        last_token = self._flags.last_token
+        while self._flags.mode == MODE.Statement and not self.continues_statement(
+            current_token, self._flags
+        ):
+            self.restore_mode()
+        self._flags.last_token = last_token
+
+    def is_while_of_do(self, current_token):
+        flags = self._flags
+        while flags.mode == MODE.Statement and not flags.do_block:
+            flags = flags.parent
+        return self.continues_statement(current_token, flags) and (
+            current_token.newlines > 0
+            or self._flags.last_token.type in [TOKEN.END_BLOCK, TOKEN.SEMICOLON]
+        )
 
     def start_of_object_property(self):
         return (
@@ -943,6 +979,7 @@ class Beautifier:
                 if next_token.text == ":":
                     current_token.type = TOKEN.WORD
 
+        multiline_frame = self._flags.multiline_frame
         if self.start_of_statement(current_token):
             # The conditional starts the statement if appropriate.
             if (
@@ -951,6 +988,19 @@ class Beautifier:
             ):
                 self._flags.declaration_statement = True
 
+        elif reserved_array(current_token, ["else", "catch", "finally"]):
+            self.end_statements(current_token)
+            multiline_frame = self._flags.multiline_frame
+            self.handle_whitespace_and_comments(current_token, True)
+        elif reserved_word(current_token, "while") and self.is_while_of_do(
+            current_token
+        ):
+            nested = self._flags.mode == MODE.Statement and not self._flags.do_block
+            self.end_statements(current_token)
+            multiline_frame = self._flags.multiline_frame
+            self.handle_whitespace_and_comments(current_token, True)
+            if current_token.newlines or nested:
+                self.print_newline(False, True)
         elif (
             current_token.newlines
             and not self.is_expression(self._flags.mode)
@@ -981,6 +1031,7 @@ class Beautifier:
                 self.print_token(current_token)
                 self._output.space_before_token = True
                 self._flags.do_while = True
+                self._flags.multiline_frame = multiline_frame
                 return
             else:
                 # do {} should always have while as the next word.
@@ -995,11 +1046,15 @@ class Beautifier:
         if self._flags.if_block:
             if (not self._flags.else_block) and reserved_word(current_token, "else"):
                 self._flags.else_block = True
+            elif reserved_word(current_token, "if") and reserved_word(
+                self._flags.last_token, "else"
+            ):
+                # else if: same statement, and it may be followed by another else
+                self._flags.else_block = False
             else:
-                while self._flags.mode == MODE.Statement:
-                    self.restore_mode()
-
+                self.end_statements(current_token)
                 self._flags.if_block = False
+                self._flags.else_block = False
 
         if self._flags.in_case_statement and reserved_array(
             current_token, ["case", "default"]
@@ -1162,15 +1217,18 @@ class Beautifier:
                 or self._options.brace_style == "end-expand"
                 or (self._options.brace_style == "none" and current_token.newlines)
             ) and not self._flags.inline_frame:
-                self.print_newline()
+                self.print_newline(False, True)
             else:
                 self._output.trim(True)
                 # If we trimmed and there's something other than a close block before us
                 # put a newline back in.  Handles '} // comment' scenario.
                 if self._output.current_line.last() != "}":
-                    self.print_newline()
+                    self.print_newline(False, True)
 
                 self._output.space_before_token = True
+
+            # The line break is not inside of the statement's own first line
+            self._flags.multiline_frame = multiline_frame
 
         elif prefix == "NEWLINE":
             if reserved_array(self._flags.last_token, _special_word_set):
@@ -1224,6 +1282,8 @@ class Beautifier:
                 self._flags.do_block = True
             elif current_token.text == "if":
                 self._flags.if_block = True
+            elif current_token.text == "try":
+                self._flags.try_block = True
             elif current_token.text == "import":
                 self._flags.import_block = True
             elif current_token.text == "from" and self._flags.import_block:

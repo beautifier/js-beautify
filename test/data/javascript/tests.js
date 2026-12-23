@@ -671,6 +671,189 @@ exports.test_data = {
         }
       ]
     }, {
+      name: "Else, catch and finally in statements without braces - #1739",
+      options: [
+        { name: "brace_style", value: "'collapse'" }
+      ],
+      tests: [{
+          input: 'if (a)\ntry {\nb();\n}\ncatch (e) {\nc();\n}\nfinally {\nd();\n}\ne();',
+          output: [
+            'if (a)',
+            '    try {',
+            '        b();',
+            '    } catch (e) {',
+            '        c();',
+            '    } finally {',
+            '        d();',
+            '    }',
+            'e();'
+          ]
+        },
+        {
+          comment: 'the statement starts on the same line',
+          input: 'if (a) try {\nb();\n}\ncatch (e) {\nc();\n}\nd();',
+          output: [
+            'if (a) try {',
+            '    b();',
+            '} catch (e) {',
+            '    c();',
+            '}',
+            'd();'
+          ]
+        },
+        {
+          comment: 'else belongs to the closest if',
+          input: 'for (;;)\nif (a) {\nb();\n}\nelse if (c) {\nd();\n}\nelse {\ne();\n}\nf();',
+          output: [
+            'for (;;)',
+            '    if (a) {',
+            '        b();',
+            '    } else if (c) {',
+            '        d();',
+            '    } else {',
+            '        e();',
+            '    }',
+            'f();'
+          ]
+        },
+        {
+          input: 'if (a)\nif (b)\nif (c) {\nd();\n}\nelse {\ne();\n}\nelse {\nf();\n}\nelse {\ng();\n}\nh();',
+          output: [
+            'if (a)',
+            '    if (b)',
+            '        if (c) {',
+            '            d();',
+            '        } else {',
+            '            e();',
+            '        }',
+            '    else {',
+            '        f();',
+            '    }',
+            'else {',
+            '    g();',
+            '}',
+            'h();'
+          ]
+        },
+        {
+          unchanged: [
+            'if (a)',
+            '    if (b)',
+            '        if (c)',
+            '            d();',
+            '        else',
+            '            e();',
+            '    else',
+            '        f();',
+            'else',
+            '    g();',
+            'h();'
+          ]
+        },
+        {
+          unchanged: [
+            'if (a)',
+            '    if (b) {',
+            '        c();',
+            '    } // comment',
+            '    else {',
+            '        d();',
+            '    }',
+            'e();'
+          ]
+        }
+      ]
+    }, {
+      name: "Statement after nested statements without braces",
+      tests: [{
+          unchanged: [
+            'c: do',
+            '    if (a) {}',
+            'while (0);',
+            'b();'
+          ]
+        },
+        {
+          input: 'do for (;;) {a()} while (b); c()',
+          output: [
+            'do',
+            '    for (;;) {',
+            '        a()',
+            '    }',
+            'while (b);',
+            'c()'
+          ]
+        },
+        {
+          input: 'while (a) if (b) {} c()',
+          output: [
+            'while (a)',
+            '    if (b) {}',
+            'c()'
+          ]
+        }
+      ]
+    }, {
+      name: "Else, catch and finally in statements without braces, brace_style expand - #1739",
+      options: [
+        { name: "brace_style", value: "'expand'" }
+      ],
+      tests: [{
+          unchanged: [
+            'if (a)',
+            '    try',
+            '    {',
+            '        b();',
+            '    }',
+            '    catch (e)',
+            '    {',
+            '        c();',
+            '    }',
+            '    finally',
+            '    {',
+            '        d();',
+            '    }',
+            'e();'
+          ]
+        },
+        {
+          unchanged: [
+            'if (a)',
+            '    if (b)',
+            '    {',
+            '        c();',
+            '    }',
+            '    else if (d)',
+            '    {',
+            '        e();',
+            '    }',
+            '    else',
+            '    {',
+            '        f();',
+            '    }',
+            'else',
+            '{',
+            '    g();',
+            '}',
+            'h();'
+          ]
+        },
+        {
+          comment: 'the statement starts on the same line',
+          unchanged: [
+            'if (a) try',
+            '{',
+            '    b();',
+            '}',
+            'catch (e)',
+            '{',
+            '    c();',
+            '}',
+            'd();'
+          ]
+        }
+      ]
+    }, {
       name: "Comma-first option",
       description: "Put commas at the start of lines instead of the end",
       matrix: [{
