@@ -125,7 +125,6 @@ def main():
                 # deprecated - replaced with selector-separator
                 "disable-selector-separator-newline",
                 "selector-separator=",
-                "selector_separator=",
                 "end-with-newline",
                 "disable-newline-between-rules",
                 "space-around-combinator",
@@ -171,7 +170,7 @@ def main():
             css_options.preserve_newlines = True
         elif opt in ("--disable-selector-separator-newline",):
             css_options.selector_separator_newline = False
-        elif opt in ("--selector-separator", "--selector_separator"):
+        elif opt in ("--selector-separator",):
             css_options.selector_separator = arg
         elif opt in ("--brace-style", "-b"):
             css_options.brace_style = arg

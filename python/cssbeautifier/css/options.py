@@ -34,9 +34,11 @@ class BeautifierOptions(BaseOptions):
         self.selector_separator_newline = self._get_boolean(
             "selector_separator_newline", True
         )
-        # What goes between the selectors of a selector list. None and "" mean "default".
+        # What goes between the selectors of a selector list. None, "" and whitespace mean "default":
+        # values such as " " and "\n" were documented for years, but never had any effect.
         self.selector_separator = "default"
-        if getattr(self.raw_options, "selector_separator", None) not in (None, ""):
+        raw_separator = getattr(self.raw_options, "selector_separator", None)
+        if raw_separator is not None and str(raw_separator).strip() != "":
             self.selector_separator = self._get_selection(
                 "selector_separator", ["default", "newline", "space", "none"]
             )

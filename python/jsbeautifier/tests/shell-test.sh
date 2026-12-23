@@ -600,12 +600,10 @@ test_cli_selector_separator()
     CSS_CLI=$1
     echo Testing $CSS_CLI selector_separator option...
 
-    for SS_FLAG in --selector-separator --selector_separator; do
-        SS_OUT=$(echo 'a, b {}' | $CSS_CLI $SS_FLAG none -) && [ "$SS_OUT" = 'a,b {}' ] || {
-            echo "[$CSS_CLI $SS_FLAG none] Output was not as expected: $SS_OUT"
-            exit 1
-        }
-    done
+    SS_OUT=$(echo 'a, b {}' | $CSS_CLI --selector-separator none -) && [ "$SS_OUT" = 'a,b {}' ] || {
+        echo "[$CSS_CLI --selector-separator none] Output was not as expected: $SS_OUT"
+        exit 1
+    }
     # the deprecated option is still accepted
     SS_OUT=$(echo 'a,b {}' | $CSS_CLI --disable-selector-separator-newline -) && [ "$SS_OUT" = 'a, b {}' ] || {
         echo "[$CSS_CLI --disable-selector-separator-newline] Output was not as expected: $SS_OUT"

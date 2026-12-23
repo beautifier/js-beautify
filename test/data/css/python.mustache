@@ -94,7 +94,7 @@ class CSSBeautifierTest(unittest.TestCase):
 {{#unset_mustache_tags}}.{{/unset_mustache_tags}}{{/groups}}
 
     def testInvalidSelectorSeparator(self):
-        for value in ["invalid", " ", "none space"]:
+        for value in ["invalid", "none space"]:
             options = cssbeautifier.default_options()
             options.selector_separator = value
             with self.assertRaisesRegex(ValueError, "selector_separator"):

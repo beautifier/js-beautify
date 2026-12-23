@@ -41,7 +41,7 @@ function test_legacy_names() {
   results.expect(defaults.css.selector_separator, 'default');
 
   console.log('Ensure invalid selector_separator values are errors');
-  ['invalid', ' ', 'none space'].forEach(function(value) {
+  ['invalid', 'none space'].forEach(function(value) {
     var message = '';
     try {
       beautify.css('a,b {}', { selector_separator: value });
