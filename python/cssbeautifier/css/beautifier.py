@@ -407,14 +407,7 @@ class Beautifier:
             # otherwise, declarations are also allowed
             self._insideRule = self._indentLevel >= self._nestedLevel - 1
         if self._options.newline_between_rules and self._insideRule:
-            # QUIRK: this looks at lines of output, so it also adds an empty line before the first
-            # nested rule if that rule starts on an earlier line, as with "a,\nb {" (#1489)
-            if (
-                self._output.previous_line
-                and not self._output.previous_line.is_empty()
-                and self._output.previous_line.item(-1) != "{"
-            ):
-                self._output.ensure_empty_line_above("/", ",")
+            self._output.ensure_empty_line_above("/", ",")
 
         self._output.space_before_token = True
 

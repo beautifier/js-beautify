@@ -429,11 +429,7 @@ Beautifier.prototype.handle_block_open = function(token) {
     this._insideRule = (this._indentLevel >= this._nestedLevel - 1);
   }
   if (this._options.newline_between_rules && this._insideRule) {
-    // QUIRK: this looks at lines of output, so it also adds an empty line before the first
-    // nested rule if that rule starts on an earlier line, as with "a,\nb {" (#1489)
-    if (this._output.previous_line && this._output.previous_line.item(-1) !== '{') {
-      this._output.ensure_empty_line_above('/', ',');
-    }
+    this._output.ensure_empty_line_above('/', ',');
   }
 
   this._output.space_before_token = true;

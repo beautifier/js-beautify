@@ -339,8 +339,7 @@ exports.test_data = {
         separator1: ' ',
         curly_separator: ' ',
         curly_separator2: ' ',
-        new_rule: '\n',
-        first_nested_rule: ''
+        new_rule: '\n'
       }, {
         options: [
           { name: 'selector_separator_newline', value: 'false' },
@@ -351,8 +350,7 @@ exports.test_data = {
         separator1: ' ',
         curly_separator: ' ',
         curly_separator2: ' ',
-        new_rule: '',
-        first_nested_rule: ''
+        new_rule: ''
       }, {
         options: [
           { name: 'selector_separator_newline', value: 'false' },
@@ -364,8 +362,7 @@ exports.test_data = {
         separator1: ' ',
         curly_separator: ' ',
         curly_separator2: ' ',
-        new_rule: '',
-        first_nested_rule: ''
+        new_rule: ''
       }, {
         options: [
           { name: 'selector_separator_newline', value: 'true' },
@@ -376,8 +373,7 @@ exports.test_data = {
         separator1: '\\n\    ',
         curly_separator: ' ',
         curly_separator2: ' ',
-        new_rule: '\n',
-        first_nested_rule: '\n' // bug #1489
+        new_rule: '\n'
       }, {
         options: [
           { name: 'selector_separator_newline', value: 'true' },
@@ -388,8 +384,7 @@ exports.test_data = {
         separator1: '\\n\    ',
         curly_separator: ' ',
         curly_separator2: ' ',
-        new_rule: '',
-        first_nested_rule: ''
+        new_rule: ''
       }, {
         options: [
           { name: 'selector_separator_newline', value: 'true' },
@@ -468,16 +463,14 @@ exports.test_data = {
           output: '.a when (@x >= 1){{curly_separator}}{\n    .b{{curly_separator2}}{}\n}'
         },
         {
-          comment: 'This is bug #1489',
           input: '@media print {.tab,.bat{}}',
-          output: '@media print{{curly_separator}}{\n{{first_nested_rule}}    .tab,{{separator1}}.bat{{curly_separator2}}{}\n}'
+          output: '@media print{{curly_separator}}{\n    .tab,{{separator1}}.bat{{curly_separator2}}{}\n}'
         },
         {
-          comment: 'This is bug #1489',
           input: '@media print {// comment\n//comment 2\n.bat{}}',
           output: [
             '@media print{{curly_separator}}{',
-            '{{new_rule}}    // comment',
+            '    // comment',
             '    //comment 2',
             '    .bat{{curly_separator2}}{}',
             '}'
@@ -505,6 +498,62 @@ exports.test_data = {
           ]
         }
       ]
+    }, {
+      name: "First rule in a block",
+      description: "A selector list or comment that opens a block has no empty line above it (#1489)",
+      matrix: [{
+        options: [
+          { name: "newline_between_rules", value: "true" }
+        ],
+        new_rule: '\n'
+      }, {
+        options: [
+          { name: "newline_between_rules", value: "false" }
+        ],
+        new_rule: ''
+      }],
+      tests: [{
+        input: 'div { a,p {} }',
+        output: 'div {\n    a,\n    p {}\n}'
+      }, {
+        input: 'div { /* c */ a {} }',
+        output: 'div {\n    /* c */\n    a {}\n}'
+      }, {
+        input: '@media print { a,p { b,i {} } }',
+        output: '@media print {\n    a,\n    p {\n        b,\n        i {}\n    }\n}'
+      }, {
+        comment: 'A selector list after a declaration still gets an empty line',
+        input: 'div { b:c; a,p {} }',
+        output: 'div {\n    b: c;{{new_rule}}\n    a,\n    p {}\n}'
+      }]
+    }, {
+      name: "First rule in a block - empty line written after the brace",
+      description: "",
+      options: [
+        { name: "newline_between_rules", value: "true" },
+        { name: "preserve_newlines", value: "true" }
+      ],
+      tests: [
+        { unchanged: 'div {\n\n    a,\n    p {}\n}' },
+        { unchanged: 'div {\n\n    /* c */\n    a {}\n}' }
+      ]
+    }, {
+      name: "First rule in a block - brace_style expand",
+      description: "",
+      options: [
+        { name: "newline_between_rules", value: "true" },
+        { name: "brace_style", value: "'expand'" }
+      ],
+      tests: [{
+        input: 'div { a,p {} }',
+        output: 'div\n{\n    a,\n    p\n    {}\n}'
+      }, {
+        input: 'div { /* c */ a {} }',
+        output: 'div\n{\n    /* c */\n    a\n    {}\n}'
+      }, {
+        input: 'div { b:c; a,p {} }',
+        output: 'div\n{\n    b: c;\n\n    a,\n    p\n    {}\n}'
+      }]
     }, {
       name: "Preserve Newlines",
       description: "",
