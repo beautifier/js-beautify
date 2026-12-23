@@ -2338,6 +2338,350 @@ exports.test_data = {
           '    border: @border-width solid @color;',
           '}'
         ]
+      }, {
+        comment: 'Issue #2380 - each() mixin should not break indentation of subsequent rules',
+        unchanged: [
+          '.my-function(@iterator) {',
+          '    each(@iterator, {',
+          '        color: red;',
+          '    });',
+          '    .correct-indentation {',
+          '        color: blue;',
+          '    }',
+          '}'
+        ]
+      }, {
+        comment: 'nested calls',
+        input: '.a { each(@x, { each(@y, { c: d; }); }); e { f: g } }',
+        output: [
+          '.a {',
+          '    each(@x, {',
+          '        each(@y, {',
+          '            c: d;',
+          '        });',
+          '    });',
+          '    e {',
+          '        f: g',
+          '    }',
+          '}'
+        ]
+      }, {
+        comment: 'a call at the top level followed by a rule',
+        input: [
+          'each(@selectors, { a: b; });',
+          '.c { d: e }'
+        ],
+        output: [
+          'each(@selectors, {',
+          '    a: b;',
+          '});',
+          '.c {',
+          '    d: e',
+          '}'
+        ]
+      }, {
+        input: '.a { each(range(4), { b: c; }); d { e: f } }',
+        output: [
+          '.a {',
+          '    each(range(4), {',
+          '        b: c;',
+          '    });',
+          '    d {',
+          '        e: f',
+          '    }',
+          '}'
+        ]
+      }, {
+        comment: 'the block does not start the argument, so it is indented',
+        input: '.a { .m(@r: { b: c }); d { e: f } }',
+        output: [
+          '.a {',
+          '    .m(@r: {',
+          '            b: c',
+          '        });',
+          '    d {',
+          '        e: f',
+          '    }',
+          '}'
+        ]
+      }, {
+        input: '.a { .m(#fff; { b: c }); d { e: f } }',
+        output: [
+          '.a {',
+          '    .m(#fff; {',
+          '            b: c',
+          '        });',
+          '    d {',
+          '        e: f',
+          '    }',
+          '}'
+        ]
+      }, {
+        comment: 'detached ruleset',
+        input: '.a { @d: { b: c } d { e: f } }',
+        output: [
+          '.a {',
+          '    @d: {',
+          '        b: c',
+          '    }',
+          '    d {',
+          '        e: f',
+          '    }',
+          '}'
+        ]
+      }, {
+        comment: 'SCSS map with nested parentheses',
+        input: '.a { $m: (k: (b: c, d: (e: f))); g { h: i } }',
+        output: [
+          '.a {',
+          '    $m: (',
+          '        k: (b: c, d: (e: f))',
+          '    );',
+          '    g {',
+          '        h: i',
+          '    }',
+          '}'
+        ]
+      }, {
+        input: '.a { @include x($b, { }); c { d: e } }',
+        output: [
+          '.a {',
+          '    @include x($b, {});',
+          '    c {',
+          '        d: e',
+          '    }',
+          '}'
+        ]
+      }, {
+        comment: 'more than one block in a call',
+        input: '.a { .m({ b: c }, { d: e }); f { g: h } }',
+        output: [
+          '.a {',
+          '    .m({',
+          '        b: c',
+          '    }, {',
+          '        d: e',
+          '    });',
+          '    f {',
+          '        g: h',
+          '    }',
+          '}'
+        ]
+      }, {
+        comment: 'arguments after a block',
+        input: '.a { .m(@x, { b: c }, 1, { d: e }); f { g: h } }',
+        output: [
+          '.a {',
+          '    .m(@x, {',
+          '        b: c',
+          '    }, 1, {',
+          '        d: e',
+          '    });',
+          '    f {',
+          '        g: h',
+          '    }',
+          '}'
+        ]
+      }, {
+        input: '.a { .m({}, {}); b { c: d } }',
+        output: [
+          '.a {',
+          '    .m({}, {});',
+          '    b {',
+          '        c: d',
+          '    }',
+          '}'
+        ]
+      }, {
+        comment: 'the rule after a selector list that ends with "," is not indented',
+        input: [
+          'a, { b: c }',
+          'd { e: f }'
+        ],
+        output: [
+          'a,',
+          '{',
+          'b: c',
+          '}',
+          'd {',
+          '    e: f',
+          '}'
+        ]
+      }, {
+        input: [
+          'x { a, { b: c } d { e: f } }',
+          'y { z: w }'
+        ],
+        output: [
+          'x {',
+          '    a,',
+          '    {',
+          '    b: c',
+          '}',
+          '    d {',
+          '        e: f',
+          '    }',
+          '}',
+          'y {',
+          '    z: w',
+          '}'
+        ]
+      }, {
+        comment: 'unbalanced braces',
+        input: '.a { .m({ b: c }); } } d { e: f }',
+        output: [
+          '.a {',
+          '    .m({',
+          '        b: c',
+          '    });',
+          '}',
+          '}',
+          'd {',
+          '    e: f',
+          '}'
+        ]
+      }, {
+        comment: 'unbalanced parentheses',
+        input: '.a { .m(, { b: c; } d { e: f } }',
+        output: [
+          '.a {',
+          '    .m(, {',
+          '        b: c;',
+          '    }',
+          '        d {',
+          '            e: f',
+          '        }',
+          '    }'
+        ]
+      }]
+    }, {
+      name: 'Blocks passed to functions and mixins, newline_between_rules',
+      description: "",
+      options: [
+        { name: "newline_between_rules", value: "true" }
+      ],
+      tests: [{
+        input: '.a { each(@x, { b: c; }); d { e: f } }',
+        output: [
+          '.a {',
+          '    each(@x, {',
+          '        b: c;',
+          '    });',
+          '',
+          '    d {',
+          '        e: f',
+          '    }',
+          '}'
+        ]
+      }, {
+        input: '.a { .m({ b: c }, { d: e }); f { g: h } }',
+        output: [
+          '.a {',
+          '    .m({',
+          '        b: c',
+          '    }, {',
+          '        d: e',
+          '    });',
+          '',
+          '    f {',
+          '        g: h',
+          '    }',
+          '}'
+        ]
+      }, {
+        comment: 'no empty line before the "{" that follows a block',
+        input: '.a { @include x({ b: c }) { d: e } }',
+        output: [
+          '.a {',
+          '    @include x({',
+          '        b: c',
+          '    }) {',
+          '        d: e',
+          '    }',
+          '}'
+        ]
+      }]
+    }, {
+      name: 'Blocks passed to functions and mixins, brace_style expand',
+      description: "",
+      options: [
+        { name: "brace_style", value: "'expand'" },
+        { name: "newline_between_rules", value: "true" },
+        { name: "selector_separator_newline", value: "false" }
+      ],
+      tests: [{
+        input: '.a { each(@x, { b: c; }); d { e: f } }',
+        output: [
+          '.a',
+          '{',
+          '    each(@x,',
+          '        {',
+          '            b: c;',
+          '        }',
+          '    );',
+          '',
+          '    d',
+          '    {',
+          '        e: f',
+          '    }',
+          '}'
+        ]
+      }, {
+        input: '.a { .m({ b: c }, { d: e }); f { g: h } }',
+        output: [
+          '.a',
+          '{',
+          '    .m(',
+          '        {',
+          '            b: c',
+          '        },',
+          '        {',
+          '            d: e',
+          '        }',
+          '    );',
+          '',
+          '    f',
+          '    {',
+          '        g: h',
+          '    }',
+          '}'
+        ]
+      }, {
+        input: '.a { .m(@x, { b: c }, 1, { d: e }); f { g: h } }',
+        output: [
+          '.a',
+          '{',
+          '    .m(@x,',
+          '        {',
+          '            b: c',
+          '        }, 1,',
+          '        {',
+          '            d: e',
+          '        }',
+          '    );',
+          '',
+          '    f',
+          '    {',
+          '        g: h',
+          '    }',
+          '}'
+        ]
+      }, {
+        input: '.a { .m({}, {}); b { c: d } }',
+        output: [
+          '.a',
+          '{',
+          '    .m(',
+          '        {},',
+          '        {}',
+          '    );',
+          '',
+          '    b',
+          '    {',
+          '        c: d',
+          '    }',
+          '}'
+        ]
       }]
     }, {
       name: "Preserve Newlines and max number of new lines",
