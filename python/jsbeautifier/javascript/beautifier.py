@@ -154,6 +154,21 @@ def is_qml_property_declaration(token):
     )
 
 
+# True if catch or finally continues a try statement, False if it is the name of a method.
+def continues_try(token):
+    if (
+        not reserved_array(token, ["catch", "finally"])
+        or token.previous.type != TOKEN.END_BLOCK
+        or token.previous.opened is None
+    ):
+        return False
+
+    before_block = token.previous.opened.previous
+    if before_block.text == ")" and before_block.opened is not None:
+        return continues_try(before_block.opened.previous)  # catch (e) {}
+    return reserved_word(before_block, "try") or continues_try(before_block)
+
+
 _special_word_set = frozenset(
     [
         "case",
@@ -378,7 +393,8 @@ class Beautifier:
                 ):
                     self.restore_mode()
 
-        if self._output.add_new_line(force_newline):
+        # The line break between the body of a do loop and its while does not wrap the statement.
+        if self._output.add_new_line(force_newline) and not self._flags.do_block:
             self._flags.multiline_frame = True
 
     def print_token_line_indentation(self, current_token):
@@ -943,7 +959,20 @@ class Beautifier:
                 if next_token.text == ":":
                     current_token.type = TOKEN.WORD
 
-        if self.start_of_statement(current_token):
+        # else, catch and finally belong to a statement that is still open.
+        is_else = reserved_word(current_token, "else")
+        continues_statement = is_else or continues_try(current_token)
+        while (
+            is_else
+            and self._flags.mode == MODE.Statement
+            and (not self._flags.if_block or self._flags.else_block)
+        ):
+            # Close all statements inside of the innermost if that has no else yet.
+            self.restore_mode()
+
+        if continues_statement:
+            self.handle_whitespace_and_comments(current_token, True)
+        elif self.start_of_statement(current_token):
             # The conditional starts the statement if appropriate.
             if (
                 reserved_array(self._flags.last_token, ["var", "let", "const"])
@@ -996,10 +1025,18 @@ class Beautifier:
             if (not self._flags.else_block) and reserved_word(current_token, "else"):
                 self._flags.else_block = True
             else:
-                while self._flags.mode == MODE.Statement:
-                    self.restore_mode()
+                last_token = self._flags.last_token
+                # The second if of `if (a) b(); else if (c) d();` is part of the first one.
+                if not (
+                    reserved_word(current_token, "if")
+                    and reserved_word(last_token, "else")
+                ):
+                    while self._flags.mode == MODE.Statement:
+                        self.restore_mode()
+                    self._flags.last_token = last_token
 
                 self._flags.if_block = False
+                self._flags.else_block = False
 
         if self._flags.in_case_statement and reserved_array(
             current_token, ["case", "default"]
@@ -1162,13 +1199,16 @@ class Beautifier:
                 or self._options.brace_style == "end-expand"
                 or (self._options.brace_style == "none" and current_token.newlines)
             ) and not self._flags.inline_frame:
-                self.print_newline()
+                if continues_statement:
+                    self._output.add_new_line()
+                else:
+                    self.print_newline()
             else:
                 self._output.trim(True)
                 # If we trimmed and there's something other than a close block before us
                 # put a newline back in.  Handles '} // comment' scenario.
                 if self._output.current_line.last() != "}":
-                    self.print_newline()
+                    self.print_newline(False, continues_statement)
 
                 self._output.space_before_token = True
 

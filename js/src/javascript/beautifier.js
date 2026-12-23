@@ -71,6 +71,19 @@ function is_qml_property_declaration(token) {
     property.text === 'property' &&
     (property.newlines > 0 || in_array(property.previous.text, ['', ';', '{', '}', 'readonly', 'default', 'required']));
 }
+
+// True if catch or finally continues a try statement, false if it is the name of a method.
+function continues_try(token) {
+  if (!reserved_array(token, ['catch', 'finally']) || token.previous.type !== TOKEN.END_BLOCK || !token.previous.opened) {
+    return false;
+  }
+  var before_block = token.previous.opened.previous;
+  if (before_block.text === ')' && before_block.opened) {
+    return continues_try(before_block.opened.previous); // catch (e) {}
+  }
+  return reserved_word(before_block, 'try') || continues_try(before_block);
+}
+
 // Unsure of what they mean, but they work. Worth cleaning up in future.
 var special_words = ['case', 'return', 'do', 'if', 'throw', 'else', 'await', 'break', 'continue', 'async'];
 
@@ -419,7 +432,8 @@ Beautifier.prototype.print_newline = function(force_newline, preserve_statement_
     }
   }
 
-  if (this._output.add_new_line(force_newline)) {
+  // The line break between the body of a do loop and its while does not wrap the statement.
+  if (this._output.add_new_line(force_newline) && !this._flags.do_block) {
     this._flags.multiline_frame = true;
   }
 };
@@ -867,7 +881,17 @@ Beautifier.prototype.handle_word = function(current_token) {
     }
   }
 
-  if (this.start_of_statement(current_token)) {
+  // else, catch and finally belong to a statement that is still open.
+  var is_else = reserved_word(current_token, 'else');
+  var continues_statement = is_else || continues_try(current_token);
+  while (is_else && this._flags.mode === MODE.Statement && (!this._flags.if_block || this._flags.else_block)) {
+    // Close all statements inside of the innermost if that has no else yet.
+    this.restore_mode();
+  }
+
+  if (continues_statement) {
+    this.handle_whitespace_and_comments(current_token, true);
+  } else if (this.start_of_statement(current_token)) {
     // The conditional starts the statement if appropriate.
     if (reserved_array(this._flags.last_token, ['var', 'let', 'const']) && current_token.type === TOKEN.WORD) {
       this._flags.declaration_statement = true;
@@ -905,8 +929,13 @@ Beautifier.prototype.handle_word = function(current_token) {
     if (!this._flags.else_block && reserved_word(current_token, 'else')) {
       this._flags.else_block = true;
     } else {
-      while (this._flags.mode === MODE.Statement) {
-        this.restore_mode();
+      var last_token = this._flags.last_token;
+      // The second if of `if (a) b(); else if (c) d();` is part of the first one.
+      if (!(reserved_word(current_token, 'if') && reserved_word(last_token, 'else'))) {
+        while (this._flags.mode === MODE.Statement) {
+          this.restore_mode();
+        }
+        this._flags.last_token = last_token;
       }
       this._flags.if_block = false;
       this._flags.else_block = false;
@@ -1026,14 +1055,18 @@ Beautifier.prototype.handle_word = function(current_token) {
         this._options.brace_style === "end-expand" ||
         (this._options.brace_style === "none" && current_token.newlines)) &&
       !this._flags.inline_frame) {
-      this.print_newline();
+      if (continues_statement) {
+        this._output.add_new_line();
+      } else {
+        this.print_newline();
+      }
     } else {
       this._output.trim(true);
       var line = this._output.current_line;
       // If we trimmed and there's something other than a close block before us
       // put a newline back in.  Handles '} // comment' scenario.
       if (line.last() !== '}') {
-        this.print_newline();
+        this.print_newline(false, continues_statement);
       }
       this._output.space_before_token = true;
     }

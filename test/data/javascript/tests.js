@@ -671,6 +671,153 @@ exports.test_data = {
         }
       ]
     }, {
+      name: "else, catch and finally of a statement without braces around it - (#1739)",
+      description: "They line up with the if or try that they belong to",
+      template: "< >",
+      matrix: [{
+          options: [
+            { name: "brace_style", value: "'collapse'" }
+          ],
+          obo: ' ',
+          obo2: ' ',
+          oac: ' ',
+          oac2: ' '
+        },
+        {
+          options: [
+            { name: "brace_style", value: "'expand'" }
+          ],
+          obo: '\n    ',
+          obo2: '\n        ',
+          oac: '\n    ',
+          oac2: '\n        '
+        },
+        {
+          options: [
+            { name: "brace_style", value: "'end-expand'" }
+          ],
+          obo: ' ',
+          obo2: ' ',
+          oac: '\n    ',
+          oac2: '\n        '
+        },
+        {
+          options: [
+            { name: "brace_style", value: "'none'" }
+          ],
+          obo: ' ',
+          obo2: ' ',
+          oac: '\n    ',
+          oac2: '\n        '
+        }
+      ],
+      tests: [{
+          comment: 'Issue #1739',
+          input: [
+            'if (foo)',
+            '    try {',
+            '        bar();',
+            '    }',
+            '    catch (e) {',
+            '        baz();',
+            '    }',
+            '    finally {',
+            '        qux();',
+            '    }',
+            'next();'
+          ],
+          output: [
+            'if (foo)',
+            '    try<obo>{',
+            '        bar();',
+            '    }<oac>catch (e)<obo>{',
+            '        baz();',
+            '    }<oac>finally<obo>{',
+            '        qux();',
+            '    }',
+            'next();'
+          ]
+        },
+        {
+          comment: 'the else belongs to the inner if',
+          input: [
+            'if (foo)',
+            '    if (bar) {',
+            '        baz();',
+            '    }',
+            '    else if (qux) {',
+            '        quux();',
+            '    }',
+            '    else {',
+            '        quuz();',
+            '    }',
+            'next();'
+          ],
+          output: [
+            'if (foo)',
+            '    if (bar)<obo>{',
+            '        baz();',
+            '    }<oac>else if (qux)<obo>{',
+            '        quux();',
+            '    }<oac>else<obo>{',
+            '        quuz();',
+            '    }',
+            'next();'
+          ]
+        },
+        {
+          comment: 'the last else belongs to the outer if',
+          input: [
+            'while (foo)',
+            '    if (bar)',
+            '        try {',
+            '            baz();',
+            '        }',
+            '        catch {}',
+            '    else',
+            '        qux();',
+            'next();'
+          ],
+          output: [
+            'while (foo)',
+            '    if (bar)',
+            '        try<obo2>{',
+            '            baz();',
+            '        }<oac2>catch<obo2>{}',
+            '    else',
+            '        qux();',
+            'next();'
+          ]
+        },
+        {
+          unchanged: [
+            'if (foo)',
+            '    if (bar) baz();',
+            '    else if (qux) quux();',
+            '    else quuz();',
+            'else corge();',
+            'next();'
+          ]
+        },
+        {
+          comment: 'the while lines up with the label of its do',
+          unchanged: [
+            'foo: do',
+            '    if (bar) baz();',
+            '    else if (qux) quux();',
+            'while (quuz);',
+            'next();'
+          ]
+        },
+        {
+          comment: 'methods with these names are not affected',
+          unchanged: [
+            'var foo = bar.catch(baz)',
+            '    .finally(qux);'
+          ]
+        }
+      ]
+    }, {
       name: "Comma-first option",
       description: "Put commas at the start of lines instead of the end",
       matrix: [{
