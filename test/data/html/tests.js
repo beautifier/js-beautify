@@ -5304,6 +5304,19 @@ exports.test_data = {
       unchanged: '<img src=a />'
     }]
   }, {
+    name: "Slash at the end of an unquoted attribute value",
+    description: "A slash written directly after an unquoted value is part of the value",
+    template: "^^^ $$$",
+    tests: [{
+      unchanged: '<a href=/docs/>Docs</a>'
+    }, {
+      unchanged: '<a href=https://example.com/>Example</a>'
+    }, {
+      fragment: true,
+      input: '<img   src=/img/a/>',
+      output: '<img src=/img/a/>'
+    }]
+  }, {
     name: "space_before_self_closing_tag true",
     description: "https://github.com/beautifier/js-beautify/issues/654",
     template: "^^^ $$$",
