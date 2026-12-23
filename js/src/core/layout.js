@@ -203,13 +203,17 @@ class LaidOutBlock {
         return gap;
     }
     gapStyle(previous, previousRole, next, nextRole) {
-        if (this.root.hasOverrides) {
-            for (let node = next; isBlock(node); node = node.children[0]) {
-                const style = this.settings.styles[node.kind];
-                if (style?.beforeOverrides)
-                    return style.before;
-            }
+        const style = this.ownGapStyle(previous, previousRole, next, nextRole);
+        if (!this.root.hasOverrides || style?.break === 'always')
+            return style;
+        for (let node = next; isBlock(node); node = node.children[0]) {
+            const inner = this.settings.styles[node.kind];
+            if (inner?.beforeOverrides)
+                return inner.before;
         }
+        return style;
+    }
+    ownGapStyle(previous, previousRole, next, nextRole) {
         if (nextRole === 'close') {
             if (previousRole !== 'open')
                 return this.style.beforeClose;

@@ -142,15 +142,19 @@ function parse(token_stream, options, has_preserved) {
       last_text = token.text;
     }
     let newlines = token.newlines;
-    if (position === 1 && token.comments_before && /^#!/.test(first_comment)) {
-      newlines = Math.max(newlines, 1); // a blank line after `#!`
-    }
     const keep_indent = options.keep_array_indentation && in_array;
     let comments;
     if (token.comments_before) {
       const converted = convert_comments(token.comments_before, keep_indent);
       comments = converted.comments;
       newlines += converted.swallowed;
+      if (position === 1 && /^#!/.test(first_comment)) { // gets a blank line after it
+        if (comments.length > 1) {
+          comments[1].newlinesBefore = Math.max(comments[1].newlinesBefore, 2);
+        } else {
+          newlines = Math.max(newlines, 2);
+        }
+      }
     }
     return {
       text: token.text,
