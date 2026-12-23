@@ -6357,6 +6357,13 @@ exports.test_data = {
         { fragment: true, unchanged: "<!--\nsomething();\n-->" },
         { fragment: true, input: "<!--\nif(i<0){bla();}\n-->", output: "<!--\nif (i < 0) {\n    bla();\n}\n-->" },
 
+        { comment: 'Issue #1835 - html comments are allowed anywhere, not only at the start of the file', fragment: true, input: "alert(1)<!--commented", output: "alert(1) <!--commented" },
+        { input: "a();<!-- b --c\nd();", output: "a(); <!-- b --c\nd();" },
+        { input: "a(b,<!-- c\nd);", output: "a(b, <!-- c\n    d);" },
+        { fragment: true, unchanged: "a();\n<!--\nb();\n-->\nc();" },
+        { comment: 'not the end of an html comment', fragment: true, input: "<!--\nwhile(n-->0){a[0]-->1;}\n-->", output: "<!--\nwhile (n-- > 0) {\n    a[0]-- > 1;\n}\n-->" },
+        { input: "a(); <!-- b\nwhile(n-->0){c();}", output: "a(); <!-- b\nwhile (n-- > 0) {\n    c();\n}" },
+
         { input: '{foo();--bar;}', output: '{\n    foo();\n    --bar;\n}' },
         { input: '{foo();++bar;}', output: '{\n    foo();\n    ++bar;\n}' },
         { input: '{--bar;}', output: '{\n    --bar;\n}' },

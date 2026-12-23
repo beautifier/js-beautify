@@ -171,7 +171,7 @@ Tokenizer.prototype._get_next_token = function(previous_token, open_token) { // 
     return this._create_token(TOKEN.EOF, '');
   }
 
-  token = token || this._read_non_javascript(c);
+  token = token || this._read_non_javascript(c, previous_token);
   token = token || this._read_string(c);
   token = token || this._read_pair(c, this._input.peek(1)); // Issue #2062 hack for record type '#{'
   token = token || this._read_word(previous_token);
@@ -245,6 +245,12 @@ Tokenizer.prototype._read_pair = function(c, d) {
   return token;
 };
 
+// `n-->0` is a decrement and a comparison, not the end of an html comment
+Tokenizer.prototype._is_after_operand = function(previous_token) {
+  return !this._patterns.whitespace.newline_count &&
+    in_array(previous_token.type, [TOKEN.WORD, TOKEN.RESERVED, TOKEN.END_EXPR]);
+};
+
 Tokenizer.prototype._read_punctuation = function() {
   var resulting_string = this.__patterns.punct.read();
 
@@ -259,7 +265,7 @@ Tokenizer.prototype._read_punctuation = function() {
   }
 };
 
-Tokenizer.prototype._read_non_javascript = function(c) {
+Tokenizer.prototype._read_non_javascript = function(c, previous_token) {
   var resulting_string = '';
 
   if (c === '#') {
@@ -303,7 +309,7 @@ Tokenizer.prototype._read_non_javascript = function(c) {
 
     this._input.back();
 
-  } else if (c === '<' && this._is_first_token()) {
+  } else if (c === '<') {
     resulting_string = this.__patterns.html_comment_start.read();
     if (resulting_string) {
       while (this._input.hasNext() && !this._input.testChar(acorn.newline)) {
@@ -312,7 +318,7 @@ Tokenizer.prototype._read_non_javascript = function(c) {
       in_html_comment = true;
       return this._create_token(TOKEN.COMMENT, resulting_string);
     }
-  } else if (in_html_comment && c === '-') {
+  } else if (in_html_comment && c === '-' && !this._is_after_operand(previous_token)) {
     resulting_string = this.__patterns.html_comment_end.read();
     if (resulting_string) {
       in_html_comment = false;
