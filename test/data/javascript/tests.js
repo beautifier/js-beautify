@@ -2584,6 +2584,16 @@ exports.test_data = {
           comment: "yield should have space between star and generator",
           input: "yield *bar();",
           output: "yield* bar();"
+        },
+        {
+          comment: "Issue #2080: comma separated yield expressions should not ladder",
+          input: "function* f() {\n    yield a(1),\n    yield b(2),\n    yield c(3);\n}",
+          output: "function* f() {\n    yield a(1),\n        yield b(2),\n        yield c(3);\n}"
+        },
+        {
+          comment: "Issue #2080: comma separated yield expressions in a generator passed as an argument should not ladder",
+          input: "function f() {\n    return g(this, function*() {\n        const x = y;\n        yield this[x(1)](KillCount, JSON[x(2)]({})),\n        yield this[x(3)](PickupCount, JSON[x(2)]({})),\n        yield this[x(4)](EggData, JSON[x(5)]({}));\n    });\n}",
+          output: "function f() {\n    return g(this, function*() {\n        const x = y;\n        yield this[x(1)](KillCount, JSON[x(2)]({})),\n            yield this[x(3)](PickupCount, JSON[x(2)]({})),\n            yield this[x(4)](EggData, JSON[x(5)]({}));\n    });\n}"
         }
       ]
     }, {

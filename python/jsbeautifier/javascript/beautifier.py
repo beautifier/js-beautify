@@ -493,6 +493,11 @@ class Beautifier:
             )
             and reserved_array(self._flags.last_token, self._newline_restricted_tokens)
             and not current_token.newlines
+            # Issue #2080: 'yield a, yield b' is one statement, do not indent again for each yield
+            and not (
+                reserved_word(self._flags.last_token, "yield")
+                and self._flags.mode == MODE.Statement
+            )
         )
         start = start or (
             reserved_word(self._flags.last_token, "else")
