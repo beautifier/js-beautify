@@ -3905,6 +3905,432 @@ exports.test_data = {
         '    {{translate "offText"}}',
         '{{/if}}'
       ]
+    }, {
+      comment: "Issue #2074 - whitespace control and spaces around the tag name",
+      input: [
+        '<p>',
+        '{{~#each list ~}}',
+        '<span>',
+        '{{~#if a ~}}',
+        'a',
+        '{{~ else if b ~}}',
+        'b',
+        '{{~ else ~}}',
+        'c',
+        '{{~/if~}}',
+        '</span>',
+        '{{~/each~}}',
+        '</p>'
+      ],
+      output: [
+        '<p>',
+        '    {{~#each list ~}}',
+        '        <span>',
+        '            {{~#if a ~}}',
+        '                a',
+        '            {{~ else if b ~}}',
+        '                b',
+        '            {{~ else ~}}',
+        '                c',
+        '            {{~/if~}}',
+        '        </span>',
+        '    {{~/each~}}',
+        '</p>'
+      ]
+    }, {
+      input: [
+        '{{#if a}}',
+        'a',
+        '{{else~}}',
+        'b',
+        '{{/if~}}',
+        '<p>c</p>'
+      ],
+      output: [
+        '{{#if a}}',
+        '    a',
+        '{{else~}}',
+        '    b',
+        '{{/if~}}',
+        '<p>c</p>'
+      ]
+    }, {
+      input: [
+        '{{#if a}}',
+        'a',
+        '{{ else}}',
+        'b',
+        '{{/if~}}',
+        '<p>c</p>'
+      ],
+      output: [
+        '{{#if a}}',
+        '    a',
+        '{{ else}}',
+        '    b',
+        '{{/if~}}',
+        '<p>c</p>'
+      ]
+    }, {
+      input: [
+        '{{#if a}}',
+        'a',
+        '{{ else~}}',
+        'b',
+        '{{/if~}}',
+        '<p>c</p>'
+      ],
+      output: [
+        '{{#if a}}',
+        '    a',
+        '{{ else~}}',
+        '    b',
+        '{{/if~}}',
+        '<p>c</p>'
+      ]
+    }, {
+      input: [
+        '{{#if a}}',
+        'a',
+        '{{~else~}}',
+        'b',
+        '{{/if~}}',
+        '<p>c</p>'
+      ],
+      output: [
+        '{{#if a}}',
+        '    a',
+        '{{~else~}}',
+        '    b',
+        '{{/if~}}',
+        '<p>c</p>'
+      ]
+    }, {
+      input: [
+        '{{#if a}}',
+        'a',
+        '{{~ else}}',
+        'b',
+        '{{/if~}}',
+        '<p>c</p>'
+      ],
+      output: [
+        '{{#if a}}',
+        '    a',
+        '{{~ else}}',
+        '    b',
+        '{{/if~}}',
+        '<p>c</p>'
+      ]
+    }, {
+      input: [
+        '{{#if a}}',
+        'a',
+        '{{~ else~}}',
+        'b',
+        '{{/if~}}',
+        '<p>c</p>'
+      ],
+      output: [
+        '{{#if a}}',
+        '    a',
+        '{{~ else~}}',
+        '    b',
+        '{{/if~}}',
+        '<p>c</p>'
+      ]
+    }, {
+      input: [
+        '{{#if a}}',
+        'a',
+        '{{ else if b}}',
+        'b',
+        '{{/if~}}',
+        '<p>c</p>'
+      ],
+      output: [
+        '{{#if a}}',
+        '    a',
+        '{{ else if b}}',
+        '    b',
+        '{{/if~}}',
+        '<p>c</p>'
+      ]
+    }, {
+      input: [
+        '{{#>row~}}',
+        '<p>a</p>',
+        '{{~/row~}}',
+        '{{~ field ~}}',
+        '<p>b</p>'
+      ],
+      output: [
+        '{{#>row~}}',
+        '    <p>a</p>',
+        '{{~/row~}}',
+        '{{~ field ~}}',
+        '<p>b</p>'
+      ]
+    }, {
+      comment: "Handlebars allows whitespace between the block symbol and the name",
+      input: [
+        '{{# if a}}',
+        'x',
+        '{{/ if}}',
+        '<p>y</p>'
+      ],
+      output: [
+        '{{# if a}}',
+        '    x',
+        '{{/ if}}',
+        '<p>y</p>'
+      ]
+    }, {
+      input: [
+        '{{~# if a}}',
+        'x',
+        '{{~/ if}}',
+        '<p>y</p>'
+      ],
+      output: [
+        '{{~# if a}}',
+        '    x',
+        '{{~/ if}}',
+        '<p>y</p>'
+      ]
+    }, {
+      input: [
+        '{{# if a~}}',
+        'x',
+        '{{/ if~}}',
+        '<p>y</p>'
+      ],
+      output: [
+        '{{# if a~}}',
+        '    x',
+        '{{/ if~}}',
+        '<p>y</p>'
+      ]
+    }, {
+      input: [
+        '{{^ a}}',
+        'x',
+        '{{/ a}}',
+        '<p>y</p>'
+      ],
+      output: [
+        '{{^ a}}',
+        '    x',
+        '{{/ a}}',
+        '<p>y</p>'
+      ]
+    }, {
+      input: [
+        '{{~^ a~}}',
+        'x',
+        '{{~/ a~}}',
+        '<p>y</p>'
+      ],
+      output: [
+        '{{~^ a~}}',
+        '    x',
+        '{{~/ a~}}',
+        '<p>y</p>'
+      ]
+    }, {
+      input: [
+        '{{#> layout}}',
+        'x',
+        '{{/ layout}}',
+        '<p>y</p>'
+      ],
+      output: [
+        '{{#> layout}}',
+        '    x',
+        '{{/ layout}}',
+        '<p>y</p>'
+      ]
+    }, {
+      input: [
+        '{{#> layout }}',
+        'x',
+        '{{/ layout }}',
+        '<p>y</p>'
+      ],
+      output: [
+        '{{#> layout }}',
+        '    x',
+        '{{/ layout }}',
+        '<p>y</p>'
+      ]
+    }, {
+      input: [
+        '{{~#> layout}}',
+        'x',
+        '{{~/ layout}}',
+        '<p>y</p>'
+      ],
+      output: [
+        '{{~#> layout}}',
+        '    x',
+        '{{~/ layout}}',
+        '<p>y</p>'
+      ]
+    }, {
+      input: [
+        '{{#* inline "x"}}',
+        'x',
+        '{{/ inline}}',
+        '<p>y</p>'
+      ],
+      output: [
+        '{{#* inline "x"}}',
+        '    x',
+        '{{/ inline}}',
+        '<p>y</p>'
+      ]
+    }, {
+      unchanged: [
+        '{{> partial}}',
+        '{{& x}}',
+        '<p>y</p>'
+      ]
+    }, {
+      comment: "tabs and runs of spaces become one space, as elsewhere in handlebars tags",
+      input: [
+        '{{#\tif a}}',
+        'x',
+        '{{/\tif}}',
+        '<p>y</p>'
+      ],
+      output: [
+        '{{# if a}}',
+        '    x',
+        '{{/ if}}',
+        '<p>y</p>'
+      ]
+    }, {
+      input: [
+        '{{#   if a}}',
+        'x',
+        '{{/   if}}',
+        '<p>y</p>'
+      ],
+      output: [
+        '{{# if a}}',
+        '    x',
+        '{{/ if}}',
+        '<p>y</p>'
+      ]
+    }, {
+      comment: "newline after the block symbol",
+      input: [
+        '{{#',
+        'if a}}',
+        'x',
+        '{{/',
+        'if}}',
+        '<p>y</p>'
+      ],
+      output: [
+        '{{#',
+        'if a}}',
+        '    x',
+        '{{/',
+        'if}}',
+        '<p>y</p>'
+      ]
+    }, {
+      comment: "nested blocks",
+      input: [
+        '{{# each a}}',
+        '{{^ b}}',
+        '<div>',
+        '{{#> layout}}',
+        'x',
+        '{{/ layout}}',
+        '</div>',
+        '{{/ b}}',
+        '{{/ each}}',
+        '<p>y</p>'
+      ],
+      output: [
+        '{{# each a}}',
+        '    {{^ b}}',
+        '        <div>',
+        '            {{#> layout}}',
+        '                x',
+        '            {{/ layout}}',
+        '        </div>',
+        '    {{/ b}}',
+        '{{/ each}}',
+        '<p>y</p>'
+      ]
+    }, {
+      comment: "spacing may differ between open and close",
+      input: [
+        '{{# if a}}',
+        'x',
+        '{{/if}}',
+        '<p>y</p>'
+      ],
+      output: [
+        '{{# if a}}',
+        '    x',
+        '{{/if}}',
+        '<p>y</p>'
+      ]
+    }, {
+      input: [
+        '{{#if a}}',
+        'x',
+        '{{/ if}}',
+        '<p>y</p>'
+      ],
+      output: [
+        '{{#if a}}',
+        '    x',
+        '{{/ if}}',
+        '<p>y</p>'
+      ]
+    }, {
+      comment: "else inside the block",
+      input: [
+        '{{# if a}}',
+        'x',
+        '{{else}}',
+        'z',
+        '{{/ if}}',
+        '<p>y</p>'
+      ],
+      output: [
+        '{{# if a}}',
+        '    x',
+        '{{else}}',
+        '    z',
+        '{{/ if}}',
+        '<p>y</p>'
+      ]
+    }, {
+      unchanged: [
+        '{{# if a}}x{{else}}z{{/ if}}',
+        '<p>y</p>'
+      ]
+    }]
+  }, {
+    name: "Handlebars whitespace after the block symbol with indent_handlebars off",
+    description: "Block tags are not indented",
+    template: "^^^ $$$",
+    options: [
+      { name: "indent_handlebars", value: "false" }
+    ],
+    tests: [{
+      unchanged: [
+        '{{# if a}}',
+        'x',
+        '{{/ if}}',
+        '<p>y</p>'
+      ]
     }]
   }, {
     name: "Corrects Partial Behavior Involving Whitespace",

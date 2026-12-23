@@ -1,9 +1,9 @@
 import sys
 import re
 from .options import BeautifierOptions
+from .tokenizer import Tokenizer
+from .tokenizer import TOKEN
 from jsbeautifier.core.output import Output
-from jsbeautifier.core.inputscanner import InputScanner
-from jsbeautifier.core.directives import Directives
 from cssbeautifier.__version__ import __version__
 
 #
@@ -32,12 +32,10 @@ from cssbeautifier.__version__ import __version__
 # SOFTWARE.
 
 
-directives_core = Directives(r"/\*", r"\*/")
+lineBreak = re.compile(r"\r\n|[\r\n]")
 
-whitespaceChar = re.compile(r"\s")
-whitespacePattern = re.compile(r"(?:\s|\n)+")
-
-# WORD_RE = re.compile("[\w$\-_]")
+# Comments marked QUIRK point out behavior that looks like a bug. It is kept for now
+# because changing it changes the output.
 
 
 def default_options():
@@ -76,33 +74,19 @@ CSS beautifier (https://beautifier.io/)
 
 class Beautifier:
     def __init__(self, source_text, opts=default_options()):
-        # in javascript, these two differ
-        # in python they are the same, different methods are called on them
-        self.lineBreak = re.compile(r"\r\n|[\n\r]")
-        self.allLineBreaks = self.lineBreak
-
-        self.comment_pattern = re.compile(r"\/\/(?:[^\n\r\u2028\u2029]*)")
-        self.block_comment_pattern = re.compile(r"\/\*(?:[\s\S]*?)((?:\*\/)|$)")
-
-        if not source_text:
-            source_text = ""
-
-        self.__source_text = source_text
-
+        self._source_text = source_text or ""
+        # Allow the setting of language/file-type specific options
+        # with inheritance of overall settings
         self._options = BeautifierOptions(opts)
-        self._input = None
-        self._ch = None
-
-        self._indentLevel = 0
-        self._nestedLevel = 0
         self._output = None
+        self._tokens = None
 
         # https://developer.mozilla.org/en-US/docs/Web/CSS/At-rule
-        # also in CONDITIONAL_GROUP_RULE below
         self.NESTED_AT_RULE = {
             "page",
             "font-face",
             "keyframes",
+            # also in CONDITIONAL_GROUP_RULE below
             "media",
             "supports",
             "document",
@@ -110,71 +94,30 @@ class Beautifier:
         self.CONDITIONAL_GROUP_RULE = {"media", "supports", "document"}
         self.NON_SEMICOLON_NEWLINE_PROPERTY = ["grid-template-areas", "grid-template"]
 
-    def eatString(self, endChars):
-        result = ""
-        self._ch = self._input.next()
-        while self._ch:
-            result += self._ch
-            if self._ch == "\\":
-                result += self._input.next()
-            elif self._ch in endChars or self._ch == "\n":
-                break
-            self._ch = self._input.next()
-        return result
+    # Marks the whitespace before the next token as handled, so that it isn't
+    # preserved as a space.
+    # When preserve_newlines is true, outputs new lines for the newlines in it; if
+    # the user has preserve_newlines off, only the first one will be output.
+    def skip_whitespace(self, preserve_newlines):
+        self._whitespace_handled = True
+        if preserve_newlines:
+            newlines = self._tokens.peek().newlines
+            i = 0
+            while i < newlines and (i == 0 or i < self._options.max_preserve_newlines):
+                self._output.add_new_line(True)
+                i += 1
 
-    # Skips any white space in the source text from the current position.
-    # When allowAtLeastOneNewLine is true, will output new lines for each
-    # newline character found; if the user has preserve_newlines off, only
-    # the first newline will be output
-    def eatWhitespace(self, allowAtLeastOneNewLine=False):
-        result = whitespaceChar.search(self._input.peek() or "") is not None
-        isFirstNewLine = True
-        newline_count = 0
-        while whitespaceChar.search(self._input.peek() or "") is not None:
-            self._ch = self._input.next()
-            if allowAtLeastOneNewLine and self._ch == "\n":
-                if (
-                    newline_count == 0
-                    or newline_count < self._options.max_preserve_newlines
-                ):
-                    newline_count += 1
-                    self._output.add_new_line(True)
-        return result
+    def print_string(self, output_string):
+        self._output.set_indent(self._indentLevel)
+        self._output.non_breaking_space = True
+        self._output.add_token(output_string)
 
-    # True if the white space at the current position contains a newline
-    def newlineAhead(self):
-        i = 0
-        ch = self._input.peek(i)
-        while whitespaceChar.search(ch or "") is not None:
-            if ch == "\n":
-                return True
-            i += 1
-            ch = self._input.peek(i)
-        return False
+    def print_token(self, token):
+        self.print_string(token.text)
 
-    # Nested pseudo-class if we are insideRule
-    # and the next special character found opens
-    # a new block
-    def foundNestedPseudoClass(self):
-        openParen = 0
-        i = 1
-        ch = self._input.peek(i)
-        while ch:
-            if ch == "{":
-                return True
-            elif ch == "(":
-                # pseudoclasses can contain ()
-                openParen += 1
-            elif ch == ")":
-                if openParen == 0:
-                    return False
-                openParen -= 1
-            elif ch == ";" or ch == "}":
-                return False
-            i += 1
-            ch = self._input.peek(i)
-
-        return False
+    def preserve_single_space(self):
+        if self._is_after_space:
+            self._output.space_before_token = True
 
     def indent(self):
         self._indentLevel += 1
@@ -183,423 +126,536 @@ class Beautifier:
         if self._indentLevel > 0:
             self._indentLevel -= 1
 
-    def preserveSingleSpace(self, isAfterSpace):
-        if isAfterSpace:
-            self._output.space_before_token = True
-
-    def print_string(self, output_string):
-        self._output.set_indent(self._indentLevel)
-        self._output.non_breaking_space = True
-        self._output.add_token(output_string)
+    # _____________________--------------------_____________________
 
     def beautify(self):
         if self._options.disabled:
-            return self.__source_text
+            return self._source_text
 
-        source_text = self.__source_text
-
-        if self._options.eol == "auto":
-            self._options.eol = "\n"
-            if self.lineBreak.search(source_text or ""):
-                self._options.eol = self.lineBreak.search(source_text).group()
+        source_text = self._source_text
+        eol = self._options.eol
+        if eol == "auto":
+            eol = "\n"
+            if lineBreak.search(source_text):
+                eol = lineBreak.search(source_text).group()
 
         # HACK: newline parsing inconsistent. This brute force normalizes the
         # input newlines.
-        source_text = re.sub(self.allLineBreaks, "\n", source_text)
+        source_text = lineBreak.sub("\n", source_text)
+
+        # reset
         baseIndentString = re.search("^[\t ]*", source_text).group(0)
 
         self._output = Output(self._options, baseIndentString)
-
-        self._input = InputScanner(source_text)
-
+        self._tokens = Tokenizer(source_text, self._options).tokenize()
+        self.look_ahead()
         self._indentLevel = 0
         self._nestedLevel = 0
+        self._parenLevel = 0
+        # Tracks nested square brackets; reset at '{', '}' and ';'
+        self._bracketLevel = 0
 
-        self._ch = None
-        parenLevel = 0
-        bracketLevel = 0  # Tracks nested square brackets; reset at '{', '}' and ';'
+        self._insideRule = False
+        # This is the value side of a property value pair (blue in the following ex)
+        # label { content: blue }
+        self._insidePropertyValue = False
+        self._enteringConditionalGroup = False
+        self._insideNonNestedAtRule = False
+        self._insideScssMap = False
+        self._insideNonSemiColonValues = False
 
-        insideRule = False
-        insidePropertyValue = False
-        enteringConditionalGroup = False
-        insideNonNestedAtRule = False
-        insideScssMap = False
-        topCharacter = self._ch
-        insideNonSemiColonValues = False
+        self._whitespace_handled = False
+        self._is_after_space = False
+        # The token that was handled before this one. A handler can take more tokens than the one
+        # it is called for, so this isn't always the token directly before this one.
+        self._previous = self._tokens.peek().previous
 
-        while True:
-            whitespace = self._input.read(whitespacePattern)
-            isAfterSpace = whitespace != ""
-            previous_ch = topCharacter
-            self._ch = self._input.next()
-            if self._ch == "\\" and self._input.hasNext():
-                self._ch += self._input.next()
-            topCharacter = self._ch
+        for token in self._tokens:
+            self._is_after_space = (
+                not self._whitespace_handled and token.full_whitespace_before != ""
+            )
+            self._whitespace_handled = False
+            self.handle_token(token)
+            self._previous = token
 
-            if not self._ch:
-                break
-            elif self._ch == "/" and self._input.peek() == "*":
-                # /* css comment */
-                # Always start block comments on a new line.
-                # This handles scenarios where a block comment immediately
-                # follows a property definition on the same line or where
-                # minified code is being beautified.
-                self._output.add_new_line()
-                self._input.back()
-                comment = self._input.read(self.block_comment_pattern)
+        return self._output.get_code(eol)
 
-                # handle ignore directive
-                directives = directives_core.get_directives(comment)
-                if directives and directives.get("ignore") == "start":
-                    comment += directives_core.readIgnored(self._input)
+    # Goes through the tokens once, from the last to the first, to find two things that
+    # depend on the tokens after them. Doing it backwards keeps it linear.
+    #
+    # name_delimited: for a variable or at-rule, whether a space or a colon comes before
+    # any other punctuation.
+    # block_ahead: for a colon, whether a block opens before the current declaration, block,
+    # or parenthesis ends, which means the colon is part of a selector.
+    def look_ahead(self):
+        token = None
+        while self._tokens.hasNext():
+            token = self._tokens.next()
+        self._tokens.restart()
 
-                self.print_string(comment)
+        name_delimited = False
+        block_opens = False  # the next one of "{", "}" and ";" is "{"
+        unmatched_parens = 0  # number of ")" before it that have no "("
 
-                # Ensures any new lines following the comment are preserved
-                self.eatWhitespace(True)
-
-                # Block comments are followed by a new line so they don't
-                # share a line with other properties
-                self._output.add_new_line()
-            elif self._ch == "/" and self._input.peek() == "/":
-                # // single line comment
-                # Preserves the space before a comment
-                # on the same line as a rule
-                self._output.space_before_token = True
-                self._input.back()
-                self.print_string(self._input.read(self.comment_pattern))
-
-                # Ensures any new lines following the comment are preserved
-                self.eatWhitespace(True)
-            elif self._ch == "$":
-                self.preserveSingleSpace(isAfterSpace)
-
-                self.print_string(self._ch)
-
-                # strip trailing space, for hash property check
-                variable = self._input.peekUntilAfter(
-                    re.compile(r"[: ,;{}()[\]\/='\"]")
-                )
-
-                if variable[-1] in ": ":
-                    # we have a variable or pseudo-class, add it and
-                    # insert one space before continuing
-                    variable = self.eatString(": ").rstrip()
-                    self.print_string(variable)
-                    self._output.space_before_token = True
-
-                # might be sass variable
-                if not insideScssMap and parenLevel == 0 and ":" in variable:
-                    insidePropertyValue = True
-                    self.indent()
-
-            elif self._ch == "@":
-                self.preserveSingleSpace(isAfterSpace)
-
-                # deal with less propery mixins @{...}
-                if self._input.peek() == "{":
-                    self.print_string(self._ch + self.eatString("}"))
-                else:
-                    self.print_string(self._ch)
-                    # strip trailing space, for hash property check
-                    variableOrRule = self._input.peekUntilAfter(
-                        re.compile(r"[: ,;{}()[\]\/='\"]")
+        while token.type != TOKEN.START:
+            structure = ""
+            if token.type == TOKEN.VARIABLE or token.type == TOKEN.AT_KEYWORD:
+                token.name_delimited = name_delimited
+            elif token.type == TOKEN.UNKNOWN:
+                token.name_delimited = False
+            elif token.type == TOKEN.COLON:
+                # "a:{" has nested properties
+                token.block_ahead = (
+                    block_opens
+                    and unmatched_parens == 0
+                    and not (
+                        token.next.type == TOKEN.BLOCK_OPEN
+                        and not token.next.full_whitespace_before
                     )
+                )
+                name_delimited = True
+            elif (
+                token.type == TOKEN.BLOCK_OPEN
+                or token.type == TOKEN.BLOCK_CLOSE
+                or token.type == TOKEN.SEMICOLON
+                or token.type == TOKEN.PAREN_OPEN
+                or token.type == TOKEN.PAREN_CLOSE
+            ):
+                structure = token.text
+                name_delimited = False
+            elif token.type == TOKEN.BLOCK_COMMENT:
+                if token.directives and token.directives.get("ignore") == "start":
+                    # An ignored region is not a comment, blocks can open and close in it
+                    structure = token.text
+                name_delimited = False
+            elif token.type == TOKEN.OPERATOR:
+                if token.text == "/":
+                    name_delimited = False
+            elif (
+                token.type != TOKEN.WORD
+                and token.type != TOKEN.EXCLAMATION
+                and token.type != TOKEN.PARENT_SELECTOR
+            ):
+                name_delimited = False
 
-                    if variableOrRule and variableOrRule[-1] in ": ":
-                        # we have a variable or pseudo-class, add it and
-                        # insert one space before continuing
-                        variableOrRule = self.eatString(": ").rstrip()
-                        self.print_string(variableOrRule)
-                        self._output.space_before_token = True
+            for c in reversed(structure):
+                if c == "{" or c == "}" or c == ";":
+                    block_opens = c == "{"
+                    unmatched_parens = 0
+                elif c == ")":
+                    unmatched_parens += 1
+                elif c == "(" and unmatched_parens > 0:
+                    unmatched_parens -= 1
 
-                    # might be less variable
-                    if parenLevel == 0 and ":" in variableOrRule:
-                        insidePropertyValue = True
-                        self.indent()
+            if " " in token.full_whitespace_before:
+                name_delimited = True
+            token = token.previous
 
-                    # might be a nesting at-rule
-                    elif variableOrRule in self.NESTED_AT_RULE:
-                        self._nestedLevel += 1
-                        if variableOrRule in self.CONDITIONAL_GROUP_RULE:
-                            enteringConditionalGroup = True
+    def handle_token(self, token):
+        if token.type == TOKEN.BLOCK_COMMENT:
+            self.handle_block_comment(token)
+        elif token.type == TOKEN.COMMENT:
+            self.handle_comment(token)
+        elif token.type == TOKEN.VARIABLE:
+            self.handle_variable(token)
+        elif token.type == TOKEN.AT_KEYWORD or token.type == TOKEN.UNKNOWN:
+            self.handle_at_keyword(token)
+        elif token.type == TOKEN.INTERPOLATION_OPEN:
+            self.handle_interpolation(token)
+        elif token.type == TOKEN.BLOCK_OPEN:
+            self.handle_block_open(token)
+        elif token.type == TOKEN.BLOCK_CLOSE:
+            self.handle_block_close(token)
+        elif token.type == TOKEN.COLON:
+            self.handle_colon(token)
+        elif token.type == TOKEN.STRING:
+            self.handle_string(token)
+        elif token.type == TOKEN.SEMICOLON:
+            self.handle_semicolon(token)
+        elif token.type == TOKEN.PAREN_OPEN:
+            self.handle_paren_open(token)
+        elif token.type == TOKEN.PAREN_CLOSE:
+            self.handle_paren_close(token)
+        elif token.type == TOKEN.BRACKET_OPEN:
+            # QUIRK: a newline after "[" becomes a space, and one before "]" is removed
+            self.preserve_single_space()
+            self.print_token(token)
+            self._bracketLevel += 1
+        elif token.type == TOKEN.BRACKET_CLOSE:
+            self._bracketLevel = max(0, self._bracketLevel - 1)
+            self.print_token(token)
+        elif token.type == TOKEN.COMMA:
+            self.handle_comma(token)
+        elif token.type == TOKEN.OPERATOR:
+            self.handle_operator(token)
+        elif token.type == TOKEN.EQUALS:
+            self.handle_equals(token)
+        elif token.type == TOKEN.EXCLAMATION:
+            self.handle_exclamation(token)
+        elif token.type == TOKEN.EOF:
+            pass
+        else:
+            self.handle_word(token)
 
-                    # might be a non-nested at-rule
-                    elif parenLevel == 0 and not insidePropertyValue:
-                        insideNonNestedAtRule = True
-            elif self._ch == "#" and self._input.peek() == "{":
-                self.preserveSingleSpace(isAfterSpace)
-                self.print_string(self._ch + self.eatString("}"))
-            elif self._ch == "{":
-                bracketLevel = 0
-                if insidePropertyValue:
-                    insidePropertyValue = False
-                    self.outdent()
+    def handle_block_comment(self, token):
+        # Always start block comments on a new line.
+        # This handles scenarios where a block comment immediately
+        # follows a property definition on the same line or where
+        # minified code is being beautified.
+        self._output.add_new_line()
+        self.print_token(token)
 
-                # non nested at rule becomes nested
-                insideNonNestedAtRule = False
+        # Ensures any new lines following the comment are preserved
+        self.skip_whitespace(True)
 
-                # when entering conditional groups, only rulesets are
-                # allowed
-                if enteringConditionalGroup:
-                    enteringConditionalGroup = False
-                    insideRule = self._indentLevel >= self._nestedLevel
-                else:
-                    # otherwise, declarations are also allowed
-                    insideRule = self._indentLevel >= self._nestedLevel - 1
+        # Block comments are followed by a new line so they don't
+        # share a line with other properties
+        self._output.add_new_line()
 
-                if self._options.newline_between_rules and insideRule:
-                    if (
-                        self._output.previous_line
-                        and not self._output.previous_line.is_empty()
-                        and self._output.previous_line.item(-1) != "{"
-                    ):
-                        self._output.ensure_empty_line_above("/", ",")
+    def handle_comment(self, token):
+        # Preserves the space before a comment
+        # on the same line as a rule
+        self._output.space_before_token = True
+        self.print_token(token)
 
+        # Ensures any new lines following the comment are preserved
+        self.skip_whitespace(True)
+
+    # Prints everything from the token to the last token exactly as in the source
+    def print_source(self, token, last):
+        text = token.text
+        while token != last:
+            token = self._tokens.next()
+            text += token.full_whitespace_before + token.text
+        self.print_string(text)
+
+    def handle_interpolation(self, token):
+        self.preserve_single_space()
+        self.print_source(token, token.closed or token)
+
+    # Prints a variable or at-rule name, and returns the last token that was printed.
+    def print_name(self, token):
+        last = token
+        self.preserve_single_space()
+        if token.name_delimited:
+            # QUIRK: everything before the space, newline or colon is printed like a part of the
+            # name, so "$a>$b " and "$a+1 " are not formatted
+            while (
+                last.type != TOKEN.COLON
+                and last.next.type != TOKEN.EOF
+                and " " not in last.next.full_whitespace_before
+                and "\n" not in last.next.full_whitespace_before
+            ):
+                last = last.next
+            self.print_source(token, last)
+            self._output.space_before_token = True
+        else:
+            self.print_token(token)
+            self.preserve_grid_row()
+        return last
+
+    def handle_variable(self, token):
+        last = self.print_name(token)
+
+        # might be sass variable
+        if (
+            not self._insideScssMap
+            and self._parenLevel == 0
+            and last.type == TOKEN.COLON
+        ):
+            self._insidePropertyValue = True
+            self.indent()
+
+    def handle_at_keyword(self, token):
+        last = self.print_name(token)
+        # QUIRK: the name is ignored if anything other than a space or colon follows it, so
+        # "@media(" and "@font-face{" are treated as non-nested at-rules
+        name = token.text[1:] if token.name_delimited and last == token else ""
+
+        if self._parenLevel == 0 and last.type == TOKEN.COLON:
+            # might be less variable
+            self._insidePropertyValue = True
+            self.indent()
+        elif name in self.NESTED_AT_RULE:
+            # might be a nesting at-rule
+            self._nestedLevel += 1
+            if name in self.CONDITIONAL_GROUP_RULE:
+                self._enteringConditionalGroup = True
+        elif self._parenLevel == 0 and not self._insidePropertyValue:
+            # might be a non-nested at-rule
+            self._insideNonNestedAtRule = True
+
+    def handle_block_open(self, token):
+        self._bracketLevel = 0
+        if self._insidePropertyValue:
+            self._insidePropertyValue = False
+            self.outdent()
+
+        # non nested at rule becomes nested
+        self._insideNonNestedAtRule = False
+
+        # when entering conditional groups, only rulesets are allowed
+        if self._enteringConditionalGroup:
+            self._enteringConditionalGroup = False
+            self._insideRule = self._indentLevel >= self._nestedLevel
+        else:
+            # otherwise, declarations are also allowed
+            self._insideRule = self._indentLevel >= self._nestedLevel - 1
+        if self._options.newline_between_rules and self._insideRule:
+            # QUIRK: this looks at lines of output, so it also adds an empty line before the first
+            # nested rule if that rule starts on an earlier line, as with "a,\nb {" (#1489)
+            if (
+                self._output.previous_line
+                and not self._output.previous_line.is_empty()
+                and self._output.previous_line.item(-1) != "{"
+            ):
+                self._output.ensure_empty_line_above("/", ",")
+
+        self._output.space_before_token = True
+
+        # The difference in print_token and indent order is necessary to indent the '{' correctly
+        if self._options.brace_style == "expand":
+            self._output.add_new_line()
+            self.print_token(token)
+            self.indent()
+            self._output.set_indent(self._indentLevel)
+        else:
+            # inside mixin and first param is object
+            # QUIRK: the matching "}" still outdents, so what follows has one level less (#2380)
+            if token.previous.type == TOKEN.PAREN_OPEN:
+                self._output.space_before_token = False
+            elif token.previous.type != TOKEN.COMMA:
+                self.indent()
+            self.print_token(token)
+
+        self.skip_whitespace(True)
+        self._output.add_new_line()
+
+    def handle_block_close(self, token):
+        self._bracketLevel = 0
+        self.outdent()
+        self._output.add_new_line()
+        if token.previous.type == TOKEN.BLOCK_OPEN:
+            self._output.trim(True)
+
+        if self._insidePropertyValue:
+            self.outdent()
+            self._insidePropertyValue = False
+        self.print_token(token)
+        self._insideRule = False
+        if self._nestedLevel:
+            self._nestedLevel -= 1
+
+        self.skip_whitespace(True)
+        self._output.add_new_line()
+
+        next_type = self._tokens.peek().type
+        if (
+            self._options.newline_between_rules
+            and not self._output.just_added_blankline()
+        ):
+            if next_type != TOKEN.BLOCK_CLOSE:
+                self._output.add_new_line(True)
+        if next_type == TOKEN.PAREN_CLOSE:
+            self._output.trim(True)
+            if self._options.brace_style == "expand":
+                self._output.add_new_line(True)
+
+    def handle_colon(self, token):
+        if not token.full_whitespace_before:
+            # QUIRK: this only looks at the end, so "my-grid-template" counts too
+            property = token.previous.text.lower()
+            for name in self.NON_SEMICOLON_NEWLINE_PROPERTY:
+                if property.endswith(name):
+                    self._insideNonSemiColonValues = True
+                    break
+
+        if (
+            (self._insideRule or self._enteringConditionalGroup)
+            and not self._insideNonNestedAtRule
+            and self._parenLevel == 0
+            and not token.block_ahead
+            and not (
+                token.previous.type == TOKEN.PARENT_SELECTOR
+                and not token.full_whitespace_before
+            )
+        ):
+            # 'property: value' delimiter
+            # which could be in a conditional group query
+
+            self.print_token(token)
+            if not self._insidePropertyValue:
+                self._insidePropertyValue = True
+                self._output.space_before_token = True
+                self.skip_whitespace(True)
+                self.indent()
+        else:
+            # sass/less parent reference don't use a space
+            # sass nested pseudo-class don't use a space
+
+            # preserve space before pseudoclasses/pseudoelements, as it means "in any child"
+            # QUIRK: a space counts here even if it was already skipped, and it is also kept in
+            # media features such as "(max-width : 1px)" (#1737)
+            if self._is_after_space or token.full_whitespace_before.endswith(" "):
                 self._output.space_before_token = True
 
-                # The difference in print_string and indent order
-                # is necessary to indent the '{' correctly
-                if self._options.brace_style == "expand":
-                    self._output.add_new_line()
-                    self.print_string(self._ch)
-                    self.indent()
-                    self._output.set_indent(self._indentLevel)
-                else:
-                    # inside mixin and first param is object
-                    if previous_ch == "(":
-                        self._output.space_before_token = False
-                    elif previous_ch != ",":
-                        self.indent()
-                    self.print_string(self._ch)
+            # pseudo-class, or pseudo-element if there is a second colon
+            self.print_token(token)
+            next = self._tokens.peek()
+            if next.type == TOKEN.COLON and not next.full_whitespace_before:
+                self.print_token(self._tokens.next())
 
-                self.eatWhitespace(True)
-                self._output.add_new_line()
-            elif self._ch == "}":
-                bracketLevel = 0
+    def handle_string(self, token):
+        self.add_space_after_string()
+        self.preserve_single_space()
+        self.print_token(token)
+        self.skip_whitespace(True)
+
+    # QUIRK: this adds a space even if there was none, so '"a"+b' becomes '"a" +b'
+    def add_space_after_string(self):
+        if self._previous.type == TOKEN.STRING:
+            self._output.space_before_token = True
+
+    def handle_semicolon(self, token):
+        self._bracketLevel = 0
+        self._insideNonSemiColonValues = False
+        if self._parenLevel == 0:
+            if self._insidePropertyValue:
                 self.outdent()
+                self._insidePropertyValue = False
+            self._insideNonNestedAtRule = False
+            self.print_token(token)
+            self.skip_whitespace(True)
+
+            # This maintains single line comments on the same line
+            if self._tokens.peek().type != TOKEN.COMMENT:
                 self._output.add_new_line()
-                if previous_ch == "{":
-                    self._output.trim(True)
-                if insidePropertyValue:
-                    self.outdent()
-                    insidePropertyValue = False
-                self.print_string(self._ch)
-                insideRule = False
-                if self._nestedLevel:
-                    self._nestedLevel -= 1
+        else:
+            self.print_token(token)
+            self.skip_whitespace(True)
+            self._output.space_before_token = True
 
-                self.eatWhitespace(True)
+    def handle_paren_open(self, token):
+        self.preserve_single_space()
+        if token.previous.type == TOKEN.WORD and token.previous.text.lower() == "with":
+            self._output.space_before_token = True
+        self.print_token(token)
+
+        # handle scss/sass map
+        if (
+            not self._insideScssMap
+            and self._insidePropertyValue
+            and self._options.selector_separator_newline
+            and self._previous.type == TOKEN.VARIABLE
+            and self._previous.name_delimited
+        ):
+            self._output.add_new_line()
+            self._insideScssMap = True
+        else:
+            self.skip_whitespace(False)
+            self._parenLevel += 1
+            self.indent()
+
+    def handle_paren_close(self, token):
+        if self._parenLevel:
+            self._parenLevel -= 1
+            self.outdent()
+            self.print_token(token)
+        elif self._insideScssMap:
+            self._insideScssMap = False
+            # Align ')' with the variable, then let the semicolon or brace end the declaration.
+            self.outdent()
+            self._output.add_new_line()
+            self.print_token(token)
+            self.indent()
+        else:
+            self.print_token(token)
+
+    def handle_comma(self, token):
+        next = self._tokens.peek()
+        self.print_token(token)
+        if self._bracketLevel > 0 and not next.newlines:
+            # Inside [...] (Tailwind arbitrary values, SCSS lists) with no newline after
+            # the comma: keep one space if the source had whitespace, otherwise none.
+            self.skip_whitespace(False)
+            if next.full_whitespace_before:
+                self._output.space_before_token = True
+        else:
+            self.skip_whitespace(True)
+            if (
+                self._options.selector_separator_newline
+                and (not self._insidePropertyValue or self._insideScssMap)
+                and self._parenLevel == 0
+                and not self._insideNonNestedAtRule
+            ):
                 self._output.add_new_line()
-
-                if (
-                    self._options.newline_between_rules
-                    and not self._output.just_added_blankline()
-                ):
-                    if self._input.peek() != "}":
-                        self._output.add_new_line(True)
-                if self._input.peek() == ")":
-                    self._output.trim(True)
-                    if self._options.brace_style == "expand":
-                        self._output.add_new_line(True)
-            elif self._ch == ":":
-                for i in range(0, len(self.NON_SEMICOLON_NEWLINE_PROPERTY)):
-                    if self._input.lookBack(self.NON_SEMICOLON_NEWLINE_PROPERTY[i]):
-                        insideNonSemiColonValues = True
-                        break
-
-                if (
-                    (insideRule or enteringConditionalGroup)
-                    and not (self._input.lookBack("&") or self.foundNestedPseudoClass())
-                    and not self._input.lookBack("(")
-                    and not insideNonNestedAtRule
-                    and parenLevel == 0
-                ):
-                    # 'property: value' delimiter
-                    # which could be in a conditional group query
-                    self.print_string(":")
-                    if not insidePropertyValue:
-                        insidePropertyValue = True
-                        self._output.space_before_token = True
-                        self.eatWhitespace(True)
-                        self.indent()
-
-                else:
-                    # sass/less parent reference don't use a space
-                    # sass nested pseudo-class don't use a space
-
-                    # preserve space before pseudoclasses/pseudoelements,
-                    # as it means "in any child"
-                    if isAfterSpace or self._input.lookBack(" "):
-                        self._output.space_before_token = True
-                    if self._input.peek() == ":":
-                        # pseudo-element
-                        self._ch = self._input.next()
-                        self.print_string("::")
-                    else:
-                        # pseudo-element
-                        self.print_string(":")
-            elif self._ch == '"' or self._ch == "'":
-                preserveQuoteSpace = previous_ch == '"' or previous_ch == "'"
-                self.preserveSingleSpace(preserveQuoteSpace or isAfterSpace)
-                self.print_string(self._ch + self.eatString(self._ch))
-                self.eatWhitespace(True)
-            elif self._ch == ";":
-                bracketLevel = 0
-                insideNonSemiColonValues = False
-                if parenLevel == 0:
-                    if insidePropertyValue:
-                        self.outdent()
-                        insidePropertyValue = False
-                    insideNonNestedAtRule = False
-                    self.print_string(self._ch)
-                    self.eatWhitespace(True)
-
-                    # This maintains single line comments on the same
-                    # line. Block comments are also affected, but
-                    # a new line is always output before one inside
-                    # that section
-                    if self._input.peek() != "/":
-                        self._output.add_new_line()
-                else:
-                    self.print_string(self._ch)
-                    self.eatWhitespace(True)
-                    self._output.space_before_token = True
-            elif self._ch == "(":
-                # may be a url
-                if self._input.lookBack("url"):
-                    self.print_string(self._ch)
-                    self.eatWhitespace()
-                    parenLevel += 1
-                    self.indent()
-                    self._ch = self._input.next()
-                    if self._ch in {")", '"', "'"}:
-                        self._input.back()
-                    elif self._ch is not None:
-                        self.print_string(self._ch + self.eatString(")"))
-                        if parenLevel:
-                            parenLevel -= 1
-                            self.outdent()
-                else:
-                    space_needed = False
-                    if self._input.lookBack("with"):
-                        # look back is not an accurate solution, we need tokens to confirm without whitespaces
-                        space_needed = True
-                    self.preserveSingleSpace(isAfterSpace or space_needed)
-                    self.print_string(self._ch)
-
-                    # handle scss/sass map
-                    if (
-                        not insideScssMap
-                        and insidePropertyValue
-                        and previous_ch == "$"
-                        and self._options.selector_separator_newline
-                    ):
-                        self._output.add_new_line()
-                        insideScssMap = True
-                    else:
-                        self.eatWhitespace()
-                        parenLevel += 1
-                        self.indent()
-            elif self._ch == ")":
-                if parenLevel:
-                    parenLevel -= 1
-                    self.outdent()
-                elif insideScssMap:
-                    insideScssMap = False
-                    # Align ')' with the variable, then let the semicolon or brace end the declaration.
-                    self.outdent()
-                    self._output.add_new_line()
-                    self.print_string(self._ch)
-                    self.indent()
-                    continue
-                self.print_string(self._ch)
-            elif self._ch == ",":
-                self.print_string(self._ch)
-                if bracketLevel > 0 and not self.newlineAhead():
-                    # Inside [...] (Tailwind arbitrary values, SCSS lists) with no
-                    # newline after the comma: keep one space if the source had
-                    # whitespace, otherwise none.
-                    if self.eatWhitespace():
-                        self._output.space_before_token = True
-                else:
-                    self.eatWhitespace(True)
-                    if (
-                        self._options.selector_separator_newline
-                        and (not insidePropertyValue or insideScssMap)
-                        and parenLevel == 0
-                        and not insideNonNestedAtRule
-                    ):
-                        self._output.add_new_line()
-                    else:
-                        self._output.space_before_token = True
-            elif (
-                (self._ch == ">" or self._ch == "<")
-                and parenLevel > 0
-                and self._input.peek() == "="
-            ):
-                # Media query range operator: >= or <=
-                # Ensure a single space before and after the operator
-                self._output.space_before_token = True
-                self.print_string(self._ch)
-                self._input.next()  # consume '='
-                self.print_string("=")
-                self.eatWhitespace()
-                self._output.space_before_token = True
-                if bool(whitespaceChar.search(self._ch)):
-                    self._ch = ""
-            elif (
-                (self._ch == ">" or self._ch == "+" or self._ch == "~")
-                and not insidePropertyValue
-                and parenLevel == 0
-            ):
-                # handle combinator spacing
-                # '~=' is an attribute selector operator, not a combinator
-                if self._options.space_around_combinator and not (
-                    self._ch == "~" and self._input.peek() == "="
-                ):
-                    self._output.space_before_token = True
-                    self.print_string(self._ch)
-                    self._output.space_before_token = True
-                else:
-                    self.print_string(self._ch)
-                    self.eatWhitespace()
-                    # squash extra whitespace
-                    if self._ch and bool(whitespaceChar.search(self._ch)):
-                        self._ch = ""
-            elif self._ch == "]":
-                bracketLevel = max(0, bracketLevel - 1)
-                self.print_string(self._ch)
-            elif self._ch == "[":
-                self.preserveSingleSpace(isAfterSpace)
-                self.print_string(self._ch)
-                bracketLevel += 1
-            elif self._ch == "=":
-                # no whitespace before or after
-                if previous_ch in ("=", "!", "<", ">"):
-                    # scss comparison operators (==, !=, <=, >=) keep the space after them
-                    self.print_string("=")
-                else:
-                    self.eatWhitespace()
-                    self.print_string("=")
-                    if bool(whitespaceChar.search(self._ch)):
-                        self._ch = ""
-            elif self._ch == "!" and not (self._input.lookBack("\\")):
-                # !important
-                self._output.space_before_token = True
-                self.print_string(self._ch)
             else:
-                preserveAfterSpace = previous_ch == '"' or previous_ch == "'"
-                self.preserveSingleSpace(preserveAfterSpace or isAfterSpace)
-                self.print_string(self._ch)
+                self._output.space_before_token = True
 
-                if (
-                    not self._output.just_added_newline()
-                    and self._input.peek() == "\n"
-                    and insideNonSemiColonValues
-                ):
-                    self._output.add_new_line()
+    def handle_operator(self, token):
+        next = self._tokens.peek()
+        if (
+            self._parenLevel > 0
+            and (token.text == ">" or token.text == "<")
+            and next.type == TOKEN.EQUALS
+            and not next.full_whitespace_before
+        ):
+            # Media query range operator: >= or <=
+            # Ensure a single space before and after the operator
+            self._output.space_before_token = True
+            self.print_token(token)
+            self.print_token(self._tokens.next())
+            self.skip_whitespace(False)
+            self._output.space_before_token = True
+        elif (
+            (token.text == ">" or token.text == "+" or token.text == "~")
+            and not self._insidePropertyValue
+            and self._parenLevel == 0
+            # "~=" and ">=" are not combinators
+            and not (next.type == TOKEN.EQUALS and not next.full_whitespace_before)
+        ):
+            # handle combinator spacing
+            # QUIRK: ">" may also be a comparison, so "$a > 2" becomes "$a >2" without
+            # space_around_combinator
+            if self._options.space_around_combinator:
+                self._output.space_before_token = True
+                self.print_token(token)
+                self._output.space_before_token = True
+            else:
+                self.print_token(token)
+                # squash extra whitespace
+                self.skip_whitespace(False)
+        else:
+            self.handle_word(token)
 
-        sweet_code = self._output.get_code(self._options.eol)
+    def handle_equals(self, token):
+        # no whitespace before or after
+        self.print_token(token)
 
-        return sweet_code
+        # scss comparison operators (==, !=, <=, >=) keep the space after them
+        previous = token.previous
+        if (
+            previous.type != TOKEN.EQUALS
+            and previous.type != TOKEN.EXCLAMATION
+            and previous.text != "<"
+            and previous.text != ">"
+        ):
+            self.skip_whitespace(False)
+
+    def handle_exclamation(self, token):
+        # !important
+        # QUIRK: a space after it is kept, as in "! important"
+        self._output.space_before_token = True
+        self.print_token(token)
+
+    def handle_word(self, token):
+        self.add_space_after_string()
+        self.preserve_single_space()
+        self.print_token(token)
+        self.preserve_grid_row()
+
+    # Grid templates have one row on each line
+    def preserve_grid_row(self):
+        next = self._tokens.peek()
+        if self._insideNonSemiColonValues and next.full_whitespace_before[:1] == "\n":
+            self._output.add_new_line()

@@ -278,8 +278,18 @@ exports.test_data = {
           comment: "Issue #2052 -- '~=' in an attribute selector is not a combinator",
           unchanged: 'a[class~="b"] {}'
         },
-        { input: 'a[class ~= "b"]{}', output: 'a[class~="b"] {}' },
-        { input: 'a[class~=b]~c[class~="d" i]>e{}', output: 'a[class~=b]{{space}}~{{space}}c[class~="d" i]{{space}}>{{space}}e {}' }
+        { input: 'a[class ~= "b"]{}', output: 'a[class ~="b"] {}' },
+        { input: 'a[class~=b]~c[class~="d" i]>e{}', output: 'a[class~=b]{{space}}~{{space}}c[class~="d" i]{{space}}>{{space}}e {}' },
+        {
+          comment: "'>=' is not a combinator",
+          unchanged: 'a >= b {}'
+        },
+        { unchanged: 'a>=b {}' },
+        { unchanged: '@if $a >= 2 {}' },
+        { unchanged: '@if $a>=2 {}' },
+        { unchanged: '@else if $a >= 2 {}' },
+        { unchanged: '@while $i >= 0 {}' },
+        { unchanged: '@media width >= 600px {}' }
       ]
     }, {
       name: "Issue 1373 -- Correct spacing around [attribute~=value]",
@@ -2199,6 +2209,232 @@ exports.test_data = {
         input: 'a[b=x],c[d],e{color:red}',
         output: 'a[b=x],\nc[d],\ne {\n    color: red\n}'
       }]
+    }, {
+      name: "Interpolations",
+      description: "",
+      options: [
+        { name: "preserve_newlines", value: "true" },
+        { name: "newline_between_rules", value: "true" }
+      ],
+      tests: [{
+        comment: 'They end at their own closing brace',
+        input: 'a{b:#{"}"};c:d}',
+        output: 'a {\n    b: #{"}"};\n    c: d\n}'
+      }, {
+        input: 'a{b:#{f(#{$c})};c:d}',
+        output: 'a {\n    b: #{f(#{$c})};\n    c: d\n}'
+      }, {
+        comment: 'They are kept as they are if they have more than one line',
+        input: 'a{b:#{f(\n  $c\n)};c:d}',
+        output: 'a {\n    b: #{f(\n  $c\n)};\n    c: d\n}'
+      }]
+    }, {
+      name: "Braces and semicolons that are only text",
+      description: "",
+      options: [
+        { name: "preserve_newlines", value: "true" },
+        { name: "newline_between_rules", value: "true" }
+      ],
+      tests: [{
+        comment: 'They do not turn a property into a selector',
+        input: 'a{b:"{";c:d}',
+        output: 'a {\n    b: "{";\n    c: d\n}'
+      }, {
+        input: 'a{b:#{$c}px;d:e}',
+        output: 'a {\n    b: #{$c}px;\n    d: e\n}'
+      }, {
+        input: 'a{b:/* { */ c}',
+        output: 'a {\n    b:\n        /* { */\n        c\n}'
+      }, {
+        input: 'a{b:c(#{$d}), e(f);}',
+        output: 'a {\n    b: c(#{$d}), e(f);\n}'
+      }, {
+        unchanged: 'a {\n    b: ~"c(@{d})";\n}'
+      }, {
+        comment: 'They do not turn a selector into a property',
+        input: 'a{b:not([c=";"]){d:e}}',
+        output: 'a {\n    b:not([c=";"]) {\n        d: e\n    }\n}'
+      }, {
+        comment: 'They count in an ignored region',
+        input: 'a{b:c /* beautify ignore:start */ { /* beautify ignore:end */ d}',
+        output: 'a {\n    b:c\n    /* beautify ignore:start */ { /* beautify ignore:end */\n    d\n}'
+      }, {
+        comment: 'A directive can come after other text in its comment',
+        unchanged: '/* a /* beautify ignore:start */ a{b:c} /* beautify ignore:end */'
+      }]
+    }, {
+      name: "Names that only end in a known name",
+      description: "",
+      tests: [{
+        comment: 'Not a url',
+        input: 'a{b:curl($c,$d)}',
+        output: 'a {\n    b: curl($c, $d)\n}'
+      }, {
+        comment: 'Not the scss keyword "with"',
+        input: 'a{b:starts-with($c)}',
+        output: 'a {\n    b: starts-with($c)\n}'
+      }, {
+        input: '@use "a" with($b: 1);',
+        output: '@use "a" with ($b: 1);'
+      }]
+    }, {
+      name: "At-rules",
+      description: "",
+      tests: [{
+        comment: 'The properties of javascript objects are not known at-rules',
+        input: '@toString a{b:c}',
+        output: '@toString a {\n    b: c\n}'
+      }, {
+        comment: 'An unquoted url does not change how the block is formatted',
+        input: '@document url(http://a){b{c:d}}',
+        output: '@document url(http://a) {\n    b {\n        c: d\n    }\n}'
+      }]
+    }, {
+      name: "Urls",
+      description: "",
+      tests: [{
+        comment: 'Whitespace around the content is removed, whether quoted or not',
+        input: 'a{b:url(  c  )}',
+        output: 'a {\n    b: url(c)\n}'
+      }, {
+        input: 'a{b:url(  "c"  )}',
+        output: 'a {\n    b: url("c")\n}'
+      }, {
+        input: 'a{b:url(c\n  )}',
+        output: 'a {\n    b: url(c)\n}'
+      }, {
+        comment: 'The content is not changed',
+        input: 'a{b:url(data:c/d;e,f//g{  h)}',
+        output: 'a {\n    b: url(data:c/d;e,f//g{  h)\n}'
+      }]
+    }, {
+      name: "Urls at the end of the source",
+      description: "",
+      options: [
+        { name: "indent_empty_lines", value: "true" },
+        { name: "end_with_newline", value: "true" }
+      ],
+      tests: [
+        { fragment: true, input: 'url(a)', output: 'url(a)\n' }
+      ]
+    }, {
+      name: "Dollar and at signs without a name",
+      description: "",
+      tests: [
+        { unchanged: '@:/' },
+        { unchanged: '$' },
+        { input: 'a{b:c($ )}', output: 'a {\n    b: c($)\n}' }
+      ]
+    }, {
+      name: "Escaped characters are not punctuation or whitespace",
+      description: "",
+      tests: [{
+        input: '.a\\\\ :hover{b:c}',
+        output: '.a\\\\ :hover {\n    b: c\n}'
+      }, {
+        input: 'a{$b\\\\  c}',
+        output: 'a {\n    $b\\\\  c\n}'
+      }, {
+        input: 'a{b\\\\&:c}',
+        output: 'a {\n    b\\\\&: c\n}'
+      }, {
+        input: 'a{b:c\\\\\\\\!important}',
+        output: 'a {\n    b: c\\\\\\\\ !important\n}'
+      }, {
+        unchanged: 'url(\\\\)a,b)'
+      }]
+    }, {
+      name: "Unicode whitespace",
+      description: "",
+      tests: [{
+        comment: 'The same characters are whitespace in every language',
+        input: '\\ufeffa\\u00a0b\\u3000{c:d}',
+        output: 'a b {\n    c: d\n}'
+      }, {
+        input: 'a\\u0085b\\u001c{c:d}',
+        output: 'a\\u0085b\\u001c {\n    c: d\n}'
+      }]
+    }, {
+      name: "A slash after a semicolon starts a new line, unless it starts a comment",
+      description: "",
+      options: [
+        { name: "newline_between_rules", value: "true" }
+      ],
+      tests: [{
+        input: 'a{b:c;/deep/ d{e:f}}',
+        output: 'a {\n    b: c;\n\n    /deep/ d {\n        e: f\n    }\n}'
+      }, {
+        input: 'a{b:c;// d\n}',
+        output: 'a {\n    b: c; // d\n}'
+      }]
+    }, {
+      name: "Source that is cut off",
+      description: "",
+      options: [
+        { name: "preserve_newlines", value: "true" }
+      ],
+      tests: [{
+        comment: 'No text is added after a backslash at the end',
+        input: 'a{b:"c\\\\',
+        output: 'a {\n    b: "c\\\\'
+      }, {
+        unchanged: '#{\\\\'
+      }, {
+        comment: 'The line after an unclosed string is indented, and no empty line is added',
+        input: 'a{b:"c\n}',
+        output: 'a {\n    b: "c\n}'
+      }, {
+        input: 'a{b:"c\nd}',
+        output: 'a {\n    b: "c\n        d\n}'
+      }, {
+        comment: 'An unclosed url is treated like any other unclosed parenthesis',
+        input: 'a{b:c(d\ne}',
+        output: 'a {\n    b: c(d e\n    }'
+      }, {
+        input: 'a{b:url(d\ne}',
+        output: 'a {\n    b: url(d e\n    }'
+      }]
+    }, {
+      // These describe what the beautifier does now, not what it should do. When one of these is
+      // fixed, change its test. See also the comments marked QUIRK in the beautifiers.
+      name: "Kept quirks",
+      description: "",
+      options: [
+        { name: "preserve_newlines", value: "true" }
+      ],
+      tests: [{
+        comment: 'At-rules without a space after the name are not nested',
+        input: '@media (a){b:c}',
+        output: '@media (a) {\n    b:c\n}'
+      }, {
+        input: '@media(a){b:c}',
+        output: '@media(a) {\n    b: c\n}'
+      }, {
+        comment: 'A space is added after a string',
+        input: 'a{b:"c"+d}',
+        output: 'a {\n    b: "c" +d\n}'
+      }, {
+        comment: 'A space after "!" is kept',
+        input: 'a{b:c ! important}',
+        output: 'a {\n    b: c ! important\n}'
+      }, {
+        comment: 'Any property that ends in grid-template is formatted as a grid',
+        input: 'a{my-grid-template:b\nc}',
+        output: 'a {\n    my-grid-template: b\n        c\n}'
+      }, {
+        comment: 'Lines after "[" and before "]" are joined',
+        input: '$a: [\nb,\nc\n];',
+        output: '$a: [ b,\n    c];'
+      }]
+    }, {
+      name: "Kept quirks - names that are followed by other characters are not formatted",
+      description: "",
+      options: [
+        { name: "space_around_combinator", value: "true" }
+      ],
+      tests: [
+        { unchanged: '@if $a>$b {}' }
+      ]
     }, {
 
     }
