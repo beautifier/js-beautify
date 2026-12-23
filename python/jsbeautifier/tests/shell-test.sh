@@ -595,7 +595,30 @@ test_cli_check()
     cleanup
 }
 
+test_cli_selector_separator()
+{
+    CSS_CLI=$1
+    echo Testing $CSS_CLI selector_separator option...
+
+    SS_OUT=$(echo 'a, b {}' | $CSS_CLI --selector-separator none -) && [ "$SS_OUT" = 'a,b {}' ] || {
+        echo "[$CSS_CLI --selector-separator none] Output was not as expected: $SS_OUT"
+        exit 1
+    }
+    # the deprecated option is still accepted
+    SS_OUT=$(echo 'a,b {}' | $CSS_CLI --disable-selector-separator-newline -) && [ "$SS_OUT" = 'a, b {}' ] || {
+        echo "[$CSS_CLI --disable-selector-separator-newline] Output was not as expected: $SS_OUT"
+        exit 1
+    }
+    echo 'a,b {}' | $CSS_CLI --selector-separator invalid - > /dev/null 2>&1 && {
+        echo "[$CSS_CLI --selector-separator invalid] Return code for invalid value should be error."
+        exit 1
+    }
+}
+
 main() {
+
+    test_cli_selector_separator "$SCRIPT_DIR/../../../tools/python-dev css-beautify"
+    test_cli_selector_separator "$SCRIPT_DIR/../../../tools/python-rel css-beautify"
 
     test_cli_common js-beautify "$SCRIPT_DIR/../../../tools/python-dev css-beautify"
     test_cli_common js-beautify "$SCRIPT_DIR/../../../tools/python-rel css-beautify"

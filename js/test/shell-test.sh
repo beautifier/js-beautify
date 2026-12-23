@@ -65,6 +65,29 @@ test_cli_common()
         exit 1
     fi
 
+    # css selector_separator option (dashed and underscored forms)
+    if [ "$CLI_SCRIPT_NAME" = "css-beautify.js" ]; then
+        for SS_FLAG in --selector-separator --selector_separator; do
+            SS_OUT=$(echo 'a, b {}' | $CLI_SCRIPT $SS_FLAG none) || {
+                echo "[$CLI_SCRIPT_NAME $SS_FLAG none] Return code should be success."
+                exit 1
+            }
+            [ "$SS_OUT" = 'a,b {}' ] || {
+                echo "[$CLI_SCRIPT_NAME $SS_FLAG none] Output was not as expected: $SS_OUT"
+                exit 1
+            }
+        done
+        # the deprecated option is still accepted
+        SS_OUT=$(echo 'a,b {}' | $CLI_SCRIPT --no-selector_separator_newline) && [ "$SS_OUT" = 'a, b {}' ] || {
+            echo "[$CLI_SCRIPT_NAME --no-selector_separator_newline] Output was not as expected: $SS_OUT"
+            exit 1
+        }
+        echo 'a,b {}' | $CLI_SCRIPT --selector-separator invalid > /dev/null 2>&1 && {
+            echo "[$CLI_SCRIPT_NAME --selector-separator invalid] Return code for invalid value should be error."
+            exit 1
+        }
+    fi
+
     # html element_brace_style option (dashed and underscored forms)
     if [ "$CLI_SCRIPT_NAME" = "html-beautify.js" ]; then
         EBS_INPUT='<div a="1" b="2" c="3">x</div>'
