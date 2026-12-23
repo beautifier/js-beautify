@@ -64,7 +64,8 @@ function Beautifier(source_text, options) {
   };
   this.NON_SEMICOLON_NEWLINE_PROPERTY = [
     "grid-template-areas",
-    "grid-template"
+    "grid-template",
+    "grid"
   ];
 
 }
@@ -300,6 +301,7 @@ Beautifier.prototype.handle_token = function(token) {
     case TOKEN.BRACKET_CLOSE:
       this._bracketLevel = Math.max(0, this._bracketLevel - 1);
       this.print_token(token);
+      this.preserve_grid_row_after_group();
       break;
     case TOKEN.COMMA:
       this.handle_comma(token);
@@ -434,7 +436,12 @@ Beautifier.prototype.handle_block_open = function(token) {
     this._insideRule = (this._indentLevel >= this._nestedLevel - 1);
   }
   if (this._options.newline_between_rules && this._insideRule) {
-    this._output.ensure_empty_line_above('/', ',');
+    // no empty line if the "{" continues from a block, as in "}, {"
+    var line = this._output.just_added_newline() ? this._output.previous_line : this._output.current_line;
+    var line_start = line && line.item(0);
+    if (line_start !== '{' && line_start !== '}') {
+      this._output.ensure_empty_line_above('/', ',');
+    }
   }
 
   this._output.space_before_token = true;
@@ -447,10 +454,10 @@ Beautifier.prototype.handle_block_open = function(token) {
     this._output.set_indent(this._indentLevel);
   } else {
     // inside mixin and first param is object
-    // QUIRK: the matching "}" still outdents, so what follows has one level less (#2380)
     if (token.previous.type === TOKEN.PAREN_OPEN) {
       this._output.space_before_token = false;
-    } else if (token.previous.type !== TOKEN.COMMA) {
+    }
+    if (!this.skips_block_indent(token)) {
       this.indent();
     }
     this.print_token(token);
@@ -458,6 +465,12 @@ Beautifier.prototype.handle_block_open = function(token) {
 
   this.skip_whitespace(true);
   this._output.add_new_line();
+};
+
+// A block that starts an argument isn't indented, the parenthesis around it already is.
+Beautifier.prototype.skips_block_indent = function(block_open) {
+  return this._options.brace_style !== 'expand' &&
+    (block_open.previous.type === TOKEN.PAREN_OPEN || block_open.previous.type === TOKEN.COMMA);
 };
 
 Beautifier.prototype.handle_block_close = function(token) {
@@ -474,7 +487,13 @@ Beautifier.prototype.handle_block_close = function(token) {
     this._insidePropertyValue = false;
   }
   this.print_token(token);
+  if (token.parent && token.opened && this.skips_block_indent(token.opened)) {
+    // only the "}" is outdented, what follows is still inside whatever is around the block
+    this.indent();
+  }
   this._insideRule = false;
+  // the last declaration in a block may not have a ";"
+  this._insideNonSemiColonValues = false;
   if (this._nestedLevel) {
     this._nestedLevel--;
   }
@@ -483,21 +502,23 @@ Beautifier.prototype.handle_block_close = function(token) {
   this._output.add_new_line();
 
   var next_type = this._tokens.peek().type;
+  // a "," after a block that is an argument stays on the line of the "}"
+  var next_argument = next_type === TOKEN.COMMA && token.opened && token.parent !== null && token.parent.type === TOKEN.PAREN_OPEN;
   if (this._options.newline_between_rules && !this._output.just_added_blankline()) {
     if (next_type !== TOKEN.BLOCK_CLOSE) {
       this._output.add_new_line(true);
     }
   }
-  if (next_type === TOKEN.PAREN_CLOSE) {
+  if (next_type === TOKEN.PAREN_CLOSE || next_argument) {
     this._output.trim(true);
-    if (this._options.brace_style === "expand") {
+    if (this._options.brace_style === "expand" && !next_argument) {
       this._output.add_new_line(true);
     }
   }
 };
 
 Beautifier.prototype.handle_colon = function(token) {
-  if (!token.full_whitespace_before) {
+  if (!token.full_whitespace_before && !token.block_ahead) {
     // QUIRK: this only looks at the end, so "my-grid-template" counts too
     var property = token.previous.text.toLowerCase();
     for (var i = 0; i < this.NON_SEMICOLON_NEWLINE_PROPERTY.length; i++) {
@@ -605,6 +626,7 @@ Beautifier.prototype.handle_paren_close = function(token) {
     this._parenLevel--;
     this.outdent();
     this.print_token(token);
+    this.preserve_grid_row_after_group();
   } else if (this._insideScssMap) {
     this._insideScssMap = false;
     // Align ')' with the variable, then let the semicolon or brace end the declaration.
@@ -719,6 +741,14 @@ Beautifier.prototype.handle_word = function(token) {
 Beautifier.prototype.preserve_grid_row = function() {
   if (this._insideNonSemiColonValues && this._tokens.peek().full_whitespace_before.charAt(0) === '\n') {
     this._output.add_new_line();
+  }
+};
+
+// A row can also end in "]" or ")". A line break inside brackets, parentheses or a SCSS map
+// doesn't end a row.
+Beautifier.prototype.preserve_grid_row_after_group = function() {
+  if (this._insidePropertyValue && !this._insideScssMap && this._parenLevel === 0 && this._bracketLevel === 0) {
+    this.preserve_grid_row();
   }
 };
 

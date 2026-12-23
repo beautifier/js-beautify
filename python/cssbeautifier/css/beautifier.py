@@ -92,7 +92,11 @@ class Beautifier:
             "document",
         }
         self.CONDITIONAL_GROUP_RULE = {"media", "supports", "document"}
-        self.NON_SEMICOLON_NEWLINE_PROPERTY = ["grid-template-areas", "grid-template"]
+        self.NON_SEMICOLON_NEWLINE_PROPERTY = [
+            "grid-template-areas",
+            "grid-template",
+            "grid",
+        ]
 
     # Marks the whitespace before the next token as handled, so that it isn't
     # preserved as a space.
@@ -288,6 +292,7 @@ class Beautifier:
         elif token.type == TOKEN.BRACKET_CLOSE:
             self._bracketLevel = max(0, self._bracketLevel - 1)
             self.print_token(token)
+            self.preserve_grid_row_after_group()
         elif token.type == TOKEN.COMMA:
             self.handle_comma(token)
         elif token.type == TOKEN.OPERATOR:
@@ -408,7 +413,12 @@ class Beautifier:
             # otherwise, declarations are also allowed
             self._insideRule = self._indentLevel >= self._nestedLevel - 1
         if self._options.newline_between_rules and self._insideRule:
-            self._output.ensure_empty_line_above("/", ",")
+            # no empty line if the "{" continues from a block, as in "}, {"
+            line = self._output.current_line
+            if self._output.just_added_newline():
+                line = self._output.previous_line
+            if line is None or line.is_empty() or line.item(0) not in ("{", "}"):
+                self._output.ensure_empty_line_above("/", ",")
 
         self._output.space_before_token = True
 
@@ -420,15 +430,21 @@ class Beautifier:
             self._output.set_indent(self._indentLevel)
         else:
             # inside mixin and first param is object
-            # QUIRK: the matching "}" still outdents, so what follows has one level less (#2380)
             if token.previous.type == TOKEN.PAREN_OPEN:
                 self._output.space_before_token = False
-            elif token.previous.type != TOKEN.COMMA:
+            if not self.skips_block_indent(token):
                 self.indent()
             self.print_token(token)
 
         self.skip_whitespace(True)
         self._output.add_new_line()
+
+    # A block that starts an argument isn't indented, the parenthesis around it already is.
+    def skips_block_indent(self, block_open):
+        return self._options.brace_style != "expand" and (
+            block_open.previous.type == TOKEN.PAREN_OPEN
+            or block_open.previous.type == TOKEN.COMMA
+        )
 
     def handle_block_close(self, token):
         self._bracketLevel = 0
@@ -442,7 +458,12 @@ class Beautifier:
             self.outdent()
             self._insidePropertyValue = False
         self.print_token(token)
+        if token.parent and token.opened and self.skips_block_indent(token.opened):
+            # only the "}" is outdented, what follows is still inside whatever is around the block
+            self.indent()
         self._insideRule = False
+        # the last declaration in a block may not have a ";"
+        self._insideNonSemiColonValues = False
         if self._nestedLevel:
             self._nestedLevel -= 1
 
@@ -450,19 +471,26 @@ class Beautifier:
         self._output.add_new_line()
 
         next_type = self._tokens.peek().type
+        # a "," after a block that is an argument stays on the line of the "}"
+        next_argument = (
+            next_type == TOKEN.COMMA
+            and token.opened
+            and token.parent is not None
+            and token.parent.type == TOKEN.PAREN_OPEN
+        )
         if (
             self._options.newline_between_rules
             and not self._output.just_added_blankline()
         ):
             if next_type != TOKEN.BLOCK_CLOSE:
                 self._output.add_new_line(True)
-        if next_type == TOKEN.PAREN_CLOSE:
+        if next_type == TOKEN.PAREN_CLOSE or next_argument:
             self._output.trim(True)
-            if self._options.brace_style == "expand":
+            if self._options.brace_style == "expand" and not next_argument:
                 self._output.add_new_line(True)
 
     def handle_colon(self, token):
-        if not token.full_whitespace_before:
+        if not token.full_whitespace_before and not token.block_ahead:
             # QUIRK: this only looks at the end, so "my-grid-template" counts too
             property = token.previous.text.lower()
             for name in self.NON_SEMICOLON_NEWLINE_PROPERTY:
@@ -565,6 +593,7 @@ class Beautifier:
             self._parenLevel -= 1
             self.outdent()
             self.print_token(token)
+            self.preserve_grid_row_after_group()
         elif self._insideScssMap:
             self._insideScssMap = False
             # Align ')' with the variable, then let the semicolon or brace end the declaration.
@@ -701,3 +730,14 @@ class Beautifier:
         next = self._tokens.peek()
         if self._insideNonSemiColonValues and next.full_whitespace_before[:1] == "\n":
             self._output.add_new_line()
+
+    # A row can also end in "]" or ")". A line break inside brackets, parentheses or a SCSS map
+    # doesn't end a row.
+    def preserve_grid_row_after_group(self):
+        if (
+            self._insidePropertyValue
+            and not self._insideScssMap
+            and self._parenLevel == 0
+            and self._bracketLevel == 0
+        ):
+            self.preserve_grid_row()
