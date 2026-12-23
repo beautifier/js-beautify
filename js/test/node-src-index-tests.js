@@ -19,6 +19,13 @@ function test_names() {
   results.expect(typeof beautify.css, 'function');
   results.expect(typeof beautify.html, 'function');
 
+  var srcBeautify = require('../src/index');
+  results.expect(typeof srcBeautify.defaultOptions, 'function');
+  var defaults = srcBeautify.defaultOptions();
+  results.expect(defaults.raw_options, undefined);
+  results.expect(defaults.js.raw_options, undefined);
+  results.expect(defaults.js.indent_size, undefined);
+
   console.log(results.results_raw());
   return results.get_exitcode();
 }

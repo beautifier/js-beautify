@@ -202,6 +202,9 @@ CLI Options:
   -f, --file       Input file(s) (Pass '-' for stdin)
   -r, --replace    Write output in-place, replacing input
   -o, --outfile    Write output to file (default stdout)
+  --check          Only check if input is already beautified. Writes nothing,
+                   lists inputs that would change, exits 1 if any would change
+                   or a pattern matches no files
   --config         Path to config file
   --type           [js|css|html] ["js"] Select beautifier type (NOTE: Does *not* filter files, only defines which beautifier type to run)
   -q, --quiet      Suppress logging to stdout
@@ -392,6 +395,8 @@ HTML Beautifier Options:
   --unformatted_content_delimiter    Keep text content together between this string [""]
   --indent-empty-lines               Keep indentation on empty lines
   --templating                       List of templating languages (auto,none,django,erb,handlebars,php,smarty,angular) ["auto"] auto = none in JavaScript, all in html
+  --element-brace-style              Add a newline before tag closing brackets [collapse|end-expand] ["collapse"]
+  --space-before-self-closing-tag    Add a space before /> in self-closing tags, as in <br /> (use --no-space-before-self-closing-tag for <br/>) [true]
 ```
 
 ## Directives

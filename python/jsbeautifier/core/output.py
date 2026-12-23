@@ -340,7 +340,8 @@ class Output:
         index = len(self.__lines) - 2
         while index >= 0:
             potentialEmptyLine = self.__lines[index]
-            if potentialEmptyLine.is_empty():
+            if potentialEmptyLine.is_empty() or potentialEmptyLine.item(-1) == "{":
+                # already separated, or first item in a block: no empty line needed
                 break
             elif (
                 not potentialEmptyLine.item(0).startswith(starts_with)

@@ -65,6 +65,12 @@ number_pattern = re.compile(
 )
 digit = re.compile(r"[0-9]")
 
+# Since ES2019, U+2028 and U+2029 are allowed unescaped in string literals and
+# are part of the value of template literals, so only CR and LF end a string
+# or are normalized inside one.
+string_newline = re.compile(r"[\n\r]")
+all_string_line_breaks = re.compile(r"\r\n|[\n\r]")
+
 
 positionable_operators = frozenset(
     (
@@ -131,7 +137,7 @@ class TokenizerPatterns(BaseTokenizerPatterns):
         BaseTokenizerPatterns.__init__(self, input_scanner)
 
         self.whitespace = self.whitespace.matching(
-            r"\u00A0\u1680\u180e\u2000-\u200a\u202f\u205f\u3000\ufeff",
+            r"\u00A0\u1680\u2000-\u200a\u202f\u205f\u3000\ufeff",
             r"\u2028\u2029",
         )
 
@@ -152,8 +158,8 @@ class TokenizerPatterns(BaseTokenizerPatterns):
 
         self.xml = pattern.matching(xmlRegExp)
 
-        self.single_quote = templatable.until(r"['\\\n\r\u2028\u2029]")
-        self.double_quote = templatable.until(r'["\\\n\r\u2028\u2029]')
+        self.single_quote = templatable.until(r"['\\\n\r]")
+        self.double_quote = templatable.until(r'["\\\n\r]')
         self.template_text = templatable.until(r"[`\\$]")
         self.template_expression = templatable.until(r"[`}\\]")
 
@@ -328,7 +334,7 @@ class Tokenizer(BaseTokenizer):
             if self._input.peek() == c:
                 resulting_string += self._input.next()
 
-            resulting_string = re.sub(self.acorn.allLineBreaks, "\n", resulting_string)
+            resulting_string = re.sub(all_string_line_breaks, "\n", resulting_string)
 
             return self._create_token(TOKEN.STRING, resulting_string)
 
@@ -506,7 +512,35 @@ class Tokenizer(BaseTokenizer):
         TOKEN.COMMA,
     }
 
+    def __is_postfix_increment(self, operator_token):
+        # postfix only if the token before ends an operand: identifier, ")" or "]".
+        # No line break is allowed before a postfix operator, so "a\n++/re/" is a prefix use.
+        before = operator_token.previous
+        if before is None or operator_token.newlines > 0:
+            return False
+        if before.type == TOKEN.WORD:
+            return True
+        if before.type == TOKEN.END_EXPR:
+            if before.text == "]":
+                return True
+            # the ")" closing "if (...)", "while (...)", "for (...)" is followed by a statement
+            return before.text == ")" and not (
+                before.opened is not None
+                and before.opened.previous is not None
+                and before.opened.previous.type == TOKEN.RESERVED
+                and before.opened.previous.text in {"if", "while", "for"}
+            )
+        return False
+
     def allowRegExOrXML(self, previous_token):
+        # A postfix "++" or "--" ends an operand, so a following "<" or "/" is an operator.
+        # A prefix "++" or "--" is followed by an operand, so a regex or xml literal may follow it.
+        if (
+            previous_token.type == TOKEN.OPERATOR
+            and previous_token.text in {"++", "--"}
+            and self.__is_postfix_increment(previous_token)
+        ):
+            return False
         return (
             (
                 previous_token.type == TOKEN.RESERVED
@@ -537,7 +571,7 @@ class Tokenizer(BaseTokenizer):
         while self._input.hasNext():
             next = self._input.next()
             if next == delimiter or (
-                not allow_unescaped_newlines and self.acorn.newline.match(next)
+                not allow_unescaped_newlines and string_newline.match(next)
             ):
                 self._input.back()
                 break
@@ -615,6 +649,11 @@ class Tokenizer(BaseTokenizer):
                 return s
             elif escaped >= 0x00 and escaped < 0x20:
                 # leave 0x00...0x1f escaped
+                out += "\\" + matched.group(0)
+            elif escaped == 0x2028 or escaped == 0x2029:
+                # leave U+2028 LINE SEPARATOR and U+2029 PARAGRAPH SEPARATOR escaped.
+                # They are line terminators, and a raw one inside a string literal is
+                # not valid in older JavaScript (before ES2019) or in JSON-like contexts.
                 out += "\\" + matched.group(0)
             elif escaped > 0x10FFFF:
                 # If the escape sequence is out of bounds, keep the original sequence and continue conversion
