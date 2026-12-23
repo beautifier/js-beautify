@@ -130,7 +130,8 @@ var Tokenizer = function(input_string, options) {
     block_comment: pattern_reader.starting_with(/\/\*/).until_after(/\*\//),
     html_comment_start: pattern_reader.matching(/<!--/),
     html_comment_end: pattern_reader.matching(/-->/),
-    include: pattern_reader.starting_with(/#include/).until_after(acorn.lineBreak),
+    // #include or #includepath, but not a private name like #includeFoo or #include()
+    include: pattern_reader.starting_with(/#include(?:path)?(?=[\s"'<]|$)/).until_after(acorn.lineBreak),
     shebang: pattern_reader.starting_with(/#!/).until_after(acorn.lineBreak),
     xml: pattern_reader.matching(/[\s\S]*?<(\/?)([-a-zA-Z:0-9_.]+|{[^}]+?}|!\[CDATA\[[^\]]*?\]\]|)(\s*{[^}]+?}|\s+[-a-zA-Z:0-9_.]+|\s+[-a-zA-Z:0-9_.]+\s*=\s*('[^']*'|"[^"]*"|{([^{}]|{[^}]+?})+?}))*\s*(\/?)\s*>/),
     single_quote: templatable.until(/['\\\n\r]/),
@@ -271,8 +272,10 @@ Tokenizer.prototype._read_non_javascript = function(c) {
       }
     }
 
-    // handles extendscript #includes
-    resulting_string = this.__patterns.include.read();
+    // handles extendscript #includes, which start a line
+    if (this._is_first_token() || this._patterns.whitespace.newline_count) {
+      resulting_string = this.__patterns.include.read();
+    }
 
     if (resulting_string) {
       return this._create_token(TOKEN.UNKNOWN, resulting_string.trim() + '\n');

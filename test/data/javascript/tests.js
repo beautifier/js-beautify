@@ -344,6 +344,20 @@ exports.test_data = {
             '    #foo = null;',
             '}'
           ]
+        },
+        {
+          comment: 'not an ExtendScript #include',
+          input: 'class X {\n#includeFoo(a){return a;}\nbar(){return this.#includeFoo(1);}\n}',
+          output: [
+            'class X {',
+            '    #includeFoo(a) {',
+            '        return a;',
+            '    }',
+            '    bar() {',
+            '        return this.#includeFoo(1);',
+            '    }',
+            '}'
+          ]
         }
       ]
     }, {
@@ -6351,6 +6365,7 @@ exports.test_data = {
         { fragment: true, unchanged: '#include "settings.jsxinc"' },
         { fragment: true, unchanged: '#include "settings.jsxinc"\n\n\n/* comment */' },
         { fragment: true, unchanged: '#include "settings.jsxinc"\n\n\n#include "settings.jsxinc"\n\n\n/* comment */' },
+        { fragment: true, unchanged: '#includepath  "../include"' },
 
         { unchanged: "function namespace::something()" },
 

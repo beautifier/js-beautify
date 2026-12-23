@@ -153,7 +153,10 @@ class TokenizerPatterns(BaseTokenizerPatterns):
         self.block_comment = pattern.starting_with(r"/\*").until_after(r"\*/")
         self.html_comment_start = pattern.matching(r"<!--")
         self.html_comment_end = pattern.matching(r"-->")
-        self.include = pattern.starting_with(r"#include").until_after(acorn.lineBreak)
+        # #include or #includepath, but not a private name like #includeFoo or #include()
+        self.include = pattern.starting_with(
+            r"#include(?:path)?(?=[\s\"'<]|$)"
+        ).until_after(acorn.lineBreak)
         self.shebang = pattern.starting_with(r"#!").until_after(acorn.lineBreak)
 
         self.xml = pattern.matching(xmlRegExp)
@@ -431,8 +434,9 @@ class Tokenizer(BaseTokenizer):
                         TOKEN.UNKNOWN, resulting_string.strip() + "\n"
                     )
 
-            # handles extendscript #includes
-            resulting_string = self._patterns.include.read()
+            # handles extendscript #includes, which start a line
+            if self._is_first_token() or self._patterns.whitespace.newline_count:
+                resulting_string = self._patterns.include.read()
 
             if resulting_string:
                 return self._create_token(
