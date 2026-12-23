@@ -2367,6 +2367,13 @@ exports.test_data = {
         '<p>e</p>'
       ]
     }, {
+      comment: 'a tag name can not start with a digit or "=", so this "<" is text',
+      unchanged: '<p>1<2</p>'
+    }, {
+      unchanged: '<p>I <3</p>'
+    }, {
+      unchanged: '<p>x<=1</p>'
+    }, {
       input: '<div><p>1 < 2 and 3 > 2</p><p>next</p></div>',
       output: [
         '<div>',
