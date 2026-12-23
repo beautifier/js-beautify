@@ -4,7 +4,10 @@
 
 """Tests for P.A.C.K.E.R. unpacker."""
 
+import time
 import unittest
+import jsbeautifier
+from jsbeautifier.unpackers import UnpackingError
 from jsbeautifier.unpackers.packer import detect, unpack
 
 # pylint: disable=R0904
@@ -93,6 +96,68 @@ class TestPacker(unittest.TestCase):
             'document.getElementById("demo").innerHTML=n;\n'
             'bar foo="";',
         )
+
+    def test_unpack_several_blocks(self):
+        """Test unpack() with good, broken and short blocks and code around them."""
+
+        def packed(symtab, count=3, tail=",0,{}))", payload="0 2=1"):
+            return "eval(function(p,a,c,k,e){return p}('%s',62,%d,'%s'.split('|')%s" % (
+                payload,
+                count,
+                symtab,
+                tail,
+            )
+
+        good, unpacked_good = packed("var||a"), "var a=1"
+        short, unpacked_short = packed("foo||b", tail="))"), "foo b=1"
+        broken = packed("var||a", count=4)
+
+        def check(inp, out):
+            self.assertTrue(detect(inp))
+            self.assertEqual(unpack(inp), out)
+
+        check(good + "\n" + broken, unpacked_good + "\n" + broken)
+        check(broken + "\n" + good, broken + "\n" + unpacked_good)
+        check(
+            "x(1);\n" + good + "\ny(2);\n" + short + "\nz(3);",
+            "x(1);\n" + unpacked_good + "\ny(2);\n" + unpacked_short + "\nz(3);",
+        )
+        check(short, unpacked_short)
+        check(short + ";z();" + short, unpacked_short + ";z();" + unpacked_short)
+        check(good + "\n" + short, unpacked_good + "\n" + unpacked_short)
+        check(short + "\n" + good, unpacked_short + "\n" + unpacked_good)
+
+        # A string table that isn't at the start of the unpacked code.
+        table = packed("||", payload='x();var _s=["b","c"];d(_s[0],_s[1])')
+        check("y();" + table + ";z()", 'y();d("b","c");z()')
+
+        self.assertRaises(UnpackingError, unpack, broken)
+        self.assertRaises(UnpackingError, unpack, broken + "\n" + broken)
+        out = jsbeautifier.beautify(good + "\n" + broken)
+        self.assertEqual(out.split("\n")[0], "var a = 1")
+
+    def test_hostile_input(self):
+        """Test that crafted input does not take forever."""
+        header = "eval(function(p,a,c,k,e,"
+        split = ".split('|')"
+        sources = [
+            (header + "}('a',1,1,'b'" + split) * 4000,
+            header + "}('a'," * 20000 + split + ")))",
+            header + "}('',1,1,'" * 20000 + split + ")))",
+            header + "}('" + "',1,2,'" * 20000 + "'" + split + ",0,{}))",
+            header + "}('',1,2,'" + "',1,2,'" * 20000 + "x" + split + ",0,{}))",
+            header + " x " * 4000 + split * 4000,
+            header + split + ") " * 50000 + "x",
+            "eval(" + " " * 50000 + "(",
+        ]
+        start = time.time()
+        for source in sources:
+            try:
+                unpack(source)
+            except UnpackingError:
+                pass
+        # Generous limit: this takes well under a second.
+        self.assertLess(time.time() - start, 10)
 
 
 if __name__ == "__main__":
