@@ -658,6 +658,11 @@ Beautifier.prototype.handle_operator = function(token) {
       // squash extra whitespace
       this.skip_whitespace(false);
     }
+  } else if (this._bracketLevel > 0 && '~|^$*'.indexOf(token.text) !== -1 &&
+    next.type === TOKEN.EQUALS && !next.full_whitespace_before) {
+    // attribute selector operator: no space before it, handle_equals removes the one after
+    this._output.space_before_token = false;
+    this.print_token(token);
   } else {
     this.handle_word(token);
   }

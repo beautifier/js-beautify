@@ -625,6 +625,15 @@ class Beautifier:
                 self.print_token(token)
                 # squash extra whitespace
                 self.skip_whitespace(False)
+        elif (
+            self._bracketLevel > 0
+            and token.text in "~|^$*"
+            and next.type == TOKEN.EQUALS
+            and not next.full_whitespace_before
+        ):
+            # attribute selector operator: no space before it, handle_equals removes the one after
+            self._output.space_before_token = False
+            self.print_token(token)
         else:
             self.handle_word(token)
 
