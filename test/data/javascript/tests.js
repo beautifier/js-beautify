@@ -167,6 +167,55 @@ exports.test_data = {
         output: 'var a = [!x]'
       }]
     }, {
+      name: "Preserve statement boundaries before bitwise not",
+      description: "Issue #1896",
+      matrix: [{
+        options: [{ name: "preserve_newlines", value: "true" }]
+      }, {
+        options: [{ name: "preserve_newlines", value: "false" }]
+      }],
+      tests: [{
+        input: 'if (a) {\nvar b = c.indexOf(d)\n~b ? e() : f()\n~b ? g() : h()\nif (~i) j()\n}',
+        output: 'if (a) {\n    var b = c.indexOf(d)\n    ~b ? e() : f()\n    ~b ? g() : h()\n    if (~i) j()\n}'
+      }, {
+        unchanged: 'a\n~b'
+      }, {
+        unchanged: 'a()\n~b'
+      }, {
+        unchanged: 'a++\n~b'
+      }, {
+        input: 'var a = 1\n/* note */~b',
+        output: 'var a = 1\n/* note */\n~b'
+      }, {
+        input: 'switch (a) {\ncase 1:\n~b\n~c\n}',
+        output: 'switch (a) {\n    case 1:\n        ~b\n        ~c\n}'
+      }, {
+        input: 'function f() { return\n~x; }',
+        output: 'function f() {\n    return\n    ~x;\n}'
+      }, {
+        input: 'function f() { if (true) return\n~x; }',
+        output: 'function f() {\n    if (true) return\n    ~x;\n}'
+      }, {
+        unchanged: 'return ~x'
+      }, {
+        unchanged: 'x = ~y'
+      }, {
+        unchanged: 'for (; ~x; ~y) {}'
+      }]
+    }, {
+      name: "Bitwise not inside arrays without preserved newlines",
+      options: [{ name: "preserve_newlines", value: "false" }],
+      tests: [{
+        input: '[\n~x]',
+        output: '[~x]'
+      }, {
+        input: '[x,\n~y]',
+        output: '[x, ~y]'
+      }, {
+        input: 'var a = [\n~x]',
+        output: 'var a = [~x]'
+      }]
+    }, {
       name: "Unicode Support",
       description: "",
       tests: [{
@@ -6557,6 +6606,7 @@ exports.test_data = {
           input: 'if (foo) {\nvar bar = 1;\n~bar ? 0 : 1\n }',
           output: 'if (foo) {\n    var bar = 1;\n    ~bar ? 0 : 1\n}'
         },
+        { input: 'if (a) b()\nelse\n~c', output: 'if (a) b()\nelse\n    ~c' },
 
         {
           comment: 'Issue #2128 - NPE in python implementation',
