@@ -273,6 +273,51 @@ exports.test_data = {
             '    width: calc(100% + 45px);',
             '}'
           ]
+        },
+        {
+          comment: "Issue #2052 -- '~=' in an attribute selector is not a combinator",
+          unchanged: 'a[class~="b"] {}'
+        },
+        { input: 'a[class ~= "b"]{}', output: 'a[class~="b"] {}' },
+        { input: 'a[class~=b]~c[class~="d" i]>e{}', output: 'a[class~=b]{{space}}~{{space}}c[class~="d" i]{{space}}>{{space}}e {}' },
+        {
+          comment: "'>=' is not a combinator",
+          unchanged: 'a >= b {}'
+        },
+        { unchanged: 'a>=b {}' },
+        { unchanged: '@if $a >= 2 {}' },
+        { unchanged: '@if $a>=2 {}' },
+        { unchanged: '@else if $a >= 2 {}' },
+        { unchanged: '@while $i >= 0 {}' },
+        { unchanged: '@media width >= 600px {}' },
+        {
+          comment: 'No space around attribute selector operators',
+          input: 'a[class ~="b"]{}',
+          output: 'a[class~="b"] {}'
+        },
+        { input: 'a[class~= "b"]{}', output: 'a[class~="b"] {}' },
+        { input: 'a[class ~= "b"]{}', output: 'a[class~="b"] {}' },
+        { input: 'a[class |="b"]{}', output: 'a[class|="b"] {}' },
+        { input: 'a[class|= "b"]{}', output: 'a[class|="b"] {}' },
+        { input: 'a[class |= "b"]{}', output: 'a[class|="b"] {}' },
+        { input: 'a[class ^="b"]{}', output: 'a[class^="b"] {}' },
+        { input: 'a[class^= "b"]{}', output: 'a[class^="b"] {}' },
+        { input: 'a[class ^= "b"]{}', output: 'a[class^="b"] {}' },
+        { input: 'a[class $="b"]{}', output: 'a[class$="b"] {}' },
+        { input: 'a[class$= "b"]{}', output: 'a[class$="b"] {}' },
+        { input: 'a[class $= "b"]{}', output: 'a[class$="b"] {}' },
+        { input: 'a[class *="b"]{}', output: 'a[class*="b"] {}' },
+        { input: 'a[class*= "b"]{}', output: 'a[class*="b"] {}' },
+        { input: 'a[class *= "b"]{}', output: 'a[class*="b"] {}' },
+        { input: ':not([class |= "b" i]){}', output: ':not([class|="b" i]) {}' },
+        {
+          comment: "'*=' in an attribute selector next to SCSS math",
+          input: 'a[class *= "b"]{width:$a * 2}',
+          output: [
+            'a[class*="b"] {',
+            '    width: $a * 2',
+            '}'
+          ]
         }
       ]
     }, {

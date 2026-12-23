@@ -611,10 +611,12 @@ class Beautifier:
             (token.text == ">" or token.text == "+" or token.text == "~")
             and not self._insidePropertyValue
             and self._parenLevel == 0
+            # "~=" and ">=" are not combinators
+            and not (next.type == TOKEN.EQUALS and not next.full_whitespace_before)
         ):
             # handle combinator spacing
-            # QUIRK: this isn't always a combinator. It splits "[a~=b]" (#2052) and ">=" with
-            # space_around_combinator, and removes the space before ">=" without it.
+            # QUIRK: ">" may also be a comparison, so "$a > 2" becomes "$a >2" without
+            # space_around_combinator
             if self._options.space_around_combinator:
                 self._output.space_before_token = True
                 self.print_token(token)
@@ -623,6 +625,15 @@ class Beautifier:
                 self.print_token(token)
                 # squash extra whitespace
                 self.skip_whitespace(False)
+        elif (
+            self._bracketLevel > 0
+            and token.text in "~|^$*"
+            and next.type == TOKEN.EQUALS
+            and not next.full_whitespace_before
+        ):
+            # attribute selector operator: no space before it, handle_equals removes the one after
+            self._output.space_before_token = False
+            self.print_token(token)
         else:
             self.handle_word(token)
 

@@ -643,10 +643,12 @@ Beautifier.prototype.handle_operator = function(token) {
     this.skip_whitespace(false);
     this._output.space_before_token = true;
   } else if ((token.text === '>' || token.text === '+' || token.text === '~') &&
-    !this._insidePropertyValue && this._parenLevel === 0) {
+    !this._insidePropertyValue && this._parenLevel === 0 &&
+    // "~=" and ">=" are not combinators
+    !(next.type === TOKEN.EQUALS && !next.full_whitespace_before)) {
     // handle combinator spacing
-    // QUIRK: this isn't always a combinator. It splits "[a~=b]" (#2052) and ">=" with
-    // space_around_combinator, and removes the space before ">=" without it.
+    // QUIRK: ">" may also be a comparison, so "$a > 2" becomes "$a >2" without
+    // space_around_combinator
     if (this._options.space_around_combinator) {
       this._output.space_before_token = true;
       this.print_token(token);
@@ -656,6 +658,11 @@ Beautifier.prototype.handle_operator = function(token) {
       // squash extra whitespace
       this.skip_whitespace(false);
     }
+  } else if (this._bracketLevel > 0 && '~|^$*'.indexOf(token.text) !== -1 &&
+    next.type === TOKEN.EQUALS && !next.full_whitespace_before) {
+    // attribute selector operator: no space before it, handle_equals removes the one after
+    this._output.space_before_token = false;
+    this.print_token(token);
   } else {
     this.handle_word(token);
   }
