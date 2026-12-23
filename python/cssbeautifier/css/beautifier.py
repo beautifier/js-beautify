@@ -489,6 +489,16 @@ class Beautifier:
             if self._options.brace_style == "expand" and not next_argument:
                 self._output.add_new_line(True)
 
+    # True for the colon in "@media (max-width : 1px)", but not in "@supports selector(a :hover)"
+    def is_feature_colon(self, token):
+        paren = token.parent
+        return (
+            self._enteringConditionalGroup
+            and paren is not None
+            and paren.type == TOKEN.PAREN_OPEN
+            and (paren.previous.type != TOKEN.WORD or paren.full_whitespace_before)
+        )
+
     def handle_colon(self, token):
         if not token.full_whitespace_before and not token.block_ahead:
             # QUIRK: this only looks at the end, so "my-grid-template" counts too
@@ -522,10 +532,11 @@ class Beautifier:
             # sass nested pseudo-class don't use a space
 
             # preserve space before pseudoclasses/pseudoelements, as it means "in any child"
-            # QUIRK: a space counts here even if it was already skipped, and it is also kept in
-            # media features such as "(max-width : 1px)" (#1737)
+            # QUIRK: a space counts here even if it was already skipped
             # A space after a comma is up to handle_comma
-            if token.previous.type != TOKEN.COMMA and (
+            if self.is_feature_colon(token):
+                self._output.space_before_token = False
+            elif token.previous.type != TOKEN.COMMA and (
                 self._is_after_space or token.full_whitespace_before.endswith(" ")
             ):
                 self._output.space_before_token = True
