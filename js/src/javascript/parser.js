@@ -425,7 +425,11 @@ function parse(token_stream, options, has_preserved) {
       break_before = 'forbid';
     }
     const is_object = kind === 'object';
-    const children = [take(true, undefined, 'open')];
+    const open = take(true, undefined, 'open');
+    if (options.brace_style === 'expand' && !inline && break_before !== 'forbid' && open.commentsBefore) {
+      open.newlinesBefore = Math.max(open.newlinesBefore, 1); // the newline goes after the comments
+    }
+    const children = [open];
     while (!is_closer(current)) {
       if (!is_object) {
         children.push(is_class ? member() : statement());

@@ -231,7 +231,7 @@ function breakGap(gap) {
         owner.root.indentVersion++;
 }
 function indents(gap) {
-    return gap.style.indent !== false;
+    return (gap.style.indent ?? true) === true;
 }
 function layout(root, settings) {
     const leaves = [];
@@ -440,7 +440,7 @@ function nextFits(gap, width) {
     return column <= width;
 }
 function lineIndent(gap) {
-    return gap.role === 'close' || !indents(gap) ? gap.owner.outerIndent : gap.owner.innerIndent;
+    return gap.role === 'close' || gap.style.indent === false ? gap.owner.outerIndent : gap.owner.innerIndent;
 }
 // Writes out the text and the gaps, from the given leaf on.
 function write(leaves, start, settings, sink) {

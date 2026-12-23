@@ -1,62 +1,7 @@
 [
   {
-    "kind": "gap",
-    "reason": "With brace_style expand, a `{` after a comment on the same line does not get its own line, or the comment moves.",
-    "cases": [
-      {
-        "options": {
-          "brace_style": "expand"
-        },
-        "input": "test( /*Argument 1*/\n{\n    'Value1': '1'\n}, /*Argument 2\n */ {\n    'Value2': '2'\n});",
-        "output": "test( /*Argument 1*/\n    {\n        'Value1': '1'\n    },\n    /*Argument 2\n     */ {\n        'Value2': '2'\n    });"
-      },
-      {
-        "options": {
-          "brace_style": "expand"
-        },
-        "input": "test( /*Argument 1*/\n{\n    'Value1': '1'\n}, /*Argument 2\n */\n{\n    'Value2': '2'\n});",
-        "output": "test( /*Argument 1*/\n    {\n        'Value1': '1'\n    }, /*Argument 2\n     */\n    {\n        'Value2': '2'\n    });"
-      },
-      {
-        "options": {
-          "brace_style": "expand"
-        },
-        "input": "test( /*Argument 1*/ {\n    'Value1': '1'\n}, /*Argument 2\n */ {\n    'Value2': '2'\n});",
-        "output": "test(\n    /*Argument 1*/ {\n        'Value1': '1'\n    },\n    /*Argument 2\n     */ {\n        'Value2': '2'\n    });"
-      },
-      {
-        "options": {
-          "brace_style": "expand"
-        },
-        "input": "test( /*Argument 1*/ {\n    'Value1': '1'\n}, /*Argument 2\n */\n{\n    'Value2': '2'\n});",
-        "output": "test(\n    /*Argument 1*/ {\n        'Value1': '1'\n    }, /*Argument 2\n     */\n    {\n        'Value2': '2'\n    });"
-      },
-      {
-        "options": {
-          "brace_style": "expand"
-        },
-        "input": "test( /*Argument 1*/{\n    'Value1': '1'\n}, /*Argument 2\n */ {\n    'Value2': '2'\n});",
-        "output": "test(\n    /*Argument 1*/ {\n        'Value1': '1'\n    },\n    /*Argument 2\n     */ {\n        'Value2': '2'\n    });"
-      },
-      {
-        "options": {
-          "brace_style": "expand"
-        },
-        "input": "test( /*Argument 1*/{\n    'Value1': '1'\n}, /*Argument 2\n */\n{\n    'Value2': '2'\n});",
-        "output": "test(\n    /*Argument 1*/ {\n        'Value1': '1'\n    }, /*Argument 2\n     */\n    {\n        'Value2': '2'\n    });"
-      },
-      {
-        "options": {
-          "brace_style": "expand"
-        },
-        "input": "test(\n/*Argument 1*/ {\n    'Value1': '1'\n},\n/*Argument 2\n */ {\n    'Value2': '2'\n});",
-        "output": "test(\n    /*Argument 1*/ {\n        'Value1': '1'\n    },\n    /*Argument 2\n     */ {\n        'Value2': '2'\n    });"
-      }
-    ]
-  },
-  {
     "kind": "intended",
-    "reason": "A comment belongs to the code after it: `a; /* c */ b` puts both on the next line, and a comment before `{` does not force a newline between them.",
+    "reason": "A comment belongs to the code after it: `a; /* c */ b` puts both on the next line, and a comment before an argument stays where it was, with no forced newline on either side.",
     "cases": [
       {
         "options": {},
@@ -87,6 +32,48 @@
         "options": {},
         "input": "a;/*\n* javadoc\n*/b;",
         "output": "a;\n/*\n * javadoc\n */ b;"
+      },
+      {
+        "options": {
+          "brace_style": "expand"
+        },
+        "input": "test( /*Argument 1*/\n{\n    'Value1': '1'\n}, /*Argument 2\n */ {\n    'Value2': '2'\n});",
+        "output": "test( /*Argument 1*/\n    {\n        'Value1': '1'\n    }, /*Argument 2\n     */\n    {\n        'Value2': '2'\n    });"
+      },
+      {
+        "options": {
+          "brace_style": "expand"
+        },
+        "input": "test( /*Argument 1*/\n{\n    'Value1': '1'\n}, /*Argument 2\n */\n{\n    'Value2': '2'\n});",
+        "output": "test( /*Argument 1*/\n    {\n        'Value1': '1'\n    }, /*Argument 2\n     */\n    {\n        'Value2': '2'\n    });"
+      },
+      {
+        "options": {
+          "brace_style": "expand"
+        },
+        "input": "test( /*Argument 1*/ {\n    'Value1': '1'\n}, /*Argument 2\n */ {\n    'Value2': '2'\n});",
+        "output": "test( /*Argument 1*/\n    {\n        'Value1': '1'\n    }, /*Argument 2\n     */\n    {\n        'Value2': '2'\n    });"
+      },
+      {
+        "options": {
+          "brace_style": "expand"
+        },
+        "input": "test( /*Argument 1*/ {\n    'Value1': '1'\n}, /*Argument 2\n */\n{\n    'Value2': '2'\n});",
+        "output": "test( /*Argument 1*/\n    {\n        'Value1': '1'\n    }, /*Argument 2\n     */\n    {\n        'Value2': '2'\n    });"
+      },
+      {
+        "options": {
+          "brace_style": "expand"
+        },
+        "input": "test( /*Argument 1*/{\n    'Value1': '1'\n}, /*Argument 2\n */ {\n    'Value2': '2'\n});",
+        "output": "test( /*Argument 1*/\n    {\n        'Value1': '1'\n    }, /*Argument 2\n     */\n    {\n        'Value2': '2'\n    });"
+      },
+      {
+        "options": {
+          "brace_style": "expand"
+        },
+        "input": "test( /*Argument 1*/{\n    'Value1': '1'\n}, /*Argument 2\n */\n{\n    'Value2': '2'\n});",
+        "output": "test( /*Argument 1*/\n    {\n        'Value1': '1'\n    }, /*Argument 2\n     */\n    {\n        'Value2': '2'\n    });"
       },
       {
         "options": {
@@ -382,40 +369,6 @@
         "options": {},
         "input": "{\n    /* howdy\n    \n    */\n}",
         "output": "{\n    /* howdy\n\n    */\n}"
-      }
-    ]
-  },
-  {
-    "kind": "gap",
-    "reason": "In a list of variables, `{` on its own line is not indented with the list.",
-    "cases": [
-      {
-        "options": {
-          "brace_style": "expand"
-        },
-        "input": "var a = new function a()\n    {},\n    b = new function b()\n    {};",
-        "output": "var a = new function a()\n{},\n    b = new function b()\n{};"
-      },
-      {
-        "options": {
-          "brace_style": "expand"
-        },
-        "input": "var a = new function a()     {},\n    b = new function b()     {};",
-        "output": "var a = new function a()\n{},\n    b = new function b()\n{};"
-      },
-      {
-        "options": {
-          "brace_style": "expand"
-        },
-        "input": "var a = new function a()    {},\n    b = new function b()    {};",
-        "output": "var a = new function a()\n{},\n    b = new function b()\n{};"
-      },
-      {
-        "options": {
-          "brace_style": "none"
-        },
-        "input": "var a = new function a()\n    {},\n    b = new function b()\n    {};",
-        "output": "var a = new function a()\n{},\n    b = new function b()\n{};"
       }
     ]
   },

@@ -33,7 +33,7 @@ function create_settings(options, first_indent = '') {
     break: options.brace_style === 'expand' ? 'always' : 'never',
     flat: ' ',
     preserve: options.brace_style === 'none',
-    indent: false
+    indent: 'ifIndented'
   };
 
   const separators = {
