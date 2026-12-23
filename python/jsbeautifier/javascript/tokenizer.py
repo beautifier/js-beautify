@@ -541,11 +541,28 @@ class Tokenizer(BaseTokenizer):
             and self.__is_postfix_increment(previous_token)
         ):
             return False
+        # "void", "delete" and "instanceof" are words, so check that they are not property names: "a.void / 2".
         return (
             (
                 previous_token.type == TOKEN.RESERVED
                 and previous_token.text
-                in {"return", "case", "throw", "else", "do", "typeof", "yield"}
+                in {
+                    "return",
+                    "case",
+                    "throw",
+                    "else",
+                    "do",
+                    "typeof",
+                    "yield",
+                    "await",
+                    "default",
+                    "in",
+                }
+            )
+            or (
+                previous_token.type == TOKEN.WORD
+                and previous_token.text in {"void", "delete", "instanceof"}
+                and previous_token.previous.type != TOKEN.DOT
             )
             or (
                 previous_token.type == TOKEN.END_EXPR
