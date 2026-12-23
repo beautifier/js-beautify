@@ -434,7 +434,7 @@ class Tokenizer(BaseTokenizer):
                     match = self._patterns.xml.read_match()
 
                 # if we didn't close correctly, keep unformatted.
-                if not match:
+                if not match and self._input.hasNext():
                     xmlStr += self._input.match(re.compile(r"[\s\S]*")).group(0)
 
                 xmlStr = re.sub(self.acorn.allLineBreaks, "\n", xmlStr)
