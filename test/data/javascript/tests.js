@@ -6029,6 +6029,39 @@ exports.test_data = {
         }
       ]
     }, {
+      name: "Line break before an object in an array",
+      description: "",
+      tests: [{
+          input: 'x = [{ a: 1 },\n{ b: 2 }]',
+          output: [
+            'x = [{',
+            '        a: 1',
+            '    },',
+            '    {',
+            '        b: 2',
+            '    }',
+            ']'
+          ]
+        },
+        {
+          unchanged: [
+            'x = [',
+            '    "path",',
+            '    {',
+            '        a: 1',
+            '    }',
+            ']'
+          ]
+        },
+        {
+          unchanged: [
+            'x = ["path", {',
+            '    a: 1',
+            '}]'
+          ]
+        }
+      ]
+    }, {
       name: "keep_array_indentation true",
       description: "",
       options: [

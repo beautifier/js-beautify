@@ -891,20 +891,24 @@ class Beautifier:
                 self._flags.last_token.type == TOKEN.START_EXPR
                 or self._flags.last_token.type == TOKEN.COMMA
             ):
-                # if we're preserving inline,
-                # allow newline between comma and next brace.
-                if self._flags.inline_frame:
+                if (
+                    self._flags.last_token.type == TOKEN.COMMA
+                    or self._options.space_in_paren
+                ):
+                    self._output.space_before_token = True
+
+                if self._flags.last_token.type == TOKEN.COMMA or (
+                    self._flags.last_token.type == TOKEN.START_EXPR
+                    and self._flags.inline_frame
+                ):
                     self.allow_wrap_or_preserved_newline(current_token)
-                    self._flags.inline_frame = True
                     self._previous_flags.multiline_frame = (
                         self._previous_flags.multiline_frame
                         or self._flags.multiline_frame
                     )
                     self._flags.multiline_frame = False
-                elif self._flags.last_token.type == TOKEN.COMMA:
-                    self._output.space_before_token = True
 
-            elif self._flags.last_token.type not in [TOKEN.OPERATOR, TOKEN.START_EXPR]:
+            if self._flags.last_token.type not in [TOKEN.OPERATOR, TOKEN.START_EXPR]:
                 if (
                     self._flags.last_token.type in [TOKEN.START_BLOCK, TOKEN.SEMICOLON]
                     and not self._flags.inline_frame
