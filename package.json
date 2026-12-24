@@ -3,6 +3,9 @@
   "version": "2.0.3",
   "description": "beautifier.io for node",
   "main": "js/index.js",
+  "browser": {
+    "./js/src/javascript/layout_beautifier.js": "./js/src/javascript/no_layout_beautifier.js"
+  },
   "bin": {
     "css-beautify": "./js/bin/css-beautify.js",
     "html-beautify": "./js/bin/html-beautify.js",
