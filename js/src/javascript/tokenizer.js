@@ -498,7 +498,7 @@ Tokenizer.prototype._read_xml = function(c, previous_token) {
   return null;
 };
 
-function unescape_string(s) {
+function unescape_string(s, delimiter) {
   // You think that a regex would work for this
   // return s.replace(/\\x([0-9a-f]{2})/gi, function(match, val) {
   //         return String.fromCharCode(parseInt(val, 16));
@@ -506,6 +506,9 @@ function unescape_string(s) {
   // However, dealing with '\xff', '\\xff', '\\\xff' makes this more fun.
   var out = '',
     escaped = 0;
+
+  // quotes and backslash, and the characters that can end the text of a template string
+  var keep_escaped = delimiter === '`' ? '"\'\\`${' : '"\'\\';
 
   var input_scan = new InputScanner(s);
   var matched = null;
@@ -559,8 +562,7 @@ function unescape_string(s) {
       } else if (escaped > 0x10FFFF) {
         // If the escape sequence is out of bounds, keep the original sequence and continue conversion
         out += '\\' + matched[0];
-      } else if (escaped === 0x22 || escaped === 0x27 || escaped === 0x5c) {
-        // single-quote, apostrophe, backslash - escape these
+      } else if (keep_escaped.indexOf(String.fromCharCode(escaped)) !== -1) {
         out += '\\' + String.fromCharCode(escaped);
       } else {
         out += String.fromCharCode(escaped);
@@ -608,7 +610,7 @@ Tokenizer.prototype._read_string_text = function(delimiter) {
   }
 
   if (has_char_escapes && this._options.unescape_strings) {
-    resulting_string = unescape_string(resulting_string);
+    resulting_string = unescape_string(resulting_string, delimiter);
   }
   return resulting_string.replace(all_string_line_breaks, '\n');
 };
