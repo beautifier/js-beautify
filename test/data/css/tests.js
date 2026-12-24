@@ -273,6 +273,51 @@ exports.test_data = {
             '    width: calc(100% + 45px);',
             '}'
           ]
+        },
+        {
+          comment: "Issue #2052 -- '~=' in an attribute selector is not a combinator",
+          unchanged: 'a[class~="b"] {}'
+        },
+        { input: 'a[class ~= "b"]{}', output: 'a[class~="b"] {}' },
+        { input: 'a[class~=b]~c[class~="d" i]>e{}', output: 'a[class~=b]{{space}}~{{space}}c[class~="d" i]{{space}}>{{space}}e {}' },
+        {
+          comment: "'>=' is not a combinator",
+          unchanged: 'a >= b {}'
+        },
+        { unchanged: 'a>=b {}' },
+        { unchanged: '@if $a >= 2 {}' },
+        { unchanged: '@if $a>=2 {}' },
+        { unchanged: '@else if $a >= 2 {}' },
+        { unchanged: '@while $i >= 0 {}' },
+        { unchanged: '@media width >= 600px {}' },
+        {
+          comment: 'No space around attribute selector operators',
+          input: 'a[class ~="b"]{}',
+          output: 'a[class~="b"] {}'
+        },
+        { input: 'a[class~= "b"]{}', output: 'a[class~="b"] {}' },
+        { input: 'a[class ~= "b"]{}', output: 'a[class~="b"] {}' },
+        { input: 'a[class |="b"]{}', output: 'a[class|="b"] {}' },
+        { input: 'a[class|= "b"]{}', output: 'a[class|="b"] {}' },
+        { input: 'a[class |= "b"]{}', output: 'a[class|="b"] {}' },
+        { input: 'a[class ^="b"]{}', output: 'a[class^="b"] {}' },
+        { input: 'a[class^= "b"]{}', output: 'a[class^="b"] {}' },
+        { input: 'a[class ^= "b"]{}', output: 'a[class^="b"] {}' },
+        { input: 'a[class $="b"]{}', output: 'a[class$="b"] {}' },
+        { input: 'a[class$= "b"]{}', output: 'a[class$="b"] {}' },
+        { input: 'a[class $= "b"]{}', output: 'a[class$="b"] {}' },
+        { input: 'a[class *="b"]{}', output: 'a[class*="b"] {}' },
+        { input: 'a[class*= "b"]{}', output: 'a[class*="b"] {}' },
+        { input: 'a[class *= "b"]{}', output: 'a[class*="b"] {}' },
+        { input: ':not([class |= "b" i]){}', output: ':not([class|="b" i]) {}' },
+        {
+          comment: "'*=' in an attribute selector next to SCSS math",
+          input: 'a[class *= "b"]{width:$a * 2}',
+          output: [
+            'a[class*="b"] {',
+            '    width: $a * 2',
+            '}'
+          ]
         }
       ]
     }, {
@@ -294,8 +339,7 @@ exports.test_data = {
         separator1: ' ',
         curly_separator: ' ',
         curly_separator2: ' ',
-        new_rule: '\n',
-        first_nested_rule: ''
+        new_rule: '\n'
       }, {
         options: [
           { name: 'selector_separator_newline', value: 'false' },
@@ -306,8 +350,7 @@ exports.test_data = {
         separator1: ' ',
         curly_separator: ' ',
         curly_separator2: ' ',
-        new_rule: '',
-        first_nested_rule: ''
+        new_rule: ''
       }, {
         options: [
           { name: 'selector_separator_newline', value: 'false' },
@@ -319,8 +362,7 @@ exports.test_data = {
         separator1: ' ',
         curly_separator: ' ',
         curly_separator2: ' ',
-        new_rule: '',
-        first_nested_rule: ''
+        new_rule: ''
       }, {
         options: [
           { name: 'selector_separator_newline', value: 'true' },
@@ -331,8 +373,7 @@ exports.test_data = {
         separator1: '\\n\    ',
         curly_separator: ' ',
         curly_separator2: ' ',
-        new_rule: '\n',
-        first_nested_rule: '\n' // bug #1489
+        new_rule: '\n'
       }, {
         options: [
           { name: 'selector_separator_newline', value: 'true' },
@@ -343,8 +384,7 @@ exports.test_data = {
         separator1: '\\n\    ',
         curly_separator: ' ',
         curly_separator2: ' ',
-        new_rule: '',
-        first_nested_rule: ''
+        new_rule: ''
       }, {
         options: [
           { name: 'selector_separator_newline', value: 'true' },
@@ -423,16 +463,14 @@ exports.test_data = {
           output: '.a when (@x >= 1){{curly_separator}}{\n    .b{{curly_separator2}}{}\n}'
         },
         {
-          comment: 'This is bug #1489',
           input: '@media print {.tab,.bat{}}',
-          output: '@media print{{curly_separator}}{\n{{first_nested_rule}}    .tab,{{separator1}}.bat{{curly_separator2}}{}\n}'
+          output: '@media print{{curly_separator}}{\n    .tab,{{separator1}}.bat{{curly_separator2}}{}\n}'
         },
         {
-          comment: 'This is bug #1489',
           input: '@media print {// comment\n//comment 2\n.bat{}}',
           output: [
             '@media print{{curly_separator}}{',
-            '{{new_rule}}    // comment',
+            '    // comment',
             '    //comment 2',
             '    .bat{{curly_separator2}}{}',
             '}'
@@ -460,6 +498,62 @@ exports.test_data = {
           ]
         }
       ]
+    }, {
+      name: "First rule in a block",
+      description: "A selector list or comment that opens a block has no empty line above it (#1489)",
+      matrix: [{
+        options: [
+          { name: "newline_between_rules", value: "true" }
+        ],
+        new_rule: '\n'
+      }, {
+        options: [
+          { name: "newline_between_rules", value: "false" }
+        ],
+        new_rule: ''
+      }],
+      tests: [{
+        input: 'div { a,p {} }',
+        output: 'div {\n    a,\n    p {}\n}'
+      }, {
+        input: 'div { /* c */ a {} }',
+        output: 'div {\n    /* c */\n    a {}\n}'
+      }, {
+        input: '@media print { a,p { b,i {} } }',
+        output: '@media print {\n    a,\n    p {\n        b,\n        i {}\n    }\n}'
+      }, {
+        comment: 'A selector list after a declaration still gets an empty line',
+        input: 'div { b:c; a,p {} }',
+        output: 'div {\n    b: c;{{new_rule}}\n    a,\n    p {}\n}'
+      }]
+    }, {
+      name: "First rule in a block - empty line written after the brace",
+      description: "",
+      options: [
+        { name: "newline_between_rules", value: "true" },
+        { name: "preserve_newlines", value: "true" }
+      ],
+      tests: [
+        { unchanged: 'div {\n\n    a,\n    p {}\n}' },
+        { unchanged: 'div {\n\n    /* c */\n    a {}\n}' }
+      ]
+    }, {
+      name: "First rule in a block - brace_style expand",
+      description: "",
+      options: [
+        { name: "newline_between_rules", value: "true" },
+        { name: "brace_style", value: "'expand'" }
+      ],
+      tests: [{
+        input: 'div { a,p {} }',
+        output: 'div\n{\n    a,\n    p\n    {}\n}'
+      }, {
+        input: 'div { /* c */ a {} }',
+        output: 'div\n{\n    /* c */\n    a\n    {}\n}'
+      }, {
+        input: 'div { b:c; a,p {} }',
+        output: 'div\n{\n    b: c;\n\n    a,\n    p\n    {}\n}'
+      }]
     }, {
       name: "Preserve Newlines",
       description: "",
@@ -1706,6 +1800,163 @@ exports.test_data = {
         ]
       }]
     }, {
+      name: "Issue #2214",
+      description: "",
+      tests: [{
+        comment: "the grid shorthand keeps multiline values",
+        unchanged: [
+          'body {',
+          '    grid:',
+          '        "header" auto',
+          '        "main" 1fr',
+          '        "footer" auto;',
+          '}'
+        ]
+      }, {
+        comment: "rows can end with a bracket",
+        unchanged: [
+          'a {',
+          '    grid: [top] "header" 1fr [middle]',
+          '        [middle] "main" 2fr [bottom];',
+          '}'
+        ]
+      }, {
+        comment: "rows can end with a parenthesis",
+        unchanged: [
+          'a {',
+          '    grid-template:',
+          '        "a" minmax(10px, 1fr)',
+          '        "b" repeat(2, 1fr)',
+          '        / auto 1fr;',
+          '}'
+        ]
+      }, {
+        comment: "rows ending with a bracket, !important and comments",
+        unchanged: [
+          'a {',
+          '    grid:',
+          '        "a" 1fr [x] // one',
+          '        "b" minmax(1px, 2px)',
+          '        /* two */',
+          '        "c" auto [y]',
+          '        !important;',
+          '}'
+        ]
+      }, {
+        comment: "line breaks inside parentheses don't end a row",
+        input: [
+          'a {',
+          '    grid: repeat(2, minmax(1px, 1fr)',
+          '        10px) / auto;',
+          '}'
+        ],
+        output: [
+          'a {',
+          '    grid: repeat(2, minmax(1px, 1fr) 10px) / auto;',
+          '}'
+        ]
+      }, {
+        comment: "function arguments and SCSS maps don't change",
+        input: [
+          'a {',
+          '    grid: f(a, [b]',
+          '        [c]);',
+          '    $m: (',
+          '        grid: minmax(1px, 2px)',
+          '        [b]',
+          '    );',
+          '}'
+        ],
+        output: [
+          'a {',
+          '    grid: f(a, [b] [c]);',
+          '    $m: (',
+          '        grid: minmax(1px, 2px) [b]',
+          '    );',
+          '}'
+        ]
+      }, {
+        comment: "properties that are not listed don't change",
+        input: [
+          'a {',
+          '    grid-template-columns: [start] minmax(1em, 1fr)',
+          '        [end];',
+          '}'
+        ],
+        output: [
+          'a {',
+          '    grid-template-columns: [start] minmax(1em, 1fr) [end];',
+          '}'
+        ]
+      }, {
+        comment: "a selector that ends in grid is not the grid property",
+        input: [
+          '.grid:hover .a',
+          '.b {',
+          '    margin: 0',
+          '        auto;',
+          '}'
+        ],
+        output: [
+          '.grid:hover .a .b {',
+          '    margin: 0 auto;',
+          '}'
+        ]
+      }, {
+        comment: "the last declaration in a block may not have a semicolon",
+        input: [
+          'a {',
+          '    grid: auto-flow / 1fr',
+          '}',
+          '.b',
+          '.c {',
+          '    color: red;',
+          '}'
+        ],
+        output: [
+          'a {',
+          '    grid: auto-flow / 1fr',
+          '}',
+          '.b .c {',
+          '    color: red;',
+          '}'
+        ]
+      }, {
+        comment: "a \"/\" can start its own line, and empty lines between rows are removed",
+        input: [
+          'a {',
+          '    grid:',
+          '        [a] "x" 1fr [b]',
+          '',
+          '        [c] "y" 1fr [d]',
+          '        / auto 1fr;',
+          '}'
+        ],
+        output: [
+          'a {',
+          '    grid:',
+          '        [a] "x" 1fr [b]',
+          '        [c] "y" 1fr [d]',
+          '        / auto 1fr;',
+          '}'
+        ]
+      }]
+    }, {
+      name: "Issue #2214 with brace_style expand",
+      description: "",
+      options: [
+        { name: "brace_style", value: "'expand'" }
+      ],
+      tests: [{
+        unchanged: [
+          'a',
+          '{',
+          '    grid: [top] "header" 1fr [middle]',
+          '        [middle] "main" 2fr [bottom];',
+          '}'
+        ]
+      }]
+    }, {
       name: "Issue #645, #1233",
       description: "",
       options: [
@@ -2087,6 +2338,350 @@ exports.test_data = {
           '    border: @border-width solid @color;',
           '}'
         ]
+      }, {
+        comment: 'Issue #2380 - each() mixin should not break indentation of subsequent rules',
+        unchanged: [
+          '.my-function(@iterator) {',
+          '    each(@iterator, {',
+          '        color: red;',
+          '    });',
+          '    .correct-indentation {',
+          '        color: blue;',
+          '    }',
+          '}'
+        ]
+      }, {
+        comment: 'nested calls',
+        input: '.a { each(@x, { each(@y, { c: d; }); }); e { f: g } }',
+        output: [
+          '.a {',
+          '    each(@x, {',
+          '        each(@y, {',
+          '            c: d;',
+          '        });',
+          '    });',
+          '    e {',
+          '        f: g',
+          '    }',
+          '}'
+        ]
+      }, {
+        comment: 'a call at the top level followed by a rule',
+        input: [
+          'each(@selectors, { a: b; });',
+          '.c { d: e }'
+        ],
+        output: [
+          'each(@selectors, {',
+          '    a: b;',
+          '});',
+          '.c {',
+          '    d: e',
+          '}'
+        ]
+      }, {
+        input: '.a { each(range(4), { b: c; }); d { e: f } }',
+        output: [
+          '.a {',
+          '    each(range(4), {',
+          '        b: c;',
+          '    });',
+          '    d {',
+          '        e: f',
+          '    }',
+          '}'
+        ]
+      }, {
+        comment: 'the block does not start the argument, so it is indented',
+        input: '.a { .m(@r: { b: c }); d { e: f } }',
+        output: [
+          '.a {',
+          '    .m(@r: {',
+          '            b: c',
+          '        });',
+          '    d {',
+          '        e: f',
+          '    }',
+          '}'
+        ]
+      }, {
+        input: '.a { .m(#fff; { b: c }); d { e: f } }',
+        output: [
+          '.a {',
+          '    .m(#fff; {',
+          '            b: c',
+          '        });',
+          '    d {',
+          '        e: f',
+          '    }',
+          '}'
+        ]
+      }, {
+        comment: 'detached ruleset',
+        input: '.a { @d: { b: c } d { e: f } }',
+        output: [
+          '.a {',
+          '    @d: {',
+          '        b: c',
+          '    }',
+          '    d {',
+          '        e: f',
+          '    }',
+          '}'
+        ]
+      }, {
+        comment: 'SCSS map with nested parentheses',
+        input: '.a { $m: (k: (b: c, d: (e: f))); g { h: i } }',
+        output: [
+          '.a {',
+          '    $m: (',
+          '        k: (b: c, d: (e: f))',
+          '    );',
+          '    g {',
+          '        h: i',
+          '    }',
+          '}'
+        ]
+      }, {
+        input: '.a { @include x($b, { }); c { d: e } }',
+        output: [
+          '.a {',
+          '    @include x($b, {});',
+          '    c {',
+          '        d: e',
+          '    }',
+          '}'
+        ]
+      }, {
+        comment: 'more than one block in a call',
+        input: '.a { .m({ b: c }, { d: e }); f { g: h } }',
+        output: [
+          '.a {',
+          '    .m({',
+          '        b: c',
+          '    }, {',
+          '        d: e',
+          '    });',
+          '    f {',
+          '        g: h',
+          '    }',
+          '}'
+        ]
+      }, {
+        comment: 'arguments after a block',
+        input: '.a { .m(@x, { b: c }, 1, { d: e }); f { g: h } }',
+        output: [
+          '.a {',
+          '    .m(@x, {',
+          '        b: c',
+          '    }, 1, {',
+          '        d: e',
+          '    });',
+          '    f {',
+          '        g: h',
+          '    }',
+          '}'
+        ]
+      }, {
+        input: '.a { .m({}, {}); b { c: d } }',
+        output: [
+          '.a {',
+          '    .m({}, {});',
+          '    b {',
+          '        c: d',
+          '    }',
+          '}'
+        ]
+      }, {
+        comment: 'the rule after a selector list that ends with "," is not indented',
+        input: [
+          'a, { b: c }',
+          'd { e: f }'
+        ],
+        output: [
+          'a,',
+          '{',
+          'b: c',
+          '}',
+          'd {',
+          '    e: f',
+          '}'
+        ]
+      }, {
+        input: [
+          'x { a, { b: c } d { e: f } }',
+          'y { z: w }'
+        ],
+        output: [
+          'x {',
+          '    a,',
+          '    {',
+          '    b: c',
+          '}',
+          '    d {',
+          '        e: f',
+          '    }',
+          '}',
+          'y {',
+          '    z: w',
+          '}'
+        ]
+      }, {
+        comment: 'unbalanced braces',
+        input: '.a { .m({ b: c }); } } d { e: f }',
+        output: [
+          '.a {',
+          '    .m({',
+          '        b: c',
+          '    });',
+          '}',
+          '}',
+          'd {',
+          '    e: f',
+          '}'
+        ]
+      }, {
+        comment: 'unbalanced parentheses',
+        input: '.a { .m(, { b: c; } d { e: f } }',
+        output: [
+          '.a {',
+          '    .m(, {',
+          '        b: c;',
+          '    }',
+          '        d {',
+          '            e: f',
+          '        }',
+          '    }'
+        ]
+      }]
+    }, {
+      name: 'Blocks passed to functions and mixins, newline_between_rules',
+      description: "",
+      options: [
+        { name: "newline_between_rules", value: "true" }
+      ],
+      tests: [{
+        input: '.a { each(@x, { b: c; }); d { e: f } }',
+        output: [
+          '.a {',
+          '    each(@x, {',
+          '        b: c;',
+          '    });',
+          '',
+          '    d {',
+          '        e: f',
+          '    }',
+          '}'
+        ]
+      }, {
+        input: '.a { .m({ b: c }, { d: e }); f { g: h } }',
+        output: [
+          '.a {',
+          '    .m({',
+          '        b: c',
+          '    }, {',
+          '        d: e',
+          '    });',
+          '',
+          '    f {',
+          '        g: h',
+          '    }',
+          '}'
+        ]
+      }, {
+        comment: 'no empty line before the "{" that follows a block',
+        input: '.a { @include x({ b: c }) { d: e } }',
+        output: [
+          '.a {',
+          '    @include x({',
+          '        b: c',
+          '    }) {',
+          '        d: e',
+          '    }',
+          '}'
+        ]
+      }]
+    }, {
+      name: 'Blocks passed to functions and mixins, brace_style expand',
+      description: "",
+      options: [
+        { name: "brace_style", value: "'expand'" },
+        { name: "newline_between_rules", value: "true" },
+        { name: "selector_separator_newline", value: "false" }
+      ],
+      tests: [{
+        input: '.a { each(@x, { b: c; }); d { e: f } }',
+        output: [
+          '.a',
+          '{',
+          '    each(@x,',
+          '        {',
+          '            b: c;',
+          '        }',
+          '    );',
+          '',
+          '    d',
+          '    {',
+          '        e: f',
+          '    }',
+          '}'
+        ]
+      }, {
+        input: '.a { .m({ b: c }, { d: e }); f { g: h } }',
+        output: [
+          '.a',
+          '{',
+          '    .m(',
+          '        {',
+          '            b: c',
+          '        },',
+          '        {',
+          '            d: e',
+          '        }',
+          '    );',
+          '',
+          '    f',
+          '    {',
+          '        g: h',
+          '    }',
+          '}'
+        ]
+      }, {
+        input: '.a { .m(@x, { b: c }, 1, { d: e }); f { g: h } }',
+        output: [
+          '.a',
+          '{',
+          '    .m(@x,',
+          '        {',
+          '            b: c',
+          '        }, 1,',
+          '        {',
+          '            d: e',
+          '        }',
+          '    );',
+          '',
+          '    f',
+          '    {',
+          '        g: h',
+          '    }',
+          '}'
+        ]
+      }, {
+        input: '.a { .m({}, {}); b { c: d } }',
+        output: [
+          '.a',
+          '{',
+          '    .m(',
+          '        {},',
+          '        {}',
+          '    );',
+          '',
+          '    b',
+          '    {',
+          '        c: d',
+          '    }',
+          '}'
+        ]
       }]
     }, {
       name: "Preserve Newlines and max number of new lines",
@@ -2419,6 +3014,289 @@ exports.test_data = {
       tests: [
         { unchanged: '@if $a>$b {}' }
       ]
+    }, {
+      name: "Issue #1862 -- selector_separator space adds a space between selectors",
+      description: "",
+      options: [{ name: "selector_separator", value: "'space'" }],
+      tests: [{
+        input: '#main,#section,a {\n    color: blue;\n}',
+        output: '#main, #section, a {\n    color: blue;\n}'
+      }]
+    }, {
+      name: "Issue #1862 -- selector_separator newline adds a newline between selectors",
+      description: "",
+      options: [{ name: "selector_separator", value: "'newline'" }],
+      tests: [{
+        input: '#main,#section,a {\n    color: blue;\n}',
+        output: '#main,\n#section,\na {\n    color: blue;\n}'
+      }]
+    }, {
+      name: "Issue #1862 -- selector_separator none removes the whitespace between selectors",
+      description: "",
+      options: [{ name: "selector_separator", value: "'none'" }],
+      tests: [{
+        unchanged: '#main,#section,a {\n    color: blue;\n}'
+      }, {
+        input: '#main , #section,\n\n    a {\n    color: blue;\n}',
+        output: '#main,#section,a {\n    color: blue;\n}'
+      }, {
+        comment: 'the space before a pseudo-class only comes from the comma',
+        input: 'a, :hover, ::before {}',
+        output: 'a,:hover,::before {}'
+      }, {
+        unchanged: '.a,.b .c,.d>.e,.f:hover,.g::after,&:focus,[data-x="1, 2"],#{$h},@{i} {}'
+      }, {
+        comment: 'keyframe selectors are a selector list too',
+        input: '@keyframes x {\n    0%, 50% {}\n}',
+        output: '@keyframes x {\n    0%,50% {}\n}'
+      }]
+    }, {
+      name: "selector_separator only changes the commas of selector lists",
+      description: "",
+      matrix: [{
+          options: [
+            { name: 'selector_separator', value: "'default'" },
+            { name: 'selector_separator_newline', value: 'true' }
+          ],
+          separator: '\\n',
+          nested: '\\n    ',
+          kept: '\\n',
+          other: '\\n',
+          map_open: '\\n    ',
+          map_separator: '\\n    ',
+          map_close: '\\n'
+        },
+        {
+          options: [
+            { name: 'selector_separator', value: "'default'" },
+            { name: 'selector_separator_newline', value: 'false' }
+          ],
+          separator: ' ',
+          nested: ' ',
+          kept: '\\n',
+          other: ' ',
+          map_open: '',
+          map_separator: ' ',
+          map_close: ''
+        },
+        {
+          options: [
+            { name: 'selector_separator', value: 'null' },
+            { name: 'selector_separator_newline', value: 'true' }
+          ],
+          separator: '\\n',
+          nested: '\\n    ',
+          kept: '\\n',
+          other: '\\n',
+          map_open: '\\n    ',
+          map_separator: '\\n    ',
+          map_close: '\\n'
+        },
+        {
+          options: [
+            { name: 'selector_separator', value: 'null' },
+            { name: 'selector_separator_newline', value: 'false' }
+          ],
+          separator: ' ',
+          nested: ' ',
+          kept: '\\n',
+          other: ' ',
+          map_open: '',
+          map_separator: ' ',
+          map_close: ''
+        },
+        {
+          options: [
+            { name: 'selector_separator', value: '""' },
+            { name: 'selector_separator_newline', value: 'true' }
+          ],
+          separator: '\\n',
+          nested: '\\n    ',
+          kept: '\\n',
+          other: '\\n',
+          map_open: '\\n    ',
+          map_separator: '\\n    ',
+          map_close: '\\n'
+        },
+        {
+          options: [
+            { name: 'selector_separator', value: '""' },
+            { name: 'selector_separator_newline', value: 'false' }
+          ],
+          separator: ' ',
+          nested: ' ',
+          kept: '\\n',
+          other: ' ',
+          map_open: '',
+          map_separator: ' ',
+          map_close: ''
+        },
+        {
+          options: [
+            { name: 'selector_separator', value: "'newline'" },
+            { name: 'selector_separator_newline', value: 'true' }
+          ],
+          separator: '\\n',
+          nested: '\\n    ',
+          kept: '\\n',
+          other: '\\n',
+          map_open: '\\n    ',
+          map_separator: '\\n    ',
+          map_close: '\\n'
+        },
+        {
+          options: [
+            { name: 'selector_separator', value: "'newline'" },
+            { name: 'selector_separator_newline', value: 'false' }
+          ],
+          separator: '\\n',
+          nested: '\\n    ',
+          kept: '\\n',
+          other: ' ',
+          map_open: '',
+          map_separator: ' ',
+          map_close: ''
+        },
+        {
+          options: [
+            { name: 'selector_separator', value: "'space'" },
+            { name: 'selector_separator_newline', value: 'true' }
+          ],
+          separator: ' ',
+          nested: ' ',
+          kept: ' ',
+          other: '\\n',
+          map_open: '\\n    ',
+          map_separator: '\\n    ',
+          map_close: '\\n'
+        },
+        {
+          options: [
+            { name: 'selector_separator', value: "'space'" },
+            { name: 'selector_separator_newline', value: 'false' }
+          ],
+          separator: ' ',
+          nested: ' ',
+          kept: ' ',
+          other: ' ',
+          map_open: '',
+          map_separator: ' ',
+          map_close: ''
+        },
+        {
+          options: [
+            { name: 'selector_separator', value: "'none'" },
+            { name: 'selector_separator_newline', value: 'true' }
+          ],
+          separator: '',
+          nested: '',
+          kept: '',
+          other: '\\n',
+          map_open: '\\n    ',
+          map_separator: '\\n    ',
+          map_close: '\\n'
+        },
+        {
+          options: [
+            { name: 'selector_separator', value: "'none'" },
+            { name: 'selector_separator_newline', value: 'false' }
+          ],
+          separator: '',
+          nested: '',
+          kept: '',
+          other: ' ',
+          map_open: '',
+          map_separator: ' ',
+          map_close: ''
+        }
+      ],
+      tests: [{
+        input: '#main,#section, a{color:red}',
+        output: '#main,{{separator}}#section,{{separator}}a {\n    color: red\n}'
+      }, {
+        input: 'a,\nb {}',
+        output: 'a,{{kept}}b {}'
+      }, {
+        comment: 'nested rules',
+        input: 'a{b,c{d:e}}',
+        output: 'a {\n    b,{{nested}}c {\n        d: e\n    }\n}'
+      }, {
+        comment: '@media lists are not selector lists',
+        input: '@media screen,print{a,b{}}',
+        output: '@media screen,{{other}}print {\n    a,{{nested}}b {}\n}'
+      }, {
+        comment: 'other at-rules',
+        input: '@import url(a.css) screen,print;\n@page :first,:left {}',
+        output: '@import url(a.css) screen, print;\n@page :first,{{other}}:left {}'
+      }, {
+        comment: 'property values',
+        input: 'a{b:c,d;e:rgba(0,0,0,.5)}',
+        output: 'a {\n    b: c, d;\n    e: rgba(0, 0, 0, .5)\n}'
+      }, {
+        comment: 'a declaration without a rule',
+        input: 'a: b, c;',
+        output: 'a: b,{{other}}c;'
+      }, {
+        comment: 'arguments of pseudo-classes',
+        input: 'a:not(.b,.c),d{}',
+        output: 'a:not(.b, .c),{{separator}}d {}'
+      }, {
+        comment: 'SCSS maps',
+        input: '$map: (key: value, other: value);',
+        output: '$map: ({{map_open}}key: value,{{map_separator}}other: value{{map_close}});'
+      }, {
+        comment: 'LESS mixin calls',
+        input: 'a{.mixin(@b,@c);}',
+        output: 'a {\n    .mixin(@b, @c);\n}'
+      }, {
+        comment: 'LESS guards',
+        input: '.m(@a) when (default()),(@a>0){}',
+        output: '.m(@a) when (default()),{{other}}(@a>0) {}'
+      }, {
+        comment: 'a block comment after a comma',
+        input: 'a, /* c */ b {}',
+        output: 'a,\n/* c */\nb {}'
+      }, {
+        comment: 'a line comment keeps its line',
+        unchanged: 'a,\n// c\nb {}'
+      }]
+    }, {
+      name: "selector_separator with brace_style expand",
+      description: "",
+      options: [
+        { name: "selector_separator", value: "'none'" },
+        { name: "brace_style", value: "'expand'" }
+      ],
+      tests: [{
+        input: 'a, b {\n    c: d, e;\n}',
+        output: 'a,b\n{\n    c: d, e;\n}'
+      }]
+    }, {
+      name: "selector_separator with newline_between_rules",
+      description: "",
+      matrix: [{
+        options: [
+          { name: "selector_separator", value: "'none'" },
+          { name: "newline_between_rules", value: "true" }
+        ],
+        separator: ''
+      }, {
+        options: [
+          { name: "selector_separator", value: "'space'" },
+          { name: "newline_between_rules", value: "true" }
+        ],
+        separator: ' '
+      }, {
+        options: [
+          { name: "selector_separator", value: "'newline'" },
+          { name: "newline_between_rules", value: "true" }
+        ],
+        separator: '\\n'
+      }],
+      tests: [{
+        input: 'a,b{}c,d{e:f}',
+        output: 'a,{{separator}}b {}\n\nc,{{separator}}d {\n    e: f\n}'
+      }]
     }, {
 
     }

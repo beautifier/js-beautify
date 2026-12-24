@@ -137,6 +137,26 @@ function is_expression(mode) {
   return in_array(mode, [MODE.Expression, MODE.ForInitializer, MODE.Conditional]);
 }
 
+// A template string is several tokens until combine_template_string() is called.
+// When looking ahead, this returns its last one. Any other token is returned as it is.
+function last_token_of_string(token) {
+  return (token.type === TOKEN.START_TEMPLATE_STRING && token.closed) || token;
+}
+
+// The text of a token, after the comments, newlines and whitespace that come before it.
+function text_with_whitespace_before(token) {
+  var text = '';
+  if (token.comments_before) {
+    var index = 0;
+    var comment = token.comments_before.peek(index);
+    while (comment) {
+      text += text_with_whitespace_before(comment);
+      comment = token.comments_before.peek(++index);
+    }
+  }
+  return text + '\n'.repeat(token.newlines) + token.whitespace_before + token.text;
+}
+
 function has_newline_before(token) {
   if (token.newlines) {
     return true;
@@ -308,6 +328,9 @@ Beautifier.prototype.handle_token = function(current_token, preserve_statement_f
   } else if (current_token.type === TOKEN.SEMICOLON) {
     this.handle_semicolon(current_token);
   } else if (current_token.type === TOKEN.STRING) {
+    this.handle_string(current_token);
+  } else if (current_token.type === TOKEN.START_TEMPLATE_STRING) {
+    this.combine_template_string(current_token);
     this.handle_string(current_token);
   } else if (current_token.type === TOKEN.EQUALS) {
     this.handle_equals(current_token);
@@ -722,14 +745,14 @@ Beautifier.prototype.handle_start_block = function(current_token) {
 
   // Check if this is should be treated as a ObjectLiteral
   var next_token = this._tokens.peek();
-  var second_token = this._tokens.peek(1);
+  var second_token = last_token_of_string(next_token).next;
   if (this._flags.last_word === 'switch' && this._flags.last_token.type === TOKEN.END_EXPR) {
     this.set_mode(MODE.BlockStatement);
     this._flags.in_case_statement = true;
   } else if (this._flags.case_body) {
     this.set_mode(MODE.BlockStatement);
   } else if (second_token && (
-      (in_array(second_token.text, [':', ',']) && in_array(next_token.type, [TOKEN.STRING, TOKEN.WORD, TOKEN.RESERVED])) ||
+      (in_array(second_token.text, [':', ',']) && in_array(next_token.type, [TOKEN.STRING, TOKEN.START_TEMPLATE_STRING, TOKEN.WORD, TOKEN.RESERVED])) ||
       (in_array(next_token.text, ['get', 'set', '...']) && in_array(second_token.type, [TOKEN.WORD, TOKEN.RESERVED]))
     )) {
     // We don't support TypeScript,but we didn't break it for a very long time.
@@ -767,12 +790,10 @@ Beautifier.prototype.handle_start_block = function(current_token) {
   if (this._options.brace_preserve_inline) // check for inline, set inline_frame if so
   {
     // search forward for a newline wanted inside this block
-    var index = 0;
-    var check_token = null;
+    var check_token = current_token;
     this._flags.inline_frame = true;
     do {
-      index += 1;
-      check_token = this._tokens.peek(index - 1);
+      check_token = last_token_of_string(check_token).next;
       if (check_token.newlines) {
         this._flags.inline_frame = false;
         break;
@@ -1108,6 +1129,26 @@ Beautifier.prototype.handle_semicolon = function(current_token) {
   this.print_token(current_token);
 };
 
+// Turns the first token of a template string into a STRING token for the whole template string,
+// and moves past the others. The code inside "${}" is not formatted, it only loses any spaces at
+// the end of a line, because tokens don't have those.
+Beautifier.prototype.combine_template_string = function(start_token) {
+  var end_token = start_token.closed;
+  var token = start_token;
+  var text = start_token.text;
+  while (token !== end_token && this._tokens.peek().type !== TOKEN.EOF) {
+    token = this._tokens.next();
+    text += text_with_whitespace_before(token);
+  }
+  if (!end_token) {
+    // It is never closed, so it includes everything to the end of the source, also any last comments
+    text += text_with_whitespace_before(this._tokens.peek());
+    this._tokens.peek().comments_before = null;
+  }
+  start_token.type = TOKEN.STRING;
+  start_token.text = text;
+};
+
 Beautifier.prototype.handle_string = function(current_token) {
   if (current_token.text.startsWith("`") && current_token.newlines === 0 && current_token.whitespace_before === '' && (current_token.previous.text === ')' || this._flags.last_token.type === TOKEN.WORD)) {
     //Conditional for detectign backtick strings
@@ -1203,7 +1244,7 @@ Beautifier.prototype.is_unary_prefix_operator = function(current_token, isUnary)
     }
     var next_token = this._tokens.peek();
     return !!next_token && !next_token.newlines &&
-      in_array(next_token.type, [TOKEN.WORD, TOKEN.START_EXPR, TOKEN.STRING]);
+      in_array(next_token.type, [TOKEN.WORD, TOKEN.START_EXPR, TOKEN.STRING, TOKEN.START_TEMPLATE_STRING]);
   }
   return false;
 };

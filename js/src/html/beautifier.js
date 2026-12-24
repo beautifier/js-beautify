@@ -663,6 +663,7 @@ var TagOpenParserToken = function(options, parent, raw_token) {
     this.tag_complete = true;
   } else {
     var tag_check_match;
+    var is_inverse_shorthand = false;
 
     this.tag_start_char = raw_token.text[0];
     this.text = raw_token.text;
@@ -687,6 +688,12 @@ var TagOpenParserToken = function(options, parent, raw_token) {
       if (tag_check_match && tag_check_match[1] === '/') {
         this.tag_check = '/' + this.tag_check;
       }
+
+      // "^" with no name is shorthand for "else": "{{^}}" or "{{~^~}}"
+      if (!this.tag_check && tag_check_match && tag_check_match[1] === '^') {
+        this.tag_check = 'else';
+        is_inverse_shorthand = true;
+      }
     }
 
     this.tag_check = this.tag_check.toLowerCase();
@@ -708,10 +715,10 @@ var TagOpenParserToken = function(options, parent, raw_token) {
       }
     }
 
-    // handlebars tags that don't start with # or ^ are single_tags, and so also start and end.
+    // handlebars tags that don't start with # or ^ (and "{{^}}") are single_tags, and so also start and end.
     // if they start with # or ^, they are still considered single tags if indenting of handlebars is set to false
     this.is_end_tag = this.is_end_tag ||
-      (this.tag_start_char === '{' && (!options.indent_handlebars || !(/[#\^]/.test(this.text.charAt(handlebar_starts)))));
+      (this.tag_start_char === '{' && (!options.indent_handlebars || is_inverse_shorthand || !(/[#\^]/.test(this.text.charAt(handlebar_starts)))));
   }
 };
 
