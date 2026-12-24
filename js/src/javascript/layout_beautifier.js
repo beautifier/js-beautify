@@ -136,6 +136,7 @@ function create_statement_styles(options, separators) {
       separators
     },
     invokedFunction: { ...code, indent: 0 },
+    specifiers: { ...code, indent: 0 }, // the names in `import` or `export`
     case: lines,
     caseWithBlock: { ...lines, indent: 0 },
     caseLabel: code,

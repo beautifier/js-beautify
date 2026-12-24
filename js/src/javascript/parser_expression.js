@@ -14,6 +14,8 @@ const starts_operand = new Set(['!', '~', '++', '--']); // on a new line
 const word_operators = new Set(['in', 'of', 'instanceof', 'as']);
 const restricted = new Set(['async', 'break', 'continue', 'return', 'throw', 'yield']);
 const line_starters = new Set(['var', 'let', 'const', 'return', 'if', 'for', 'while', 'do', 'switch', 'try', 'throw', 'break', 'continue']);
+const module_words = new Set(['import', 'export']);
+const before_specifiers = new Set(['import', 'export', 'type', ',']);
 const declarations = new Set(['var', 'let', 'const']);
 const body_words = new Set(['function', 'class', 'try', 'async', 'export']);
 const call_words = new Set(['do', 'function', 'typeof', 'super', 'import']);
@@ -52,6 +54,7 @@ class Expression {
     const first = parser.current.text;
     this.is_statement = context === 'statement' || context === 'member';
     this.is_declaration = this.is_statement && declarations.has(first);
+    this.is_module = module_words.has(first);
     this.has_body = context === 'member' || body_words.has(first);
 
     this.nodes = [];
@@ -289,7 +292,14 @@ class Expression {
     const wrap_before = this.wrap_before_brace();
     this.needs_body = false;
     this.is_method = this.last === ')';
-    this.push(this.parser.brace(kind, wrap_before, this.is_class), true);
+    const has_specifiers = this.is_module && before_specifiers.has(this.last);
+    const braces = this.parser.brace(kind, wrap_before, this.is_class);
+    if (has_specifiers) {
+      braces.children.filter(child => child.kind === 'statement').forEach(child => {
+        child.kind = 'specifiers';
+      });
+    }
+    this.push(braces, true);
     this.is_class = false;
   }
 

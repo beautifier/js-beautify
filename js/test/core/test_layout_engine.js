@@ -13,6 +13,11 @@ describe('layout engine', function() {
   const check = (source, expected, options) => {
     assert.strictEqual(js(source, Object.assign({ layout_engine: true }, options)), expected);
   };
+  // Formatting the result again must not change it.
+  const check_twice = (source, expected, options) => {
+    check(source, expected, options);
+    check(expected, expected, options);
+  };
 
   it('adds a blank line after #!, whatever comes next', () => {
     check('#!/bin/node\na;', '#!/bin/node\n\na;');
@@ -173,12 +178,6 @@ describe('layout engine', function() {
   describe('beautify directives', () => {
     const both = '/* beautify ignore:start preserve:start */\n  {{(;\n /* beautify ignore:end */\n  b  =  1;';
     const ignored = '/* beautify ignore:start */\n  b,,,{ 1;\n}  ';
-    // Formatting the result again must not change it.
-    const check_twice = (source, expected, options) => {
-      check(source, expected, options);
-      check(expected, expected, options);
-    };
-
     it('preserve code if the same comment starts to ignore it', () => {
       const closed = both + '\n /* beautify preserve:end */';
       check_twice(`a  =  1;\n ${closed}\n  c  =  1;`, `a = 1;\n${closed}\nc = 1;`);
@@ -264,6 +263,17 @@ describe('layout engine', function() {
       assert.strictEqual(tokens('f(/* c */ a)')[2].commentsBefore[0].spaceBefore, 'require');
       check('f(/* c */ a)', 'f( /* c */ a)');
     });
+  });
+
+  it('lines up the names in import and export', () => {
+    const narrow = { wrap_line_length: 30 };
+    for (const start of ['export', 'import', 'export type', 'import x,']) {
+      check_twice(`${start} { aaaaaaaa as bbbbbbbb, default as ccccccc, ddddd } from "x";`,
+        `${start} {\n    aaaaaaaa as bbbbbbbb,\n    default as ccccccc, ddddd\n} from "x";`, narrow);
+    }
+    // Code in braces still indents when it wraps.
+    check_twice('export function f() { aaaaaaaaaaaa = bbbbbbbbbb + cccccccc; }',
+      'export function f() {\n    aaaaaaaaaaaa =\n        bbbbbbbbbb + cccccccc;\n}', narrow);
   });
 
   it('accepts code that is cut off', () => {
