@@ -33,6 +33,11 @@ function continues_operand(token) {
   return word_operators.has(token.text) || token.type === TOKEN.START_BLOCK;
 }
 
+function never_starts_item(token) {
+  return token.type === TOKEN.COMMA || token.type === TOKEN.EOF ||
+    (token.type === TOKEN.OPERATOR && !prefix_operators.has(token.text));
+}
+
 // A flat run of operands and operators. The whole run gets one indent, whatever
 // the precedence, so there is nothing to gain from nesting.
 //
@@ -71,6 +76,9 @@ class Expression {
       this.last = this.previous.text;
       this.after_restricted = this.previous.type === TOKEN.RESERVED && restricted.has(this.last);
     }
+    if (this.ends_preserved(parser.current)) {
+      this.nodes[this.nodes.length - 1].wrapAfter = 'require';
+    }
     return this.nodes;
   }
 
@@ -95,12 +103,19 @@ class Expression {
 
   ends_without_separator(token) {
     if (!this.previous || !(this.is_statement || this.context === 'property')) {
-      return false;
+      return this.ends_preserved(token);
     }
     if (token.type === TOKEN.UNKNOWN || this.previous.type === TOKEN.UNKNOWN) {
       return true;
     }
     return this.is_statement ? this.ends_statement(token) || this.ends_at_bracket(token) : this.ends_property(token);
+  }
+
+  // At the end of the line after code between `beautify preserve` comments, in
+  // brackets. It may hold any number of items, so what comes next is a new one.
+  ends_preserved(token) {
+    return this.context === 'item' && !!this.previous && !!this.previous.directives &&
+      is_on_new_line(token) && !never_starts_item(token);
   }
 
   ends_property(token) {
@@ -297,7 +312,9 @@ class Expression {
   // For a `{` that starts an item: whether it can get a line of its own.
   is_own_row() {
     const parser = this.parser;
-    return parser.tokens[this.start - 1].text === ',' && (this.list_kind === 'array' || parser.current.comments_before);
+    const before = parser.tokens[this.start - 1];
+    return !!before.directives || // see ends_preserved
+      (before.text === ',' && (this.list_kind === 'array' || parser.current.comments_before));
   }
 
   add_brackets(token) {

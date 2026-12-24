@@ -149,6 +149,7 @@ function merge_preserved(tokens) {
         raw = directive === 'end' ? null : raw;
       } else if (directive === 'start') {
         raw = new Token(TOKEN.UNKNOWN, own_text(comment), comment.newlines, comment.whitespace_before);
+        raw.directives = comment.directives;
         raw.comments_before = to_stream(comments.splice(0));
         result.push(raw);
       } else {

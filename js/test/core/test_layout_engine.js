@@ -185,6 +185,17 @@ describe('layout engine', function() {
       check_twice(`if (a) {\n${both}\n}`, `if (a) {\n    ${both}\n}`);
     });
 
+    it('keep the newline after preserved code in brackets', () => {
+      const rows = '/* beautify preserve:start */\n1,  0,\n0,  1,\n/* beautify preserve:end */';
+      for (const next of ['4, 5', '-4, 5', '[4], [5]', '{}']) {
+        check_twice(`x = [\n${rows}\n${next}\n]`, `x = [\n    ${rows}\n    ${next.replace('], ', '],\n    ')}\n]`);
+      }
+      check_twice(`f(\n${rows}\n${rows}\n)`, `f(\n    ${rows}\n    ${rows}\n)`);
+      check_twice(`f(\n${rows} + 1)`, `f(\n    ${rows} + 1)`);
+      check_twice(`f(\n${rows}\n? a : b)`, `f(\n    ${rows} ?\n    a : b)`);
+      check(`f(${rows}\n`, `f(${rows}`);
+    });
+
     it('indent the start of ignored code that never ends like the code around it', () => {
       check_twice(`if (a) {\nb;\n${ignored}`, `if (a) {\n    b;\n    ${ignored}`);
       check_twice(`if (a) {\n${ignored}`, `if (a) {\n\t${ignored}`, { indent_with_tabs: true });
