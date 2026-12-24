@@ -8,7 +8,7 @@
 
 'use strict';
 
-const { make_block, make_token } = require('../layout/nodes');
+const { make_block, make_token, space_word } = require('../layout/nodes');
 const { TOKEN } = require('./tokenizer');
 const { Expression } = require('./parser_expression');
 const {
@@ -123,7 +123,7 @@ class Parser {
       text: token.text,
       role,
       kind,
-      spaceBefore: space_before,
+      spaceBefore: space_word(space_before),
       newlinesBefore: token.newlines + swallowed,
       commentsBefore: comments,
       wrapBefore: wrap_before,

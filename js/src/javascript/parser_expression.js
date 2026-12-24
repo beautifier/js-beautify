@@ -220,9 +220,13 @@ class Expression {
   }
 
   add_dot() {
-    // `1 .toFixed()` needs its space: `1.` is a complete number.
-    const spaced = /^\d+$/.test(this.last) && 'require';
-    this.push(this.parser.take(spaced, undefined, 'separator', this.last === ')' ? 'callDot' : 'dot'), false);
+    const dot = this.parser.take(false, undefined, 'separator', this.last === ')' ? 'callDot' : 'dot');
+    // `1 .toFixed()` needs its space: `1.` is a complete number. In a template,
+    // the space is part of the token.
+    if (/^\d+$/.test(this.last) && !this.parser.in_template) {
+      dot.spaceBefore = 'require';
+    }
+    this.push(dot, false);
   }
 
   add_operator(token) {

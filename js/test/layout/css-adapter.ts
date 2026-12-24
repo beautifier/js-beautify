@@ -41,7 +41,7 @@ export function tokenizeCss(source: string): Token[] {
   while (token) {
     const { type } = token;
     const newlinesBefore = type === TOKEN.EOF ? 0 : token.newlines;
-    const spaceBefore = token.full_whitespace_before !== '';
+    const spaceBefore = token.full_whitespace_before ? 'prefer' : 'avoid';
     const last = lastOfPiece(token);
     let { text } = token;
     while (token !== last) {
@@ -115,7 +115,7 @@ export function parseCss(source: string): Block {
     const isDeclaration = !first.startsWith('@') || tokens[i + 1].text === ':';
     const isGrid = ['grid-template', 'grid-template-areas'].includes(first);
     const children = run(isDeclaration ? 'declaration' : 'atPrelude');
-    if (at(';')) children.push(take({ spaceBefore: false, wrapBefore: tokens[i - 1]?.wrapAfter ? undefined : 'forbid' }));
+    if (at(';')) children.push(take({ spaceBefore: 'avoid', wrapBefore: tokens[i - 1]?.wrapAfter ? undefined : 'forbid' }));
     return { kind: isGrid ? 'gridDeclaration' : isDeclaration ? 'declaration' : 'atPrelude', children };
   }
 
@@ -142,16 +142,17 @@ export function parseCss(source: string): Block {
       } else if (['>', '+', '~'].includes(text) && context !== 'item' && !inValue) {
         nodes.push(take({ role: 'separator', kind: 'combinator' }));
       } else if (attributeOperators.has(text)) {
-        nodes.push(take({ spaceBefore: false }));
+        nodes.push(take({ spaceBefore: 'avoid' }));
         glued = true;
       } else {
         // `@name: value` as a parameter
         const isDefault = context === 'item' && nodes.length === 2 && (nodes[1] as Token).text === ':' &&
           (nodes[0] as Token).text?.startsWith('@');
-        const spaceBefore = !glued && (tokens[i].spaceBefore || text === '!' || isDefault);
+        const isSpaced = tokens[i].spaceBefore === 'prefer' || text === '!' || isDefault;
+        const spaceBefore = isSpaced && !glued ? 'prefer' : 'avoid';
         // A Sass map: `$name: (key: value, ...)`
         const isMap = inValue && nodes.length === 2 && (nodes[0] as Token).text?.startsWith('$');
-        if (text === '(') nodes.push(parens(!!spaceBefore, isMap ? 'map' : 'parens'));
+        if (text === '(') nodes.push(parens(spaceBefore, isMap ? 'map' : 'parens'));
         else nodes.push(take({ spaceBefore }));
         glued = false;
       }
@@ -159,7 +160,7 @@ export function parseCss(source: string): Block {
     return nodes;
   }
 
-  function parens(spaceBefore: boolean, kind: string): Block {
+  function parens(spaceBefore: Token['spaceBefore'], kind: string): Block {
     const children: Node[] = [take({ role: 'open', spaceBefore })];
     while (!at(')', '}', '')) {
       if (at('{')) children.push(block()); // a Less detached ruleset

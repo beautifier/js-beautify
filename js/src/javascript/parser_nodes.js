@@ -78,7 +78,7 @@ function convert_comment(comment, swallowed, keep_indent) {
     newlinesBefore: comment.newlines + swallowed,
     toEndOfLine: comment.type === TOKEN.COMMENT || comment.text.endsWith('\n'),
     alignLines: aligned !== undefined,
-    spaceBefore: true,
+    spaceBefore: 'require',
     sourceIndent: source_indent(comment, keep_indent)
   };
 }

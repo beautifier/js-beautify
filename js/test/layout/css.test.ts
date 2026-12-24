@@ -77,7 +77,7 @@ test('broken CSS does not stop the trial', () => {
 // `and (` and `a [b]` mean something else without the space.
 test('no space before a bracket is lost in CSS', () => {
   const isSpaced = (source: string) => tokenizeCss(source)
-    .filter(t => t.text === '(' || t.text === '[').map(t => t.spaceBefore || !!t.newlinesBefore);
+    .filter(t => t.text === '(' || t.text === '[').map(t => t.spaceBefore === 'prefer' || !!t.newlinesBefore);
   for (const { input, options } of supported) {
     const after = isSpaced(format(input, options));
     isSpaced(input).forEach((spaced, i) => assert.ok(!spaced || after[i], JSON.stringify(input)));

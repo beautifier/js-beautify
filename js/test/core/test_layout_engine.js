@@ -5,6 +5,7 @@ const assert = require('assert');
 const { js } = require('../../src/index');
 const { parse_source } = require('../../src/javascript/layout_beautifier');
 const { Options } = require('../../src/javascript/options');
+const { make_token } = require('../../src/layout/nodes');
 
 // Cases that the generated tests do not cover. Those run with this engine too:
 // see node-layout-engine-tests.js.
@@ -222,6 +223,47 @@ describe('layout engine', function() {
   it('does not take the wrong bracket for the end of the input', () => {
     check('f({\n// c\n)', 'f({\n    // c\n)');
     check('x = `${[a\n// c\n', 'x = `${[a\n// c\n');
+  });
+
+  // The type checker does not see the parsers.
+  describe('spaceBefore', () => {
+    const tokens_of = node => node.children ? node.children.flatMap(tokens_of) : [node];
+    const tokens = source => tokens_of(parse_source(source, new Options()));
+    const words = source => tokens(source).map(token => [token.text, token.spaceBefore]);
+
+    it('is a word on every token', () => {
+      assert.strictEqual(make_token('a', 0).spaceBefore, 'prefer');
+      assert.strictEqual(make_token('a', 0, true).spaceBefore, 'prefer');
+      assert.strictEqual(make_token('a', 0, false).spaceBefore, 'avoid');
+      assert.deepStrictEqual(words('a.b = `c${d}`;'), [
+        ['a', 'prefer'],
+        ['.', 'avoid'],
+        ['b', 'prefer'],
+        ['=', 'prefer'],
+        ['`', 'prefer'],
+        ['c', 'avoid'],
+        ['${', 'avoid'],
+        ['d', 'avoid'],
+        ['}', 'avoid'],
+        ['`', 'avoid'],
+        [';', 'avoid'],
+        ['', 'avoid']
+      ]);
+    });
+
+    it('is required before a dot after a number, except in a template, which keeps its own', () => {
+      assert.deepStrictEqual(words('1 .a').slice(0, 2), [
+        ['1', 'prefer'],
+        ['.', 'require']
+      ]);
+      check('1 .a', '1 .a');
+      check('`${1 .a}`', '`${1 .a}`');
+    });
+
+    it('is required or left out on a comment', () => {
+      assert.strictEqual(tokens('f(/* c */ a)')[2].commentsBefore[0].spaceBefore, 'require');
+      check('f(/* c */ a)', 'f( /* c */ a)');
+    });
   });
 
   it('accepts code that is cut off', () => {
