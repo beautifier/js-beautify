@@ -3001,6 +3001,10 @@ exports.test_data = {
         input: 'a{my-grid-template:b\nc}',
         output: 'a {\n    my-grid-template: b\n        c\n}'
       }, {
+        comment: 'A grid row ending in a space before a line break keeps the line break',
+        input: 'a{grid-template-areas:$a \n"b c"}',
+        output: 'a {\n    grid-template-areas: $a\n        "b c"\n}'
+      }, {
         comment: 'Lines after "[" and before "]" are joined',
         input: '$a: [\nb,\nc\n];',
         output: '$a: [ b,\n    c];'
