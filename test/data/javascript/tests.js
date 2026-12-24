@@ -385,6 +385,23 @@ exports.test_data = {
         ]
       }]
     }, {
+      name: "Block comments without stars",
+      description: "",
+      options: [
+        { name: "indent_with_tabs", value: "true" }
+      ],
+      tests: [{
+        comment: "a line that has only the indentation is indented again",
+        fragment: true,
+        input: '{\n    /*\n    a\n    \n    b */\n}',
+        output: '{\n\t/*\n\ta\n\t\n\tb */\n}'
+      }, {
+        comment: "a line with less than the indentation keeps the whole comment as it is",
+        fragment: true,
+        input: '{\n    /*\n    a\n  \n    b */\n}',
+        output: '{\n\t/*\n    a\n  \n    b */\n}'
+      }]
+    }, {
       name: "Line and paragraph separators in strings",
       description: "Since ES2019, U+2028 and U+2029 may appear unescaped in string literals. They are part of the string value, not line breaks, and not the file's line ending",
       tests: [{

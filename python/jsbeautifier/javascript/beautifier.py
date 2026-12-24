@@ -1731,7 +1731,7 @@ class Beautifier:
             javadoc = not any(
                 l for l in lines if (l.strip() == "" or (l.lstrip())[0] != "*")
             )
-            starless = all(l.startswith(last_indent) or l.strip() == "" for l in lines)
+            starless = all(l.startswith(last_indent) or l == "" for l in lines)
 
             if javadoc:
                 self._flags.alignment = 1
@@ -1740,7 +1740,7 @@ class Beautifier:
                 if javadoc:
                     # javadoc: reformat and re-indent
                     self.print_token(current_token, line.lstrip())
-                elif starless and len(line) > last_indent_length:
+                elif starless and line:
                     # starless: re-indent non-empty content, avoiding trim
                     self.print_token(current_token, line[last_indent_length:])
                 else:
