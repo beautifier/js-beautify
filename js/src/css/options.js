@@ -33,7 +33,15 @@ var BaseOptions = require('../core/options').Options;
 function Options(options) {
   BaseOptions.call(this, options, 'css');
 
+  // Deprecated - replaced with selector_separator, only used when that is "default"
   this.selector_separator_newline = this._get_boolean('selector_separator_newline', true);
+  // What goes between the selectors of a selector list. null, "" and whitespace mean "default":
+  // values such as " " and "\n" were documented for years, but never had any effect.
+  this.selector_separator = 'default';
+  var raw_separator = this.raw_options.selector_separator;
+  if (typeof raw_separator !== 'string' || raw_separator.trim() !== '') {
+    this.selector_separator = this._get_selection('selector_separator', ['default', 'newline', 'space', 'none']);
+  }
   this.newline_between_rules = this._get_boolean('newline_between_rules', true);
   var space_around_selector_separator = this._get_boolean('space_around_selector_separator');
   this.space_around_combinator = this._get_boolean('space_around_combinator') || space_around_selector_separator;

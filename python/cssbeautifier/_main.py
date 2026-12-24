@@ -72,8 +72,8 @@ Output options:
                                    (default first newline in file, otherwise "\\n")
  -t,  --indent-with-tabs           Indent with tabs, overrides -s and -c
       --preserve-newlines          Preserve existing line breaks.
-      --disable-selector-separator-newline
-                                   Do not print each selector on a separate line.
+      --selector-separator=VALUE   What goes between selectors
+                                   (default, newline, space, none). (default "default")
  -b,  --brace-style=collapse       Brace style (collapse, expand)
  -n,  --end-with-newline           End output with newline
       --disable-newline-between-rules
@@ -122,7 +122,9 @@ def main():
                 "indent-with-tabs",
                 "preserve-newlines",
                 "brace-style=",
+                # deprecated - replaced with selector-separator
                 "disable-selector-separator-newline",
+                "selector-separator=",
                 "end-with-newline",
                 "disable-newline-between-rules",
                 "space-around-combinator",
@@ -168,6 +170,8 @@ def main():
             css_options.preserve_newlines = True
         elif opt in ("--disable-selector-separator-newline",):
             css_options.selector_separator_newline = False
+        elif opt in ("--selector-separator",):
+            css_options.selector_separator = arg
         elif opt in ("--brace-style", "-b"):
             css_options.brace_style = arg
         elif opt in ("--end-with-newline", "-n"):

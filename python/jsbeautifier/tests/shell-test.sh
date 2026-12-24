@@ -346,6 +346,32 @@ test_cli_js_beautify()
         cleanup 1
     }
 
+    # indent_style = tab without indent_size, and indent_size = tab
+    cd $TEST_TEMP/editorconfig/tab || exit 1
+    printf 'function f() {\n\ta()\n}' > example-ec.js
+    printf 'function f(){a()}\n' | $CLI_SCRIPT --editorconfig > example.js \
+    && diff -q example.js example-ec.js || {
+        echo "EditorConfig indent_style = tab should indent with tabs."
+        cat -t -e example.js
+        cleanup 1
+    }
+
+    printf 'a {\n\tb: c\n}' > example-ec.css
+    printf 'a{b:c}\n' | $SCRIPT_DIR/../../../tools/python-dev css-beautify --editorconfig > example.css \
+    && diff -q example.css example-ec.css || {
+        echo "EditorConfig indent_style = tab should indent css with tabs."
+        cat -t -e example.css
+        cleanup 1
+    }
+
+    printf 'function f() {\n    a()\n}' > explicit-ec.js
+    printf 'function f(){a()}\n' | $CLI_SCRIPT --indent-size 6 --editorconfig -o explicit.js - \
+    && diff -q explicit.js explicit-ec.js || {
+        echo "EditorConfig indent_size = tab without tab_width should use the default size."
+        cat -t -e explicit.js
+        cleanup 1
+    }
+
     popd
     # End EditorConfig
 
@@ -595,7 +621,30 @@ test_cli_check()
     cleanup
 }
 
+test_cli_selector_separator()
+{
+    CSS_CLI=$1
+    echo Testing $CSS_CLI selector_separator option...
+
+    SS_OUT=$(echo 'a, b {}' | $CSS_CLI --selector-separator none -) && [ "$SS_OUT" = 'a,b {}' ] || {
+        echo "[$CSS_CLI --selector-separator none] Output was not as expected: $SS_OUT"
+        exit 1
+    }
+    # the deprecated option is still accepted
+    SS_OUT=$(echo 'a,b {}' | $CSS_CLI --disable-selector-separator-newline -) && [ "$SS_OUT" = 'a, b {}' ] || {
+        echo "[$CSS_CLI --disable-selector-separator-newline] Output was not as expected: $SS_OUT"
+        exit 1
+    }
+    echo 'a,b {}' | $CSS_CLI --selector-separator invalid - > /dev/null 2>&1 && {
+        echo "[$CSS_CLI --selector-separator invalid] Return code for invalid value should be error."
+        exit 1
+    }
+}
+
 main() {
+
+    test_cli_selector_separator "$SCRIPT_DIR/../../../tools/python-dev css-beautify"
+    test_cli_selector_separator "$SCRIPT_DIR/../../../tools/python-rel css-beautify"
 
     test_cli_common js-beautify "$SCRIPT_DIR/../../../tools/python-dev css-beautify"
     test_cli_common js-beautify "$SCRIPT_DIR/../../../tools/python-rel css-beautify"

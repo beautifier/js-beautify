@@ -38,6 +38,18 @@ function test_legacy_names() {
   results.expect(defaults.html.indent_size, undefined);
   results.expect(defaults.js.brace_style, 'collapse');
   results.expect(defaults.css.selector_separator_newline, true);
+  results.expect(defaults.css.selector_separator, 'default');
+
+  console.log('Ensure invalid selector_separator values are errors');
+  ['invalid', 'none space'].forEach(function(value) {
+    var message = '';
+    try {
+      beautify.css('a,b {}', { selector_separator: value });
+    } catch (e) {
+      message = e.message;
+    }
+    results.expect(message.indexOf("The option 'selector_separator'") !== -1, true);
+  });
   results.expect(defaults.html.indent_scripts, 'normal');
 
   console.log('Ensure that legacy import names equal the new ones');
