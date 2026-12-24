@@ -4047,6 +4047,19 @@ exports.test_data = {
         ]
       }]
     }, {
+      name: "Smarty templating",
+      description: "Smarty can only be used without django and handlebars",
+      options: [
+        { name: "templating", value: "['smarty']" }
+      ],
+      tests: [
+        { input: 'a  =  1;', output: 'a = 1;' },
+        { comment: 'value', input: 'a  =  {$b  +  c};', output: 'a = {$b  +  c};' },
+        { comment: 'comment', input: 'a  =  {* b  "  } *};', output: 'a = {* b  "  } *};' },
+        { comment: 'literal', input: 'a  =  {literal}  "  {b}  {/literal};', output: 'a = {literal}  "  {b}  {/literal};' },
+        { comment: 'a brace after a space does not end a value', input: 'a  =  {$b  "  }  c};', output: 'a = {$b  "  }  c};' }
+      ]
+    }, {
       name: "Templating disabled - ensure formatting",
       description: "",
       template: "^^^ $$$",
