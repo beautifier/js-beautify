@@ -20,7 +20,8 @@ function check_supported(options) {
 
 const always_if = condition => condition ? 'always' : 'never';
 const for_gap = (name, value) => ({
-  [name]: value });
+  [name]: value
+});
 
 function create_separators(options) {
   const preserve = always_if(options.preserve_newlines);
