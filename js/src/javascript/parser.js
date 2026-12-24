@@ -28,7 +28,7 @@ const on_own_line = new Set(['if', 'for', 'while', 'do']); // as the body of ano
 const spaced_heads = new Set(['catch', 'with']);
 const object_prefixes = new Set(['get', 'set', '...']);
 const key_types = new Set([TOKEN.STRING, TOKEN.START_TEMPLATE_STRING, TOKEN.WORD, TOKEN.RESERVED]);
-const breaks_before_brace = new Set(['expand', 'none']); // values of brace_style
+const wraps_before_brace = new Set(['expand', 'none']); // values of brace_style
 const block_kinds = new Set(['block', 'inlineBlock']);
 const inline_kinds = { block: 'inlineBlock', object: 'inlineObject' }; // on one line
 
@@ -106,7 +106,7 @@ class Parser {
     return make_block('root', children);
   }
 
-  take(space_before, break_before, role, kind) {
+  take(space_before, wrap_before, role, kind) {
     const token = this.current;
     this.position++;
     this.current = this.peek(0);
@@ -126,8 +126,8 @@ class Parser {
       spaceBefore: space_before,
       newlinesBefore: token.newlines + swallowed,
       commentsBefore: comments,
-      breakBefore: break_before,
-      breakAfter: undefined,
+      wrapBefore: wrap_before,
+      wrapAfter: undefined,
       sourceIndent: source_indent(token, keep_indent || (keep_array_indentation && token.text === '['))
     };
     if (this.position === 1 && comments) {
@@ -168,7 +168,7 @@ class Parser {
   labelled_statement() {
     const label = [this.take(true), this.take(false, 'forbid')];
     const node = this.statement();
-    node.breakBefore = 'forbid';
+    node.wrapBefore = 'forbid';
     label.push(node);
     return make_block('statement', label);
   }
@@ -285,12 +285,12 @@ class Parser {
   }
 
   // Such as `while (...) body`, given the words that start it.
-  clause(children, has_head, break_before) {
+  clause(children, has_head, wrap_before) {
     if (has_head) {
       this.head(children);
     }
     children.push(this.body());
-    return make_block('clause', children, break_before);
+    return make_block('clause', children, wrap_before);
   }
 
   // The bracketed part of `if (...)`; missing in broken code.
@@ -310,22 +310,22 @@ class Parser {
     }
     if (this.at_closer()) {
       const nothing = make_token('', 0, false);
-      nothing.breakBefore = 'forbid';
+      nothing.wrapBefore = 'forbid';
       return nothing;
     }
-    const break_before = this.current.type === TOKEN.RESERVED && on_own_line.has(this.current.text) ? 'require' : 'allow';
+    const wrap_before = this.current.type === TOKEN.RESERVED && on_own_line.has(this.current.text) ? 'require' : 'allow';
     const node = this.statement();
-    // Shares one indent with the clause if both break.
+    // Shares one indent with the clause if both wrap.
     if (node.kind === 'statement') {
       node.kind = 'bodyStatement';
     }
-    node.breakBefore = break_before;
+    node.wrapBefore = wrap_before;
     return node;
   }
 
   // Whether `else`, `catch` or `finally` goes on the line of the `}` before it.
   // Not if the `}` closes something further in, as in `if (a) for (;;) {} else`.
-  break_after_brace(previous) {
+  wrap_after_brace(previous) {
     const last = previous.children[previous.children.length - 1];
     let joins = false;
     if (block_kinds.has(last.kind) && !this.current.comments_before) {
@@ -337,8 +337,8 @@ class Parser {
   try_statement() {
     const children = [this.clause([this.take(true)], false)];
     while (this.at_word('catch') || this.at_word('finally')) {
-      const break_before = this.break_after_brace(children[children.length - 1]);
-      children.push(this.clause([this.take(true)], true, break_before));
+      const wrap_before = this.wrap_after_brace(children[children.length - 1]);
+      children.push(this.clause([this.take(true)], true, wrap_before));
     }
     return make_block('if', children);
   }
@@ -346,13 +346,13 @@ class Parser {
   if_statement() {
     const children = [this.clause([this.take(true)], true)];
     while (this.at_word('else')) {
-      const break_before = this.break_after_brace(children[children.length - 1]);
+      const wrap_before = this.wrap_after_brace(children[children.length - 1]);
       const words = [this.take(true)];
       const is_else_if = this.at_word('if') && !this.current.comments_before;
       if (is_else_if) {
         words.push(this.take(true, 'forbid'));
       }
-      children.push(this.clause(words, is_else_if, break_before));
+      children.push(this.clause(words, is_else_if, wrap_before));
       if (!is_else_if) {
         break;
       }
@@ -432,7 +432,7 @@ class Parser {
 
   // `do {`, and `function() {}` with nothing in it.
   stays_when_expanded() {
-    if (!breaks_before_brace.has(this.options.brace_style)) {
+    if (!wraps_before_brace.has(this.options.brace_style)) {
       return false;
     }
     const before = index => this.position >= index ? this.tokens[this.position - index].text : '';
@@ -442,7 +442,7 @@ class Parser {
 
   // Whether `{` stays on the line, whatever the source had.
   is_collapsed() {
-    return !breaks_before_brace.has(this.options.brace_style) && !this.is_inline() &&
+    return !wraps_before_brace.has(this.options.brace_style) && !this.is_inline() &&
       !(this.in_array && this.options.keep_array_indentation);
   }
 
@@ -463,15 +463,15 @@ class Parser {
     children.push(close);
   }
 
-  brace(kind, break_before, is_class) {
+  brace(kind, wrap_before, is_class) {
     const inline = this.is_inline();
-    if (!break_before && this.stays_when_expanded()) {
-      break_before = 'forbid';
+    if (!wrap_before && this.stays_when_expanded()) {
+      wrap_before = 'forbid';
     }
     const is_object = kind === 'object';
     const was_in_array = this.in_array;
     this.in_array = false;
-    const children = [this.open_brace(!inline && break_before !== 'forbid')];
+    const children = [this.open_brace(!inline && wrap_before !== 'forbid')];
     while (!this.at_closer()) {
       if (is_object) {
         this.take_property(children);
@@ -484,12 +484,12 @@ class Parser {
       this.current.ends_operand = is_object;
       this.close_brace(children);
     }
-    return make_block(inline ? inline_kinds[kind] : kind, children, break_before);
+    return make_block(inline ? inline_kinds[kind] : kind, children, wrap_before);
   }
 
-  open_brace(may_break) {
+  open_brace(may_wrap) {
     const open = this.take(true, undefined, 'open');
-    if (this.options.brace_style === 'expand' && may_break && open.commentsBefore) {
+    if (this.options.brace_style === 'expand' && may_wrap && open.commentsBefore) {
       open.newlinesBefore = Math.max(open.newlinesBefore, 1); // the newline goes after the comments
     }
     return open;
@@ -508,7 +508,7 @@ class Parser {
     }
   }
 
-  bracket(kind, space_before, break_before) {
+  bracket(kind, space_before, wrap_before) {
     const children = [this.take(space_before, undefined, 'open')];
     const was_in_array = this.in_array;
     this.in_array = kind === 'array';
@@ -528,7 +528,7 @@ class Parser {
       children.push(this.take(true, undefined, 'close'));
     }
     this.in_array = was_in_array;
-    return make_block(kind, children, break_before);
+    return make_block(kind, children, wrap_before);
   }
 
   // Rows of a nested array always get their own lines.
@@ -536,7 +536,7 @@ class Parser {
     const { keep_array_indentation, comma_first } = this.options;
     if (!keep_array_indentation && item.length && item[0].kind === 'array' && item[0].children) {
       const first = children.length > 1 && comma_first ? children[children.length - 1] : item[0];
-      first.breakBefore = 'require';
+      first.wrapBefore = 'require';
     }
   }
 
@@ -562,8 +562,8 @@ class Parser {
 
   // A template string. The code inside it is in the tree like any other code,
   // but all of it prints as it was.
-  template(space_before, break_before) {
-    const children = [this.take(space_before, break_before)];
+  template(space_before, wrap_before) {
+    const children = [this.take(space_before, wrap_before)];
     const was_in_template = this.in_template;
     this.in_template = true;
     while (this.current.type !== TOKEN.END_TEMPLATE_STRING && this.current.type !== TOKEN.EOF) {
@@ -583,7 +583,7 @@ class Parser {
     if (!this.in_template) {
       children.slice(1).forEach(print_as_is);
     }
-    return make_block('template', children, break_before);
+    return make_block('template', children, wrap_before);
   }
 
   substitution() {

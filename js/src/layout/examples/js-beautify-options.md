@@ -124,7 +124,7 @@ price = amount * rate +
 ```
 
 `operator_position` moves the source's newline to the side of the operator that may
-break.
+wrap.
 
 ```json options
 { "layout_engine": true, "operator_position": "before-newline" }

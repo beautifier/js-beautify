@@ -4,7 +4,7 @@ import { LaidOutBlock, layout } from '../../src/layout/index.ts';
 import type { Block, BlockStyle, GapStyle, Rule, Settings, Token } from '../../src/layout/index.ts';
 import { parse } from './parse.ts';
 
-const gap = (rule: Rule, flat: '' | ' ' = ''): GapStyle => ({ break: rule, flat });
+const gap = (rule: Rule, flat: '' | ' ' = ''): GapStyle => ({ wrap: rule, flat });
 
 function style(indent: number, afterOpen: Rule, beforeSeparator: Rule, afterSeparator: Rule, beforeClose: Rule): BlockStyle {
   return {
@@ -16,8 +16,8 @@ function style(indent: number, afterOpen: Rule, beforeSeparator: Rule, afterSepa
   };
 }
 
-function settings(all: BlockStyle, width = 80, breakOrder: Settings['breakOrder'] = 'outermost'): Settings {
-  return { width, indent: 4, maxBlankLines: 1, breakOrder, styles: { call: all, object: all, array: all } };
+function settings(all: BlockStyle, width = 80, wrapOrder: Settings['wrapOrder'] = 'outermost'): Settings {
+  return { width, indent: 4, maxBlankLines: 1, wrapOrder, styles: { call: all, object: all, array: all } };
 }
 
 const format = (block: Block, s: Settings) => layout(block, s).toString();
@@ -41,7 +41,7 @@ test('object, closer on the last line', () => {
     c: "Hello" };`);
 });
 
-test('every gap broken', () => {
+test('every gap wrapped', () => {
   const s = style(2, 'always', 'always', 'always', 'always');
   assert.equal(format(parse('add(one, multiply(two, three, four), five);'), settings(s)),
 `add(
@@ -75,13 +75,13 @@ test('outermost first, packed', () => {
     five);`);
 });
 
-test('last break that fits, as js-beautify does', () => {
+test('last wrap that fits, as js-beautify does', () => {
   assert.equal(format(parse(call), settings(style(4, 'fill', 'never', 'fill', 'never'), 35, 'lastFit')),
 `total = add(one, multiply(two,
     three, four), five);`);
 });
 
-test('a block that never breaks adds no indent', () => {
+test('a block that never wraps adds no indent', () => {
   const s = settings(style(4, 'always', 'never', 'always', 'always'));
   s.styles.call = style(4, 'never', 'never', 'never', 'never');
   assert.equal(format(parse('foo(bar({ b: 1, c: 2 }));'), s),
@@ -101,7 +101,7 @@ test('indent follows nesting, not the line a block opens on', () => {
         eee));`);
 });
 
-test('a break that does not indent', () => {
+test('a wrap that does not indent', () => {
   const root: Block = {
     kind: 'statement',
     children: [
@@ -110,7 +110,7 @@ test('a break that does not indent', () => {
     ],
   };
   const s = settings(style(4, 'never', 'never', 'never', 'never'));
-  s.styles.body = { ...style(4, 'always', 'never', 'never', 'always'), before: { break: 'always', indent: false } };
+  s.styles.body = { ...style(4, 'always', 'never', 'never', 'always'), before: { wrap: 'always', indent: false } };
   assert.equal(format(root, s), 'f\n{\n    a\n}');
 });
 
@@ -121,7 +121,7 @@ test('a required space beats style', () => {
   assert.equal(format(root, operatorSettings('never', 'never', 80)), 'x = 1 .a;');
 });
 
-test('outermost does not break unrelated code to shorten a line', () => {
+test('outermost does not wrap unrelated code to shorten a line', () => {
   const s = operatorSettings('group', 'never', 30);
   assert.equal(format(parse('x = abcdef(first, second); y = a.b;'), s),
 `x = abcdef(first,
@@ -135,76 +135,76 @@ test('onlyIfNextFits', () => {
     return { kind: 'root', children: [{ kind: 'assign', children: [name, separator, value, end] }] };
   };
   const s = settings(style(4, 'group', 'never', 'group', 'group'), 30);
-  const after: GapStyle = { break: 'fill', flat: ' ' };
+  const after: GapStyle = { wrap: 'fill', flat: ' ' };
   s.styles.assign = { beforeSeparator: gap('never', ' '), afterSeparator: after };
   const long = 'total = add(first, second, third, fourth);';
   assert.equal(format(assign(long), s), 'total =\n    add(\n        first,\n        second,\n        third,\n        fourth\n    );');
 
   after.onlyIfNextFits = true;
   assert.equal(format(assign(long), s), 'total = add(\n    first,\n    second,\n    third,\n    fourth\n);');
-  // Fits on its own line, so breaking after `=` is enough.
+  // Fits on its own line, so wrapping after `=` is enough.
   assert.equal(format(assign('total = add(first, second);'), { ...s, width: 26 }), 'total =\n    add(first, second);');
-  // Nothing else to break.
+  // Nothing else to wrap.
   assert.equal(format(assign('total = aVeryLongNameThatNeverFitsAnywhere;'), s), 'total =\n    aVeryLongNameThatNeverFitsAnywhere;');
 });
 
-test('preserve ifBroken, alsoIfBroken and empty', () => {
+test('preserve ifWrapped, alsoIfWrapped and empty', () => {
   const s = settings(style(4, 'fill', 'never', 'fill', 'never'), 20);
-  s.styles.call.beforeClose = { break: 'never', flat: '', preserve: 'ifBroken' };
+  s.styles.call.beforeClose = { wrap: 'never', flat: '', preserve: 'ifWrapped' };
   assert.equal(format(parse('add(one\n);'), s), 'add(one);');
   assert.equal(format(parse('add(one, two, three, four\n);'), s), 'add(one, two, three,\n    four\n);');
 
-  s.styles.call.afterSeparator = { break: 'fill', flat: ' ', alsoIfBroken: true };
+  s.styles.call.afterSeparator = { wrap: 'fill', flat: ' ', alsoIfWrapped: true };
   assert.equal(format(parse('add(one, two);'), s), 'add(one, two);');
   assert.equal(format(parse('add(one, two, three, four);'), s), 'add(one,\n    two,\n    three,\n    four);');
 
-  s.styles.call.empty = { break: 'never', flat: ' ' };
+  s.styles.call.empty = { wrap: 'never', flat: ' ' };
   assert.equal(format(parse('add();'), s), 'add( );');
 });
 
 test('indentText and baseIndent', () => {
   const s = { ...settings(style(4, 'fill', 'never', 'fill', 'never'), 20), indentText: '\t', baseIndent: '  ' };
   assert.equal(format(parse('add(one, two, three, four);'), s), '  add(one, two,\n  \tthree, four);');
-  s.styles.root = { between: { break: 'always', preserve: true } };
+  s.styles.root = { between: { wrap: 'always', preserve: true } };
   s.maxBlankLines = 1;
   assert.equal(format(parse('a;\n\nb; /* c\nd */ e;'), s), '  a;\n\n  b;\n  /* c\nd */ e;');
 });
 
 test('indent ifIndented', () => {
   const s = settings(style(4, 'never', 'never', 'fill', 'always'), 20);
-  s.styles.call.beforeSeparator = { break: 'always', flat: '', indent: 'ifIndented' };
-  s.styles.call.beforeClose = { break: 'never', flat: '' };
+  s.styles.call.beforeSeparator = { wrap: 'always', flat: '', indent: 'ifIndented' };
+  s.styles.call.beforeClose = { wrap: 'never', flat: '' };
   assert.equal(format(parse('add(one, two);'), s), 'add(one\n, two);');
-  s.styles.call.afterOpen = { break: 'always', flat: '' };
+  s.styles.call.afterOpen = { wrap: 'always', flat: '' };
   assert.equal(format(parse('add(one, two);'), s), 'add(\n    one\n    , two);');
 });
 
-test('ifMultiline, breaksParent and beforeOverrides', () => {
+test('ifMultiline, wrappedBubbles and beforeOverrides', () => {
   const s = settings(style(4, 'never', 'never', 'fill', 'never'), 20);
   s.styles.object = style(4, 'ifMultiline', 'never', 'ifMultiline', 'ifMultiline');
   assert.equal(format(parse('x = {a: add(one, two)};'), { ...s, width: 40 }), 'x = {a: add(one, two)};');
-  // The object breaks only because the call did, so the call stays broken even
+  // The object wraps only because the call did, so the call stays wrapped even
   // though it would now fit.
   assert.equal(format(parse('x = {a: add(one, two)};'), s), 'x = {\n    a: add(one,\n        two)\n};');
 
-  const t = settings(style(4, 'never', 'never', 'never', 'ifBroken'));
-  t.styles.array = { ...style(2, 'never', 'never', 'always', 'never'), breaksParent: true };
+  const t = settings(style(4, 'never', 'never', 'never', 'ifWrapped'));
+  t.styles.array = { ...style(2, 'never', 'never', 'always', 'never'), wrappedBubbles: true };
   assert.equal(format(parse('add([1, 2]);'), t), 'add([1,\n      2]\n);');
-  t.styles.array = { ...style(2, 'never', 'never', 'never', 'never'), beforeOverrides: true, before: { break: 'always', flat: '' } };
+  t.styles.array = { ...style(2, 'never', 'never', 'never', 'never'), beforeOverrides: true, before: { wrap: 'always', flat: '' } };
   assert.equal(format(parse('add([1, 2]);'), t), 'add(\n    [1, 2]\n);');
 });
 
-test('beforeOverrides leaves a gap that always breaks as it is', () => {
+test('beforeOverrides leaves a gap that always wraps as it is', () => {
   const s = settings(style(4, 'never', 'never', 'always', 'never'));
-  s.styles.array = { ...style(2, 'never', 'never', 'never', 'never'), beforeOverrides: true, before: { break: 'always', flat: '', indent: false } };
+  s.styles.array = { ...style(2, 'never', 'never', 'never', 'never'), beforeOverrides: true, before: { wrap: 'always', flat: '', indent: false } };
   assert.equal(format(parse('add(1, [2]);'), s), 'add(1,\n    [2]);');
 });
 
 test('indentBlankLines and sourceIndent', () => {
   const s = settings(style(4, 'never', 'never', 'never', 'never'));
-  const kept: BlockStyle['between'] = { break: 'always', flat: ' ', preserve: true };
+  const kept: BlockStyle['between'] = { wrap: 'always', flat: ' ', preserve: true };
   s.styles.root = { between: kept };
-  s.styles.object = { afterOpen: { ...kept, flat: '' }, beforeSeparator: { break: 'never', flat: '' }, afterSeparator: kept, beforeClose: { ...kept, flat: '' } };
+  s.styles.object = { afterOpen: { ...kept, flat: '' }, beforeSeparator: { wrap: 'never', flat: '' }, afterSeparator: kept, beforeClose: { ...kept, flat: '' } };
   const source = 'x = {\n\n  a: 1,\n\n b: 2\n\n      };\n\ny;';
   assert.equal(format(parse(source), { ...s, indentBlankLines: true, baseIndent: '> ' }),
     '> x = {\n>     \n>     a: 1,\n>     \n>     b: 2\n>     \n> };\n> \n> y;');
@@ -229,7 +229,7 @@ test('blankLines, before and after a kind of block', () => {
   };
   const s = settings(style(4, 'never', 'never', 'never', 'never'));
   s.styles.root = { between: gap('always') };
-  s.styles.rule = { before: { break: 'always', blankLines: 1 }, after: { break: 'always', blankLines: 1 } };
+  s.styles.rule = { before: { wrap: 'always', blankLines: 1 }, after: { wrap: 'always', blankLines: 1 } };
   assert.equal(format(root, s), 'a\n\nb\n\nc\n\n// e\nd\nf');
 });
 
@@ -250,16 +250,16 @@ test('tree properties beat style', () => {
   const never = settings(style(2, 'never', 'never', 'never', 'never'));
 
   const whole = parse('f(a, g(b))');
-  callIn(whole).breakInside = 'forbid';
+  callIn(whole).wrapInside = 'forbid';
   assert.equal(format(whole, always), 'f(a, g(b))');
 
   const comment = parse('f(a, b)');
-  (callIn(comment).children[2] as Token).breakAfter = 'require';
+  (callIn(comment).children[2] as Token).wrapAfter = 'require';
   assert.equal(format(comment, never), 'f(a,\n  b)');
 
   const block = parse('f(a, g(b))');
-  (callIn(block).children[3] as Block).breakBefore = 'forbid';
-  callIn(block).children[3] = { ...callIn(block).children[3], breakInside: 'forbid' } as Block;
+  (callIn(block).children[3] as Block).wrapBefore = 'forbid';
+  callIn(block).children[3] = { ...callIn(block).children[3], wrapInside: 'forbid' } as Block;
   assert.equal(format(block, settings(style(2, 'never', 'never', 'always', 'never'))), 'f(a, g(b))');
 });
 
@@ -268,8 +268,8 @@ test('isMultiline marks what would have been a line', () => {
   const add = ((root.children[0] as LaidOutBlock).children[2] as LaidOutBlock).children[1] as LaidOutBlock;
   const multiply = add.children[3] as LaidOutBlock;
   assert.equal(root.isMultiline, true);
-  assert.equal(root.isBroken, false); // contains newlines, but not its own
-  assert.equal(add.isBroken, true);
+  assert.equal(root.isWrapped, false); // contains newlines, but not its own
+  assert.equal(add.isWrapped, true);
   assert.equal(multiply.isMultiline, false);
 });
 
@@ -327,7 +327,7 @@ test('minSeparators keeps short chains whole', () => {
 
 function commentSettings(all: BlockStyle, width = 80): Settings {
   const s = settings(all, width);
-  s.styles.root = { between: { break: 'always', flat: ' ', preserve: true } };
+  s.styles.root = { between: { wrap: 'always', flat: ' ', preserve: true } };
   return s;
 }
 
@@ -359,7 +359,7 @@ a = { // open
 test('a line comment forces a newline, whatever the style or tree says', () => {
   const root = parse('f(a, // why\nb);');
   assert.equal(format(root, commentSettings(packed)), 'f(a, // why\n    b);');
-  callIn(root).breakInside = 'forbid';
+  callIn(root).wrapInside = 'forbid';
   assert.equal(format(root, commentSettings(packed)), 'f(a, // why\n    b);');
 });
 
@@ -389,7 +389,7 @@ test('preserve keeps newlines, and blank lines up to a limit', () => {
   const s = commentSettings(packed);
   const source = 'f(a,\nb, c);\n\n\n\ng();';
   assert.equal(format(parse(source), s), 'f(a, b, c);\n\ng();');
-  s.styles.call = { ...packed, afterSeparator: { break: 'fill', flat: ' ', preserve: true } };
+  s.styles.call = { ...packed, afterSeparator: { wrap: 'fill', flat: ' ', preserve: true } };
   assert.equal(format(parse(source), s), 'f(a,\n    b, c);\n\ng();');
   s.maxBlankLines = 0;
   assert.equal(format(parse(source), s), 'f(a,\n    b, c);\ng();');
@@ -397,13 +397,13 @@ test('preserve keeps newlines, and blank lines up to a limit', () => {
 
 test('group with preserve: inline unless the source was not', () => {
   const s = commentSettings(style(4, 'group', 'never', 'group', 'group'));
-  s.styles.object.afterOpen = { break: 'group', flat: ' ', preserve: true };
-  s.styles.object.beforeClose = { break: 'group', flat: ' ' };
+  s.styles.object.afterOpen = { wrap: 'group', flat: ' ', preserve: true };
+  s.styles.object.beforeClose = { wrap: 'group', flat: ' ' };
   assert.equal(format(parse('a = {b: 1, c: 2};'), s), 'a = { b: 1, c: 2 };');
   assert.equal(format(parse('a = {\nb: 1, c: 2};'), s), 'a = {\n    b: 1,\n    c: 2\n};');
 });
 
-test('preserve moves a newline to the side of the separator that may break', () => {
+test('preserve moves a newline to the side of the separator that may wrap', () => {
   const s = operatorSettings('never', 'fill', 80);
   s.styles.binary.afterSeparator!.preserve = true;
   assert.equal(format(parse('x = a\n+ b + c;'), s), 'x = a +\n    b + c;');

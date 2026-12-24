@@ -5,11 +5,11 @@ import { test } from 'node:test';
 import { layout } from '../../src/layout/index.ts';
 import type { Block, BlockStyle, GapStyle, Node, Settings } from '../../src/layout/index.ts';
 
-const never: GapStyle = { break: 'never', flat: '' };
-const kept: GapStyle = { break: 'never', flat: ' ', preserve: true };
+const never: GapStyle = { wrap: 'never', flat: '' };
+const kept: GapStyle = { wrap: 'never', flat: ' ', preserve: true };
 
 function format(children: Node[], styles: Record<string, BlockStyle>, rest: Partial<Settings> = {}): string {
-  const settings: Settings = { width: 80, indent: 4, maxBlankLines: 1, breakOrder: 'outermost', styles, ...rest };
+  const settings: Settings = { width: 80, indent: 4, maxBlankLines: 1, wrapOrder: 'outermost', styles, ...rest };
   return layout({ kind: 'root', children }, settings).toString();
 }
 
@@ -28,13 +28,13 @@ test('a block with nothing in it is an error', () => {
 });
 
 test('no space before the end of the input',() => {
-  assert.equal(format([{ text: 'a' }, { text: '', role: 'close' }], { root: { beforeClose: { break: 'never', flat: ' ' } } }), 'a');
+  assert.equal(format([{ text: 'a' }, { text: '', role: 'close' }], { root: { beforeClose: { wrap: 'never', flat: ' ' } } }), 'a');
 });
 
 test('onlyIfNextFits, at the exact width and with a multi-line token', () => {
   const styles: Record<string, BlockStyle> = {
-    assign: { beforeSeparator: { break: 'never', flat: ' ' },afterSeparator: { break: 'fill', flat: ' ', onlyIfNextFits: true } },
-    call: { afterOpen: { break: 'group', flat: '' }, beforeClose: { break: 'group', flat: '' } },
+    assign: { beforeSeparator: { wrap: 'never', flat: ' ' },afterSeparator: { wrap: 'fill', flat: ' ', onlyIfNextFits: true } },
+    call: { afterOpen: { wrap: 'group', flat: '' }, beforeClose: { wrap: 'group', flat: '' } },
   };
   const assign = (argument: string): Node[] => {
     const call: Block = { kind: 'call', children: [{ text: 'add(', role: 'open' }, { text: argument }, { text: ')', role: 'close' }] };
@@ -45,19 +45,19 @@ test('onlyIfNextFits, at the exact width and with a multi-line token', () => {
   assert.equal(format(assign('`a\nb`'), styles, { width: 12 }), 'total = add(\n    `a\nb`\n)');
 });
 
-test('a forbidden break with a comment does not follow other breaks', () => {
+test('a forbidden wrap with a comment does not follow other wraps', () => {
   const call = (separator: GapStyle): Record<string, BlockStyle> => ({
-    call: { afterOpen: { break: 'always' }, beforeSeparator: never, afterSeparator: separator, beforeClose: never },
+    call: { afterOpen: { wrap: 'always' }, beforeSeparator: never, afterSeparator: separator, beforeClose: never },
   });
   const source: Block = {
     kind: 'call',
     children: [
       { text: '(', role: 'open' }, { text: 'a' }, { text: ',', role: 'separator' },
-      { text: 'b', breakBefore: 'forbid', commentsBefore: [{ text: '/* c */' }] }, { text: ')', role: 'close' },
+      { text: 'b', wrapBefore: 'forbid', commentsBefore: [{ text: '/* c */' }] }, { text: ')', role: 'close' },
     ],
   };
-  for (const rule of ['ifBroken', 'ifMultiline', 'group'] as const) {
-    assert.equal(format([source], call({ break: rule, flat: ' ' })), '(\n    a, /* c */ b)', rule);
+  for (const rule of ['ifWrapped', 'ifMultiline', 'group'] as const) {
+    assert.equal(format([source], call({ wrap: rule, flat: ' ' })), '(\n    a, /* c */ b)', rule);
   }
 });
 

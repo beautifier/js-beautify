@@ -13,9 +13,9 @@ const { make_block, make_token } = require('../layout/nodes');
 const { TOKEN } = require('./tokenizer');
 const { get_custom_beautifier_name } = require('./beautifier');
 
-function make_part(text, space_before, newlines, break_before, role) {
+function make_part(text, space_before, newlines, wrap_before, role) {
   const part = make_token(text, newlines, space_before);
-  part.breakBefore = break_before;
+  part.wrapBefore = wrap_before;
   part.role = role;
   return part;
 }
@@ -41,9 +41,9 @@ function is_closing_tag(token) {
   return token.type === TOKEN.TAG_OPEN && token.text.startsWith('</');
 }
 
-// Breaking a line where there was no space would add one to the page. That
+// Wrapping a line where there was no space would add one to the page. That
 // only does no harm next to a block element.
-function break_before(token, beside_block) {
+function wrap_before(token, beside_block) {
   return beside_block || has_space(token) ? undefined : 'forbid';
 }
 
@@ -98,7 +98,7 @@ class Parser {
       const token = this.current;
       const is_block_element = this.starts_block_element(token);
       const space = has_space(token) && !(is_block && !nodes.length);
-      nodes.push(this.node(space, break_before(token, beside_block || is_block_element), open_names));
+      nodes.push(this.node(space, wrap_before(token, beside_block || is_block_element), open_names));
       beside_block = is_block_element;
     }
     return nodes;
@@ -130,7 +130,7 @@ class Parser {
     }
     const children = [tag, ...this.content([...open_names, name], is_block)];
     if (tag_name(this.current) === name) {
-      children.push(this.closing_tag(has_space(this.current) && !is_block, break_before(this.current, is_block), 'close'));
+      children.push(this.closing_tag(has_space(this.current) && !is_block, wrap_before(this.current, is_block), 'close'));
     }
     return make_block(kind, children, allowed);
   }
@@ -186,7 +186,7 @@ class Parser {
       children.push(this.closing_tag(false, undefined, 'close'));
     }
     const block = make_block(kind, children, allowed);
-    block.breakInside = 'forbid';
+    block.wrapInside = 'forbid';
     return block;
   }
 

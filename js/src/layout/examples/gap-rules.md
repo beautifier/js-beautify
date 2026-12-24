@@ -1,6 +1,6 @@
 # Gap rules
 
-Each gap in a block has a rule, `break`, that says when it becomes a newline. `flat`
+Each gap in a block has a rule, `wrap`, that says when it becomes a newline. `flat`
 is the text it has otherwise.
 
 ## Rules for the gap after a comma
@@ -14,10 +14,10 @@ total = add(first, second, third, fourth);
   "width": 30,
   "styles": {
     "call": {
-      "afterOpen": { "break": "never", "flat": "" },
-      "beforeSeparator": { "break": "never", "flat": "" },
+      "afterOpen": { "wrap": "never", "flat": "" },
+      "beforeSeparator": { "wrap": "never", "flat": "" },
       "afterSeparator": { "flat": " " },
-      "beforeClose": { "break": "never", "flat": "" }
+      "beforeClose": { "wrap": "never", "flat": "" }
     }
   }
 }
@@ -26,17 +26,17 @@ total = add(first, second, third, fourth);
 `never` keeps the line whole, although it is too long.
 
 ```json settings
-{ "styles": { "call": { "afterSeparator": { "break": "never" } } } }
+{ "styles": { "call": { "afterSeparator": { "wrap": "never" } } } }
 ```
 
 ```js output
 total = add(first, second, third, fourth);
 ```
 
-`fill` breaks one gap at a time, and only where a line is too long.
+`fill` wraps one gap at a time, and only where a line is too long.
 
 ```json settings
-{ "styles": { "call": { "afterSeparator": { "break": "fill" } } } }
+{ "styles": { "call": { "afterSeparator": { "wrap": "fill" } } } }
 ```
 
 ```js output
@@ -44,10 +44,10 @@ total = add(first, second,
     third, fourth);
 ```
 
-`group` breaks all of a block's `group` gaps, or none of them.
+`group` wraps all of a block's `group` gaps, or none of them.
 
 ```json settings
-{ "styles": { "call": { "afterSeparator": { "break": "group" } } } }
+{ "styles": { "call": { "afterSeparator": { "wrap": "group" } } } }
 ```
 
 ```js output
@@ -57,20 +57,20 @@ total = add(first,
     fourth);
 ```
 
-With room for the whole line, `group` breaks none of them.
+With room for the whole line, `group` wraps none of them.
 
 ```json settings
-{ "width": 80, "styles": { "call": { "afterSeparator": { "break": "group" } } } }
+{ "width": 80, "styles": { "call": { "afterSeparator": { "wrap": "group" } } } }
 ```
 
 ```js output
 total = add(first, second, third, fourth);
 ```
 
-`always` breaks even with that room.
+`always` wraps even with that room.
 
 ```json settings
-{ "width": 80, "styles": { "call": { "afterSeparator": { "break": "always" } } } }
+{ "width": 80, "styles": { "call": { "afterSeparator": { "wrap": "always" } } } }
 ```
 
 ```js output
@@ -80,7 +80,7 @@ total = add(first,
     fourth);
 ```
 
-## `ifBroken`: follow the other gaps
+## `ifWrapped`: follow the other gaps
 
 ```js source
 add(one, two); add(first, second, third, fourth);
@@ -92,11 +92,11 @@ The commas use `fill`. The rule under test is the one before `)`.
 {
   "width": 30,
   "styles": {
-    "root": { "between": { "break": "always" } },
+    "root": { "between": { "wrap": "always" } },
     "call": {
-      "afterOpen": { "break": "never", "flat": "" },
-      "beforeSeparator": { "break": "never", "flat": "" },
-      "afterSeparator": { "break": "fill", "flat": " " },
+      "afterOpen": { "wrap": "never", "flat": "" },
+      "beforeSeparator": { "wrap": "never", "flat": "" },
+      "afterSeparator": { "wrap": "fill", "flat": " " },
       "beforeClose": { "flat": "" }
     }
   }
@@ -104,7 +104,7 @@ The commas use `fill`. The rule under test is the one before `)`.
 ```
 
 ```json settings
-{ "styles": { "call": { "beforeClose": { "break": "never" } } } }
+{ "styles": { "call": { "beforeClose": { "wrap": "never" } } } }
 ```
 
 ```js output
@@ -113,10 +113,10 @@ add(first, second, third,
     fourth);
 ```
 
-With `ifBroken`, `)` gets its own line only in the call that broke.
+With `ifWrapped`, `)` gets its own line only in the call that wrapped.
 
 ```json settings
-{ "styles": { "call": { "beforeClose": { "break": "ifBroken" } } } }
+{ "styles": { "call": { "beforeClose": { "wrap": "ifWrapped" } } } }
 ```
 
 ```js output
@@ -126,11 +126,11 @@ add(first, second, third,
 );
 ```
 
-`alsoIfBroken` adds the same condition to another rule. Once one comma breaks,
+`alsoIfWrapped` adds the same condition to another rule. Once one comma wraps,
 all of them do.
 
 ```json settings
-{ "styles": { "call": { "beforeClose": { "break": "never" }, "afterSeparator": { "alsoIfBroken": true } } } }
+{ "styles": { "call": { "beforeClose": { "wrap": "never" }, "afterSeparator": { "alsoIfWrapped": true } } } }
 ```
 
 ```js output
@@ -141,13 +141,13 @@ add(first,
     fourth);
 ```
 
-## `ifMultiline`: follow breaks further inside
+## `ifMultiline`: follow wraps further inside
 
 ```js source
 x = {sum: add(first, second, third)};
 ```
 
-The call has to break. The rules under test are those next to the braces.
+The call has to wrap. The rules under test are those next to the braces.
 
 ```json base
 {
@@ -158,19 +158,19 @@ The call has to break. The rules under test are those next to the braces.
       "beforeClose": { "flat": "" }
     },
     "call": {
-      "afterOpen": { "break": "never", "flat": "" },
-      "beforeSeparator": { "break": "never", "flat": "" },
-      "afterSeparator": { "break": "fill", "flat": " " },
-      "beforeClose": { "break": "never", "flat": "" }
+      "afterOpen": { "wrap": "never", "flat": "" },
+      "beforeSeparator": { "wrap": "never", "flat": "" },
+      "afterSeparator": { "wrap": "fill", "flat": " " },
+      "beforeClose": { "wrap": "never", "flat": "" }
     }
   }
 }
 ```
 
-`ifBroken` looks only at the object's own gaps. None of them broke.
+`ifWrapped` looks only at the object's own gaps. None of them wrapped.
 
 ```json settings
-{ "styles": { "object": { "afterOpen": { "break": "ifBroken" }, "beforeClose": { "break": "ifBroken" } } } }
+{ "styles": { "object": { "afterOpen": { "wrap": "ifWrapped" }, "beforeClose": { "wrap": "ifWrapped" } } } }
 ```
 
 ```js output
@@ -178,10 +178,10 @@ x = {sum: add(first, second,
     third)};
 ```
 
-`ifMultiline` counts the break in the call too.
+`ifMultiline` counts the wrap in the call too.
 
 ```json settings
-{ "styles": { "object": { "afterOpen": { "break": "ifMultiline" }, "beforeClose": { "break": "ifMultiline" } } } }
+{ "styles": { "object": { "afterOpen": { "wrap": "ifMultiline" }, "beforeClose": { "wrap": "ifMultiline" } } } }
 ```
 
 ```js output

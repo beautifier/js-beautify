@@ -14,17 +14,17 @@ const { Options: JavascriptOptions } = require('../javascript/options');
 
 function create_styles(options) {
   const preserve = options.preserve_newlines;
-  const always = { break: 'always', flat: '', preserve };
-  const fill = { break: 'fill', preserve };
-  const edge = { break: 'group', flat: '', preserve, alsoIfBroken: true };
+  const always = { wrap: 'always', flat: '', preserve };
+  const fill = { wrap: 'fill', preserve };
+  const edge = { wrap: 'group', flat: '', preserve, alsoIfWrapped: true };
   return {
-    root: { between: fill, beforeClose: { break: 'never', flat: '' } },
-    'html.tag': { between: { break: 'fill' } },
+    root: { between: fill, beforeClose: { wrap: 'never', flat: '' } },
+    'html.tag': { between: { wrap: 'fill' } },
     // Its content is on the lines between its tags, or all on one line.
-    'html.blockTag': { between: { break: 'fill' }, after: edge },
+    'html.blockTag': { between: { wrap: 'fill' }, after: edge },
     'html.block': { before: always, after: always, between: fill, beforeClose: edge },
-    'html.inline': { between: fill, beforeClose: fill, breaksParent: true },
-    'html.embedded': { before: always, after: always, between: always, beforeClose: { break: 'always', flat: '' } }
+    'html.inline': { between: fill, beforeClose: fill, wrappedBubbles: true },
+    'html.embedded': { before: always, after: always, between: always, beforeClose: { wrap: 'always', flat: '' } }
   };
 }
 
@@ -57,7 +57,7 @@ function beautify(source_text, raw_options) {
     indentText: options.indent_with_tabs ? options.indent_char : options.indent_char.repeat(options.indent_size),
     maxBlankLines: Math.max(options.max_preserve_newlines - 1, 0),
     indentBlankLines: options.indent_empty_lines,
-    breakOrder: 'lastFit',
+    wrapOrder: 'lastFit',
     styles: { ...embedded_styles(javascript.create_settings(js_options)), ...create_styles(options) }
   };
   return layout(tree, settings).toString();

@@ -1,6 +1,6 @@
 # Separators and closers
 
-A separator has a gap on each side. The side that breaks decides whether it ends a
+A separator has a gap on each side. The side that wraps decides whether it ends a
 line or starts one. Commas, operators and dots all work the same way.
 
 ## Commas
@@ -13,10 +13,10 @@ point = {x: 1, y: 2};
 {
   "styles": {
     "object": {
-      "afterOpen": { "break": "always" },
-      "beforeSeparator": { "break": "never", "flat": "" },
-      "afterSeparator": { "break": "always" },
-      "beforeClose": { "break": "always" }
+      "afterOpen": { "wrap": "always" },
+      "beforeSeparator": { "wrap": "never", "flat": "" },
+      "afterSeparator": { "wrap": "always" },
+      "beforeClose": { "wrap": "always" }
     }
   }
 }
@@ -38,7 +38,7 @@ point = {
 Comma first:
 
 ```json settings
-{ "styles": { "object": { "beforeSeparator": { "break": "always" }, "afterSeparator": { "break": "never", "flat": " " } } } }
+{ "styles": { "object": { "beforeSeparator": { "wrap": "always" }, "afterSeparator": { "wrap": "never", "flat": " " } } } }
 ```
 
 ```js output
@@ -53,7 +53,7 @@ point = {
 The same source, with the comma last and `}` at the end of the last line:
 
 ```json settings
-{ "styles": { "object": { "beforeClose": { "break": "never", "flat": " " } } } }
+{ "styles": { "object": { "beforeClose": { "wrap": "never", "flat": " " } } } }
 ```
 
 ```js output
@@ -73,8 +73,8 @@ price = amount * rate + shipping * weight;
   "width": 30,
   "styles": {
     "binary": {
-      "beforeSeparator": { "break": "never" },
-      "afterSeparator": { "break": "never" }
+      "beforeSeparator": { "wrap": "never" },
+      "afterSeparator": { "wrap": "never" }
     }
   }
 }
@@ -83,7 +83,7 @@ price = amount * rate + shipping * weight;
 `+` is further out in the tree than `*`, so the line breaks there. After the operator:
 
 ```json settings
-{ "styles": { "binary": { "afterSeparator": { "break": "fill" } } } }
+{ "styles": { "binary": { "afterSeparator": { "wrap": "fill" } } } }
 ```
 
 ```js output
@@ -94,7 +94,7 @@ price = amount * rate +
 Before the operator:
 
 ```json settings
-{ "styles": { "binary": { "beforeSeparator": { "break": "fill" } } } }
+{ "styles": { "binary": { "beforeSeparator": { "wrap": "fill" } } } }
 ```
 
 ```js output
@@ -112,14 +112,14 @@ console.log(message); names = items.filter(a).map(b).join(c);
 {
   "width": 25,
   "styles": {
-    "root": { "between": { "break": "always" } },
+    "root": { "between": { "wrap": "always" } },
     "chain": {
-      "beforeSeparator": { "break": "always", "flat": "" },
-      "afterSeparator": { "break": "never", "flat": "" }
+      "beforeSeparator": { "wrap": "always", "flat": "" },
+      "afterSeparator": { "wrap": "never", "flat": "" }
     },
     "call": {
-      "afterOpen": { "break": "never", "flat": "" },
-      "beforeClose": { "break": "never", "flat": "" }
+      "afterOpen": { "wrap": "never", "flat": "" },
+      "beforeClose": { "wrap": "never", "flat": "" }
     }
   }
 }
@@ -154,10 +154,10 @@ names = items
     .join(c);
 ```
 
-`fill` breaks a chain only where the line is too long:
+`fill` wraps a chain only where the line is too long:
 
 ```json settings
-{ "styles": { "chain": { "beforeSeparator": { "break": "fill" } } } }
+{ "styles": { "chain": { "beforeSeparator": { "wrap": "fill" } } } }
 ```
 
 ```js output

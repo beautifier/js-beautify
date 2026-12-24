@@ -14,7 +14,7 @@ size = {w: 1, // wide
 {
   "styles": {
     "object": {
-      "beforeSeparator": { "break": "never", "flat": "" },
+      "beforeSeparator": { "wrap": "never", "flat": "" },
       "afterSeparator": { "flat": " " },
       "afterOpen": { "flat": "" },
       "beforeClose": { "flat": "" }
@@ -23,11 +23,11 @@ size = {w: 1, // wide
 }
 ```
 
-With every gap broken, `// wide` stays at the end of its line and `/* tall */` stays
+With every gap wrapped, `// wide` stays at the end of its line and `/* tall */` stays
 before `h`.
 
 ```json settings
-{ "styles": { "object": { "afterOpen": { "break": "always" }, "afterSeparator": { "break": "always" }, "beforeClose": { "break": "always" } } } }
+{ "styles": { "object": { "afterOpen": { "wrap": "always" }, "afterSeparator": { "wrap": "always" }, "beforeClose": { "wrap": "always" } } } }
 ```
 
 ```js output
@@ -41,7 +41,7 @@ With `never`, one newline remains. Without it, the rest of the line would become
 of the `//` comment.
 
 ```json settings
-{ "styles": { "object": { "afterOpen": { "break": "never" }, "afterSeparator": { "break": "never" }, "beforeClose": { "break": "never" } } } }
+{ "styles": { "object": { "afterOpen": { "wrap": "never" }, "afterSeparator": { "wrap": "never" }, "beforeClose": { "wrap": "never" } } } }
 ```
 
 ```js output
@@ -57,18 +57,18 @@ add(one, two /* the sum */);
 ```
 
 Both lines are longer than the limit. A `//` comment at the end of a line does not
-count, so only the second call breaks.
+count, so only the second call wraps.
 
 ```json base
 {
   "width": 20,
   "styles": {
-    "root": { "between": { "break": "always" } },
+    "root": { "between": { "wrap": "always" } },
     "call": {
-      "afterOpen": { "break": "never", "flat": "" },
-      "beforeSeparator": { "break": "never", "flat": "" },
-      "afterSeparator": { "break": "fill", "flat": " " },
-      "beforeClose": { "break": "never", "flat": "" }
+      "afterOpen": { "wrap": "never", "flat": "" },
+      "beforeSeparator": { "wrap": "never", "flat": "" },
+      "afterSeparator": { "wrap": "fill", "flat": " " },
+      "beforeClose": { "wrap": "never", "flat": "" }
     }
   }
 }

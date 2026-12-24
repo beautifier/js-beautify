@@ -1,6 +1,6 @@
 # Newlines from the source
 
-By default the engine ignores the source's newlines. A gap with `preserve` breaks
+By default the engine ignores the source's newlines. A gap with `preserve` wraps
 where the source did.
 
 ## Newlines between items
@@ -14,10 +14,10 @@ blue];
 {
   "styles": {
     "array": {
-      "afterOpen": { "break": "group", "flat": "" },
-      "beforeSeparator": { "break": "never", "flat": "" },
-      "afterSeparator": { "break": "fill", "flat": " " },
-      "beforeClose": { "break": "group", "flat": "" }
+      "afterOpen": { "wrap": "group", "flat": "" },
+      "beforeSeparator": { "wrap": "never", "flat": "" },
+      "afterSeparator": { "wrap": "fill", "flat": " " },
+      "beforeClose": { "wrap": "group", "flat": "" }
     }
   }
 }
@@ -44,11 +44,11 @@ colors = [red, green,
     blue];
 ```
 
-If the commas use `group`, one newline in the source breaks every gap in the group.
+If the commas use `group`, one newline in the source wraps every gap in the group.
 An array is then on one line only if the source had it on one.
 
 ```json settings
-{ "styles": { "array": { "afterSeparator": { "break": "group", "preserve": true } } } }
+{ "styles": { "array": { "afterSeparator": { "wrap": "group", "preserve": true } } } }
 ```
 
 ```js output
@@ -72,12 +72,12 @@ add(first, second, third, fourth
 {
   "width": 25,
   "styles": {
-    "root": { "between": { "break": "always" } },
+    "root": { "between": { "wrap": "always" } },
     "call": {
-      "afterOpen": { "break": "never", "flat": "" },
-      "beforeSeparator": { "break": "never", "flat": "" },
-      "afterSeparator": { "break": "fill", "flat": " " },
-      "beforeClose": { "break": "never", "flat": "" }
+      "afterOpen": { "wrap": "never", "flat": "" },
+      "beforeSeparator": { "wrap": "never", "flat": "" },
+      "afterSeparator": { "wrap": "fill", "flat": " " },
+      "beforeClose": { "wrap": "never", "flat": "" }
     }
   }
 }
@@ -97,10 +97,10 @@ add(first, second, third,
 );
 ```
 
-`preserve: "ifBroken"` keeps one only if the call breaks somewhere else too.
+`preserve: "ifWrapped"` keeps one only if the call wraps somewhere else too.
 
 ```json settings
-{ "styles": { "call": { "beforeClose": { "preserve": "ifBroken" } } } }
+{ "styles": { "call": { "beforeClose": { "preserve": "ifWrapped" } } } }
 ```
 
 ```js output
@@ -124,7 +124,7 @@ third();
 ```json base
 {
   "styles": {
-    "root": { "between": { "break": "always", "preserve": true } }
+    "root": { "between": { "wrap": "always", "preserve": true } }
   }
 }
 ```
@@ -165,15 +165,15 @@ This example uses the CSS trial's parser. It makes a `rule` for each rule, with 
 ```json base
 {
   "styles": {
-    "rule": { "after": { "break": "always" } },
+    "rule": { "after": { "wrap": "always" } },
     "block": {
-      "before": { "break": "never", "flat": " " },
-      "afterOpen": { "break": "always" },
-      "beforeClose": { "break": "always" }
+      "before": { "wrap": "never", "flat": " " },
+      "afterOpen": { "wrap": "always" },
+      "beforeClose": { "wrap": "always" }
     },
     "declaration": {
-      "beforeSeparator": { "break": "never", "flat": "" },
-      "afterSeparator": { "break": "never", "flat": " " }
+      "beforeSeparator": { "wrap": "never", "flat": "" },
+      "afterSeparator": { "wrap": "never", "flat": " " }
     }
   }
 }
@@ -192,7 +192,7 @@ b {
 }
 ```
 
-`blankLines` is the least number of blank lines at a gap that breaks.
+`blankLines` is the least number of blank lines at a gap that wraps.
 
 ```json settings
 { "styles": { "rule": { "after": { "blankLines": 1 } } } }

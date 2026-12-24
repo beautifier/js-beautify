@@ -5,12 +5,12 @@
 
 'use strict';
 
-function make_block(kind, children, break_before) {
-  return { kind, children, breakInside: undefined, breakBefore: break_before, breakAfter: undefined };
+function make_block(kind, children, wrap_before) {
+  return { kind, children, wrapInside: undefined, wrapBefore: wrap_before, wrapAfter: undefined };
 }
 
 function make_token(text, newlines, space_before = true) {
-  return { text, role: undefined, kind: undefined, spaceBefore: space_before, newlinesBefore: newlines, commentsBefore: undefined, breakBefore: undefined, breakAfter: undefined, sourceIndent: undefined };
+  return { text, role: undefined, kind: undefined, spaceBefore: space_before, newlinesBefore: newlines, commentsBefore: undefined, wrapBefore: undefined, wrapAfter: undefined, sourceIndent: undefined };
 }
 
 module.exports = { make_block, make_token };

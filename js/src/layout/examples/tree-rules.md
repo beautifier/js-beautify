@@ -3,7 +3,7 @@
 The parser can mark a block or token with what its language allows. These marks beat
 every setting. Each `tree` block below shows what the parser would set.
 
-## Forbid a break
+## Forbid a wrap
 
 ```js source
 return add(one, two);
@@ -14,19 +14,19 @@ This style puts each call and each argument on a line of its own.
 ```json base
 {
   "styles": {
-    "statement": { "between": { "break": "always" } },
+    "statement": { "between": { "wrap": "always" } },
     "call": {
-      "afterOpen": { "break": "always", "flat": "" },
-      "beforeSeparator": { "break": "never", "flat": "" },
-      "afterSeparator": { "break": "always", "flat": " " },
-      "beforeClose": { "break": "always", "flat": "" }
+      "afterOpen": { "wrap": "always", "flat": "" },
+      "beforeSeparator": { "wrap": "never", "flat": "" },
+      "afterSeparator": { "wrap": "always", "flat": " " },
+      "beforeClose": { "wrap": "always", "flat": "" }
     }
   }
 }
 ```
 
-With nothing marked, the style breaks after `return`. JavaScript would end the
-statement there. It also breaks before `;`.
+With nothing marked, the style wraps after `return`. JavaScript would end the
+statement there. It also wraps before `;`.
 
 ```json tree
 {}
@@ -41,10 +41,10 @@ return
     ;
 ```
 
-`breakAfter` and `breakBefore` keep those two gaps closed.
+`wrapAfter` and `wrapBefore` keep those two gaps closed.
 
 ```json tree
-{ "return": { "breakAfter": "forbid" }, ";": { "breakBefore": "forbid" } }
+{ "return": { "wrapAfter": "forbid" }, ";": { "wrapBefore": "forbid" } }
 ```
 
 ```js output
@@ -54,23 +54,23 @@ return add(
 );
 ```
 
-`breakInside` keeps a whole block on one line, with every block inside it.
+`wrapInside` keeps a whole block on one line, with every block inside it.
 
 ```json tree
-{ "return": { "breakAfter": "forbid" }, ";": { "breakBefore": "forbid" }, "call": { "breakInside": "forbid" } }
+{ "return": { "wrapAfter": "forbid" }, ";": { "wrapBefore": "forbid" }, "call": { "wrapInside": "forbid" } }
 ```
 
 ```js output
 return add(one, two);
 ```
 
-## Require a break
+## Require a wrap
 
 ```js source
 start(); stop();
 ```
 
-No style asks for a break here.
+No style asks for a wrap here.
 
 ```json base
 { "styles": {} }
@@ -84,10 +84,10 @@ No style asks for a break here.
 start(); stop();
 ```
 
-`require` breaks the line without one.
+`require` wraps the line without one.
 
 ```json tree
-{ "stop": { "breakBefore": "require" } }
+{ "stop": { "wrapBefore": "require" } }
 ```
 
 ```js output
@@ -105,8 +105,8 @@ text = 1.toFixed();
 {
   "styles": {
     "chain": {
-      "beforeSeparator": { "break": "never", "flat": "" },
-      "afterSeparator": { "break": "never", "flat": "" }
+      "beforeSeparator": { "wrap": "never", "flat": "" },
+      "afterSeparator": { "wrap": "never", "flat": "" }
     }
   }
 }

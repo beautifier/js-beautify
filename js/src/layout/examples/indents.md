@@ -1,7 +1,7 @@
 # Indents
 
 Blocks add indents, lines do not. A block adds its indent if one of its own gaps
-broke.
+wrapped.
 
 ## Blocks that open on the same line
 
@@ -9,20 +9,20 @@ broke.
 setup({name: first}, callback);
 ```
 
-Both the call and the object break.
+Both the call and the object wrap.
 
 ```json base
 {
   "styles": {
     "call": {
-      "afterOpen": { "break": "never", "flat": "" },
-      "beforeSeparator": { "break": "never", "flat": "" },
-      "afterSeparator": { "break": "always" },
-      "beforeClose": { "break": "never", "flat": "" }
+      "afterOpen": { "wrap": "never", "flat": "" },
+      "beforeSeparator": { "wrap": "never", "flat": "" },
+      "afterSeparator": { "wrap": "always" },
+      "beforeClose": { "wrap": "never", "flat": "" }
     },
     "object": {
-      "afterOpen": { "break": "always" },
-      "beforeClose": { "break": "always" }
+      "afterOpen": { "wrap": "always" },
+      "beforeClose": { "wrap": "always" }
     }
   }
 }
@@ -54,26 +54,26 @@ setup({
     callback);
 ```
 
-`callback` is indented in both. It belongs to the call, which broke.
+`callback` is indented in both. It belongs to the call, which wrapped.
 
-## A block that does not break
+## A block that does not wrap
 
 ```js source
 check({name: first});
 ```
 
-The call has no broken gap here, so it adds no indent.
+The call has no wrapped gap here, so it adds no indent.
 
 ```json base
 {
   "styles": {
     "call": {
-      "afterOpen": { "break": "never", "flat": "" },
-      "beforeClose": { "break": "never", "flat": "" }
+      "afterOpen": { "wrap": "never", "flat": "" },
+      "beforeClose": { "wrap": "never", "flat": "" }
     },
     "object": {
-      "afterOpen": { "break": "always" },
-      "beforeClose": { "break": "always" }
+      "afterOpen": { "wrap": "always" },
+      "beforeClose": { "wrap": "always" }
     }
   }
 }
@@ -112,12 +112,12 @@ check(first && second);
 {
   "styles": {
     "call": {
-      "afterOpen": { "break": "always" },
-      "beforeClose": { "break": "always" }
+      "afterOpen": { "wrap": "always" },
+      "beforeClose": { "wrap": "always" }
     },
     "binary": {
-      "beforeSeparator": { "break": "never" },
-      "afterSeparator": { "break": "always" }
+      "beforeSeparator": { "wrap": "never" },
+      "afterSeparator": { "wrap": "always" }
     }
   }
 }
@@ -136,7 +136,7 @@ check(
 );
 ```
 
-`merged` adds an indent only if the block around it has not broken. The call has, so
+`merged` adds an indent only if the block around it has not wrapped. The call has, so
 the operands line up.
 
 ```json settings
@@ -150,7 +150,7 @@ check(
 );
 ```
 
-## A break without an indent
+## A wrap without an indent
 
 ```js source
 list = {a: 1};
@@ -162,9 +162,9 @@ list = {a: 1};
 {
   "styles": {
     "object": {
-      "before": { "break": "always" },
-      "afterOpen": { "break": "always" },
-      "beforeClose": { "break": "always" }
+      "before": { "wrap": "always" },
+      "afterOpen": { "wrap": "always" },
+      "beforeClose": { "wrap": "always" }
     }
   }
 }

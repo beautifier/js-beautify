@@ -1,16 +1,16 @@
 // Input: a tree of blocks and tokens, supplied by the language adapter. The
-// break properties say what is allowed, and always beat style.
+// wrap properties say what is allowed, and always beat style.
 export type Allowed = 'allow' | 'forbid' | 'require';
 
-interface Breakable {
-  breakBefore?: Allowed;
-  breakAfter?: Allowed;
+interface Wrappable {
+  wrapBefore?: Allowed;
+  wrapAfter?: Allowed;
 }
 
 // A token or comment with `sourceIndent` keeps exactly that indentation, instead
 // of the usual one, if it starts a line. Only set it where the source has a
 // newline just before. For code that is lined up by hand.
-export interface Token extends Breakable {
+export interface Token extends Wrappable {
   text: string;
   role?: 'open' | 'separator' | 'close'; // what this token does in its block
   kind?: string; // for separators: selects an entry in BlockStyle.separators
@@ -30,34 +30,34 @@ export interface Comment {
   sourceIndent?: string; // see Token
 }
 
-export interface Block extends Breakable {
+export interface Block extends Wrappable {
   kind: string; // selects a BlockStyle
   children: Node[];
-  breakInside?: 'allow' | 'forbid'; // 'forbid' also covers nested blocks
+  wrapInside?: 'allow' | 'forbid'; // 'forbid' also covers nested blocks
 }
 
 export type Node = Token | Block;
 
 // Settings: what the user wants. Only applies where the tree allows it.
-export type Rule = 'never' | 'always' | 'fill' | 'group' | 'ifBroken' | 'ifMultiline';
+export type Rule = 'never' | 'always' | 'fill' | 'group' | 'ifWrapped' | 'ifMultiline';
 
 export interface GapStyle {
-  break: Rule;
-  flat?: '' | ' '; // text if the gap does not break; defaults to the token's spacing
-  // Also break, and keep blank lines, where the source did. Next to a separator,
-  // this includes a newline on its other side, if that side never breaks.
-  // 'ifBroken' does so only if another gap in the block breaks.
-  preserve?: boolean | 'ifBroken';
-  alsoIfBroken?: boolean; // besides the rule, break if another gap in the block does
-  blankLines?: number; // at least this many, if the gap breaks
+  wrap: Rule;
+  flat?: '' | ' '; // text if the gap does not wrap; defaults to the token's spacing
+  // Also wrap, and keep blank lines, where the source did. Next to a separator,
+  // this includes a newline on its other side, if that side never wraps.
+  // 'ifWrapped' does so only if another gap in the block wraps.
+  preserve?: boolean | 'ifWrapped';
+  alsoIfWrapped?: boolean; // besides the rule, wrap if another gap in the block does
+  blankLines?: number; // at least this many, if the gap wraps
   // When a line is too long, skip this gap if what follows would not fit on a
-  // line of its own either, unless there is nothing else to break. For `=`.
+  // line of its own either, unless there is nothing else to wrap. For `=`.
   onlyIfNextFits?: boolean;
   // False: a line that starts here lines up with the start of the block, and
-  // breaking here does not indent the block's other lines.
-  // 'ifIndented': as false, but it follows an indent that another break adds,
+  // wrapping here does not indent the block's other lines.
+  // 'ifIndented': as false, but it follows an indent that another wrap adds,
   // and it does indent if there are comments in the gap. Otherwise it does not
-  // count as a break for the block's other gaps: it is for a brace that has its
+  // count as a wrap for the block's other gaps: it is for a brace that has its
   // own line in any case, which does not mean that the block had to wrap.
   indent?: boolean | 'ifIndented';
 }
@@ -66,16 +66,18 @@ export interface BlockStyle {
   indent?: number; // defaults to Settings.indent
   // 'nested': add to the parent's indent, even if both open on one line.
   // 'shared': blocks that open on the same line share one indent.
-  // 'merged': add an indent only if the parent block has not broken.
+  // 'merged': add an indent only if the parent block has not wrapped.
   indentMode?: 'nested' | 'shared' | 'merged';
-  alwaysIndent?: boolean; // even if none of the block's own gaps break
+  alwaysIndent?: boolean; // even if none of the block's own gaps wrap
   // The gap before this block, where the parent has no rule of its own for it.
   before?: GapStyle;
   after?: GapStyle; // likewise for the gap after it; `before` wins over `after`
   // Use `before` even if the parent has a rule, unless that is 'always', or if
   // this block only comes first in the one after the gap.
   beforeOverrides?: boolean;
-  breaksParent?: boolean; // a break in this block counts as one in its parent
+  // If this block is wrapped, its parent counts as wrapped too. That goes on
+  // further out only if the parent has this set as well.
+  wrappedBubbles?: boolean;
   afterOpen?: GapStyle;
   empty?: GapStyle; // between the opener and closer, with nothing else inside
   beforeSeparator?: GapStyle;
@@ -94,12 +96,12 @@ export interface Settings {
   baseIndent?: string; // written before every line that is not blank
   maxBlankLines: number; // kept in a row, where a gap has 'preserve'
   indentBlankLines?: boolean; // like the lines directly inside the same block
-  breakOrder: 'outermost' | 'lastFit';
+  wrapOrder: 'outermost' | 'lastFit';
   styles: Record<string, BlockStyle>;
 }
 
 // The boundary before a child, owned by the block that holds the child. Where
-// nothing can ever cause a break there is no Gap: the text on each side is
+// nothing can ever cause a wrap there is no Gap: the text on each side is
 // joined into one piece.
 interface Gap {
   owner: LaidOutBlock;
@@ -111,24 +113,24 @@ interface Gap {
   style: GapStyle; // from the settings, and shared with other gaps
   flat: string;
   forbidden: boolean;
-  fixed: boolean; // breaks before any fitting is done
-  followsBreaks: boolean; // breaks along with any other gap in the block
-  broken: boolean; // change this only through breakGap
+  fixed: boolean; // wraps before any fitting is done
+  followsWraps: boolean; // wraps along with any other gap in the block
+  wrapped: boolean; // change this only through wrapGap
 }
 
 // What any style in the settings asks for, so that the usual cases can skip work.
 interface Features {
   sharedIndent: boolean;
-  outerEffects: boolean; // a break can affect blocks further out
+  outerEffects: boolean; // a wrap can affect blocks further out
   overrides: boolean; // beforeOverrides
 }
 
 function featuresOf(settings: Settings): Features {
   const styles = Object.values(settings.styles);
-  const hasRule = (style: BlockStyle, rule: Rule) => Object.values(style).some(value => (value as GapStyle)?.break === rule);
+  const hasRule = (style: BlockStyle, rule: Rule) => Object.values(style).some(value => (value as GapStyle)?.wrap === rule);
   return {
     sharedIndent: styles.some(style => style.indentMode === 'shared'),
-    outerEffects: styles.some(style => style.breaksParent || hasRule(style, 'ifMultiline')),
+    outerEffects: styles.some(style => style.wrappedBubbles || hasRule(style, 'ifMultiline')),
     overrides: styles.some(style => style.beforeOverrides),
   };
 }
@@ -147,12 +149,12 @@ export class LaidOutBlock {
   readonly indent: number;
   readonly leaves: Gap[]; // every gap in the tree, in order; shared by all blocks
   readonly firstLeaf: number; // the one whose text includes this block's first token
-  // True if one of this block's own gaps broke, other than those that do not
-  // count: see GapStyle.indent. Or if a block inside did, with breaksParent.
-  isBroken = false;
-  // True if any gap in this block broke. Covers the blocks inside it only with
+  // True if one of this block's own gaps wrapped, other than those that do not
+  // count: see GapStyle.indent. Or if a block inside did, with wrappedBubbles.
+  isWrapped = false;
+  // True if any gap in this block wrapped. Covers the blocks inside it only with
   // features.outerEffects.
-  hasBreak = false;
+  hasWrap = false;
   // True if one of them was a gap that indents. Only then does the block add
   // its indent, unless the style has alwaysIndent.
   isIndented = false;
@@ -170,7 +172,7 @@ export class LaidOutBlock {
     this.settings = settings;
     this.parent = parent;
     this.style = settings.styles[block.kind] ?? {};
-    const forbid = block.breakInside === 'forbid';
+    const forbid = block.wrapInside === 'forbid';
     if (parent) {
       this.root = parent.root;
       this.features = parent.features;
@@ -216,7 +218,7 @@ export class LaidOutBlock {
   // True if any newline falls inside this block. A block where this is false
   // is what a line-based printer would call a line, or part of one.
   get isMultiline(): boolean {
-    return this.gaps.some(gap => gap.broken || gap.next.commentsBefore?.some(c => c.text.includes('\n'))) ||
+    return this.gaps.some(gap => gap.wrapped || gap.next.commentsBefore?.some(c => c.text.includes('\n'))) ||
       this.children.some(c => c instanceof LaidOutBlock ? c.isMultiline : c.text.includes('\n'));
   }
 
@@ -252,15 +254,15 @@ export class LaidOutBlock {
     return block === other;
   }
 
-  // Whether the line this block ends on goes on to a gap that may break in a
+  // Whether the line this block ends on goes on to a gap that may wrap in a
   // block further out.
-  hasOuterBreakAfter(): boolean {
+  hasOuterWrapAfter(): boolean {
     let block: LaidOutBlock = this;
     while (block.parent) {
       const { gaps } = block.parent;
       for (let i = block.position; i < gaps.length; i++) {
-        if (gaps[i].broken) return false;
-        if (canBreak(gaps[i])) return true;
+        if (gaps[i].wrapped) return false;
+        if (canWrap(gaps[i])) return true;
       }
       block = block.parent;
     }
@@ -269,46 +271,46 @@ export class LaidOutBlock {
 
   private opensOnSameLineAs(ancestor: LaidOutBlock): boolean {
     for (let i = this.firstLeaf; i > ancestor.firstLeaf; i--) {
-      if (this.leaves[i].broken) return false;
+      if (this.leaves[i].wrapped) return false;
     }
     return true;
   }
 
-  // If one 'group' gap in a block breaks, for any reason, they all do. Returns
-  // whether this broke any more gaps.
-  breakFollowers(): boolean {
-    let changed = this.hasMultilineGaps && this.breakWhere(gap => gap.style.break === 'ifMultiline');
-    if (!this.isBroken) return changed;
-    changed = this.breakWhere(gap => gap.followsBreaks) || changed;
-    const groupBroke = this.gaps.some(gap => gap.broken && gap.style.break === 'group');
-    return (groupBroke && this.breakWhere(gap => gap.style.break === 'group')) || changed;
+  // If one 'group' gap in a block wraps, for any reason, they all do. Returns
+  // whether this wrapped any more gaps.
+  wrapFollowers(): boolean {
+    let changed = this.hasMultilineGaps && this.wrapWhere(gap => gap.style.wrap === 'ifMultiline');
+    if (!this.isWrapped) return changed;
+    changed = this.wrapWhere(gap => gap.followsWraps) || changed;
+    const groupWrapped = this.gaps.some(gap => gap.wrapped && gap.style.wrap === 'group');
+    return (groupWrapped && this.wrapWhere(gap => gap.style.wrap === 'group')) || changed;
   }
 
-  // Returns whether there were any such gaps left to break.
-  private breakWhere(applies: (gap: Gap) => boolean): boolean {
+  // Returns whether there were any such gaps left to wrap.
+  private wrapWhere(applies: (gap: Gap) => boolean): boolean {
     let changed = false;
     for (const gap of this.gaps) {
-      if (gap.broken || gap.forbidden || !applies(gap)) continue;
-      breakGap(gap);
+      if (gap.wrapped || gap.forbidden || !applies(gap)) continue;
+      wrapGap(gap);
       changed = true;
     }
     return changed;
   }
 
-  // Records that a block directly inside this one has a break. Returns whether
+  // Records that a block directly inside this one has a wrap. Returns whether
   // that changed anything here.
-  noteInnerBreak(inner: LaidOutBlock): boolean {
-    const { hasBreak, isBroken } = this;
-    this.hasBreak = true;
-    if (inner.isBroken && inner.style.breaksParent) this.isBroken = true;
-    return !hasBreak || isBroken !== this.isBroken;
+  noteInnerWrap(inner: LaidOutBlock): boolean {
+    const { hasWrap, isWrapped } = this;
+    this.hasWrap = true;
+    if (inner.isWrapped && inner.style.wrappedBubbles) this.isWrapped = true;
+    return !hasWrap || isWrapped !== this.isWrapped;
   }
 
   private startGap(next: Token): Gap {
     return {
       owner: this, index: 0, next, text: '', role: undefined, afterOpen: false,
       style: commentsOnly, flat: '', forbidden: true, fixed: false,
-      followsBreaks: false, broken: false,
+      followsWraps: false, wrapped: false,
     };
   }
 
@@ -323,15 +325,15 @@ export class LaidOutBlock {
     const style = this.gapStyle(previous, previousRole, child, childRole) ?? unstyled;
     const allowed = this.allowedBetween(previous, child);
     const flat = flatText(style, next);
-    const mustBreak = allowed ? allowed === REQUIRE : this.breaksFromStart(siblings, i, style, next);
-    const followsBreaks = followsOthers(style, next);
+    const mustWrap = allowed ? allowed === REQUIRE : this.wrapsFromStart(siblings, i, style, next);
+    const followsWraps = followsOthers(style, next);
     const forbidden = allowed === FORBID;
-    const mayBreak = !forbidden && (followsBreaks || this.canFitterBreak(style));
-    if (!mustBreak && !mayBreak && !next.commentsBefore?.length) {
+    const mayWrap = !forbidden && (followsWraps || this.canFitterWrap(style));
+    if (!mustWrap && !mayWrap && !next.commentsBefore?.length) {
       this.joinSpacing(flat, childRole, next);
       return null;
     }
-    return this.keepGap(mustBreak, {
+    return this.keepGap(mustWrap, {
       owner: this,
       index: this.leaves.length,
       next,
@@ -342,37 +344,37 @@ export class LaidOutBlock {
       flat,
       forbidden,
       fixed: false,
-      followsBreaks,
-      broken: false,
+      followsWraps,
+      wrapped: false,
     });
   }
 
-  private keepGap(mustBreak: boolean, gap: Gap): Gap {
-    gap.fixed = mustBreak || commentsBreak(gap);
-    if (gap.fixed) breakGap(gap);
-    if (gap.style.break === 'ifMultiline') this.hasMultilineGaps = true;
+  private keepGap(mustWrap: boolean, gap: Gap): Gap {
+    gap.fixed = mustWrap || commentsWrap(gap);
+    if (gap.fixed) wrapGap(gap);
+    if (gap.style.wrap === 'ifMultiline') this.hasMultilineGaps = true;
     this.gaps.push(gap);
     return gap;
   }
 
   // REQUIRE, FORBID, or 0 if the tree leaves it to the style.
   private allowedBetween(previous: Node, next: Node): number {
-    const allowed = breaksAfter(previous) | breaksBefore(next) | (this.forbid ? FORBID : 0);
+    const allowed = wrapsAfter(previous) | wrapsBefore(next) | (this.forbid ? FORBID : 0);
     if (allowed === (REQUIRE | FORBID)) {
-      throw new Error(`Break in "${this.kind}" block is both required and forbidden`);
+      throw new Error(`Wrap in "${this.kind}" block is both required and forbidden`);
     }
     return allowed;
   }
 
-  // Whether the style breaks the gap before child i, however long the lines are.
-  private breaksFromStart(siblings: Node[], i: number, style: GapStyle, next: Token): boolean {
-    return style.break === 'always' ||
+  // Whether the style wraps the gap before child i, however long the lines are.
+  private wrapsFromStart(siblings: Node[], i: number, style: GapStyle, next: Token): boolean {
+    return style.wrap === 'always' ||
       (style.preserve === true && (hasNewline(next) || this.newlineAcrossSeparator(siblings, i)));
   }
 
-  // 'group' counts even without a width: another gap in the block can break it.
-  private canFitterBreak(style: GapStyle): boolean {
-    return style.break === 'group' || (style.break === 'fill' && this.settings.width !== Infinity);
+  // 'group' counts even without a width: another gap in the block can wrap it.
+  private canFitterWrap(style: GapStyle): boolean {
+    return style.wrap === 'group' || (style.wrap === 'fill' && this.settings.width !== Infinity);
   }
 
   private joinSpacing(flat: string, nextRole: Token['role'], next: Token) {
@@ -382,7 +384,7 @@ export class LaidOutBlock {
 
   private gapStyle(previous: Node, previousRole: Token['role'], next: Node, nextRole: Token['role']): GapStyle | undefined {
     const style = this.ownGapStyle(previous, previousRole, next, nextRole);
-    if (!this.features.overrides || style?.break === 'always') return style;
+    if (!this.features.overrides || style?.wrap === 'always') return style;
     for (let node = next; isBlock(node); node = node.children[0]) {
       const inner = this.settings.styles[node.kind];
       if (inner?.beforeOverrides) return inner.before;
@@ -414,11 +416,11 @@ export class LaidOutBlock {
   private separatorStyle(separator: Token, side: 'before' | 'after'): GapStyle | undefined {
     const style = this.style.separators?.[separator.kind ?? '']?.[side] ??
       (side === 'before' ? this.style.beforeSeparator : this.style.afterSeparator);
-    return style && this.isBelowMinimum ? { ...style, break: 'never' } : style;
+    return style && this.isBelowMinimum ? { ...style, wrap: 'never' } : style;
   }
 
-  // `a\n&& b` becomes `a &&\nb` if the style only breaks after `&&`. If the
-  // other side could break too, a newline there belongs to that side.
+  // `a\n&& b` becomes `a &&\nb` if the style only wraps after `&&`. If the
+  // other side could wrap too, a newline there belongs to that side.
   private newlineAcrossSeparator(siblings: Node[], i: number): boolean {
     const other = acrossSeparator(siblings, i);
     if (other <= 0 || other >= siblings.length) return false;
@@ -429,7 +431,7 @@ export class LaidOutBlock {
     if (previousRole === 'open' || nextRole === 'close') return false;
     const token = firstToken(next);
     return !token.commentsBefore?.length && hasNewline(token) &&
-      neverBreaks(this.gapStyle(previous, previousRole, next, nextRole));
+      neverWraps(this.gapStyle(previous, previousRole, next, nextRole));
   }
 }
 
@@ -450,37 +452,37 @@ function flatText(style: GapStyle, next: Token): string {
   return style.flat ?? (next.spaceBefore ? ' ' : '');
 }
 
-// Whether the rule only breaks a gap because of breaks elsewhere.
+// Whether the rule only wraps a gap because of wraps elsewhere.
 function onlyFollows(rule: Rule): boolean {
-  return rule === 'ifBroken' || rule === 'ifMultiline';
+  return rule === 'ifWrapped' || rule === 'ifMultiline';
 }
 
 function followsOthers(style: GapStyle, next: Token): boolean {
-  return onlyFollows(style.break) || !!style.alsoIfBroken || (style.preserve === 'ifBroken' && hasNewline(next));
+  return onlyFollows(style.wrap) || !!style.alsoIfWrapped || (style.preserve === 'ifWrapped' && hasNewline(next));
 }
 
-function neverBreaks(style: GapStyle = unstyled): boolean {
-  return style.break === 'never' && !style.preserve && !style.alsoIfBroken;
+function neverWraps(style: GapStyle = unstyled): boolean {
+  return style.wrap === 'never' && !style.preserve && !style.alsoIfWrapped;
 }
 
-const unstyled: GapStyle = { break: 'never' };
-const emptyBlock: GapStyle = { break: 'never', flat: '' };
+const unstyled: GapStyle = { wrap: 'never' };
+const emptyBlock: GapStyle = { wrap: 'never', flat: '' };
 const commentsOnly: GapStyle = { ...emptyBlock, preserve: true };
 
-function canBreak(gap: Gap): boolean {
-  if (gap.broken || gap.forbidden) return false;
-  const rule = gap.style.break;
+function canWrap(gap: Gap): boolean {
+  if (gap.wrapped || gap.forbidden) return false;
+  const rule = gap.style.wrap;
   return (rule === 'fill' || rule === 'group') && !isEndOfInput(gap);
 }
 
-function breakGap(gap: Gap) {
+function wrapGap(gap: Gap) {
   const { owner } = gap;
-  gap.broken = true;
-  owner.hasBreak = true;
-  if (gap.style.indent !== 'ifIndented' || indents(gap)) owner.isBroken = true;
+  gap.wrapped = true;
+  owner.hasWrap = true;
+  if (gap.style.indent !== 'ifIndented' || indents(gap)) owner.isWrapped = true;
   const startsIndent = !owner.isIndented && indents(gap);
   if (startsIndent) owner.isIndented = true;
-  // With 'shared', an indent also depends on which gaps are broken.
+  // With 'shared', an indent also depends on which gaps are wrapped.
   if (startsIndent || owner.features.sharedIndent) owner.root.indentVersion++;
 }
 
@@ -495,46 +497,46 @@ export function layout(root: Block, settings: Settings): LaidOutBlock {
   const owners: LaidOutBlock[] = [];
   for (const gap of leaves) if (gap.owner.gaps[0] === gap) owners.push(gap.owner);
   for (;;) {
-    for (const owner of owners) breakTogether(owner);
+    for (const owner of owners) wrapTogether(owner);
     fit(leaves, settings);
     if (!settlePreserved(leaves)) return result;
-    undoBreaks(leaves, owners);
+    undoWraps(leaves, owners);
     result.indentVersion++;
   }
 }
 
-// Formatting the output again would preserve some of its breaks, which can make
-// other breaks unnecessary. Settle that now, so that a second run is a no-op.
-// Returns whether starting again from the fixed breaks could change anything.
+// Formatting the output again would preserve some of its wraps, which can make
+// other wraps unnecessary. Settle that now, so that a second run is a no-op.
+// Returns whether starting again from the fixed wraps could change anything.
 function settlePreserved(leaves: Gap[]): boolean {
   const preserved = leaves.filter(isNewlyPreserved);
   for (const gap of preserved) {
     if (gap.style.preserve === true) gap.fixed = true;
-    else gap.followsBreaks = true;
+    else gap.followsWraps = true;
   }
-  return preserved.length > 0 && leaves.some(gap => gap.broken && !gap.fixed && !onlyFollows(gap.style.break));
+  return preserved.length > 0 && leaves.some(gap => gap.wrapped && !gap.fixed && !onlyFollows(gap.style.wrap));
 }
 
-function isNewlyPreserved({ broken, fixed, followsBreaks, style: { preserve } }: Gap): boolean {
-  return broken && !fixed && (preserve === true || (preserve === 'ifBroken' && !followsBreaks));
+function isNewlyPreserved({ wrapped, fixed, followsWraps, style: { preserve } }: Gap): boolean {
+  return wrapped && !fixed && (preserve === true || (preserve === 'ifWrapped' && !followsWraps));
 }
 
-// Goes back to only the fixed breaks.
-function undoBreaks(leaves: Gap[], owners: LaidOutBlock[]) {
+// Goes back to only the fixed wraps.
+function undoWraps(leaves: Gap[], owners: LaidOutBlock[]) {
   for (const owner of owners) {
     owner.isIndented = owner.style.alwaysIndent ?? false;
-    // A block can count as broken without having any gaps: see breaksParent.
-    for (let block: LaidOutBlock | null = owner; block?.hasBreak; block = block.parent) {
-      block.isBroken = block.hasBreak = false;
+    // A block can count as wrapped without having any gaps: see wrappedBubbles.
+    for (let block: LaidOutBlock | null = owner; block?.hasWrap; block = block.parent) {
+      block.isWrapped = block.hasWrap = false;
     }
   }
   for (const gap of leaves) {
-    gap.broken = false;
-    if (gap.fixed) breakGap(gap);
+    gap.wrapped = false;
+    if (gap.fixed) wrapGap(gap);
   }
 }
 
-// Breaks gaps until every line fits, or has no gap left that may break.
+// Wraps gaps until every line fits, or has no gap left that may wrap.
 function fit(leaves: Gap[], settings: Settings) {
   let start = 0;
   for (;;) {
@@ -544,33 +546,33 @@ function fit(leaves: Gap[], settings: Settings) {
     if (!choice) return;
     // Lines before the changed block are already done, so go back no further
     // than the line it starts on.
-    const changed = breakChoice(choice);
+    const changed = wrapChoice(choice);
     start = changed ? changed.firstLeaf : choice.index - 1;
-    while (start > 0 && !leaves[start].broken) start--;
+    while (start > 0 && !leaves[start].wrapped) start--;
   }
 }
 
 // Returns the outermost block that this changed beyond the gap itself, if any.
-// Mostly that can only be its owner: the indent, and the gaps that break together.
-function breakChoice(choice: Gap): LaidOutBlock | null {
+// Mostly that can only be its owner: the indent, and the gaps that wrap together.
+function wrapChoice(choice: Gap): LaidOutBlock | null {
   const { owner } = choice;
-  const { isBroken: wasBroken, hasBreak: hadBreak, isIndented: wasIndented } = owner;
-  breakGap(choice);
-  const mayHaveFollowers = !wasBroken || !hadBreak || choice.style.break === 'group';
-  const outermost = mayHaveFollowers ? breakTogether(owner) : null;
+  const { isWrapped: wasWrapped, hasWrap: hadWrap, isIndented: wasIndented } = owner;
+  wrapGap(choice);
+  const mayHaveFollowers = !wasWrapped || !hadWrap || choice.style.wrap === 'group';
+  const outermost = mayHaveFollowers ? wrapTogether(owner) : null;
   return outermost ?? (owner.isIndented !== wasIndented ? owner : null);
 }
 
-// Breaks the gaps that follow from others in a block having broken, there and
-// further out. Returns the outermost block where it broke more, if any.
-function breakTogether(owner: LaidOutBlock): LaidOutBlock | null {
-  if (!owner.hasBreak) return null;
-  let outermost = owner.breakFollowers() ? owner : null;
+// Wraps the gaps that follow from others in a block having wrapped, there and
+// further out. Returns the outermost block where it wrapped more, if any.
+function wrapTogether(owner: LaidOutBlock): LaidOutBlock | null {
+  if (!owner.hasWrap) return null;
+  let outermost = owner.wrapFollowers() ? owner : null;
   if (!owner.features.outerEffects) return outermost;
   for (let block = owner; block.parent; block = block.parent) {
     // If this is not news to the parent, then nor is it to any block further out.
-    if (!block.parent.noteInnerBreak(block)) break;
-    if (block.parent.breakFollowers()) outermost = block.parent;
+    if (!block.parent.noteInnerWrap(block)) break;
+    if (block.parent.wrapFollowers()) outermost = block.parent;
   }
   return outermost;
 }
@@ -583,7 +585,7 @@ interface Sink {
   newline(indent: Indent): void;
   text(text: string): void;
   lineComment(text: string): void;
-  gap(gap: Gap): void; // an unbroken gap that could break here
+  gap(gap: Gap): void; // an unwrapped gap that could wrap here
   end?(): void; // after the last piece
   done: boolean; // set to stop early
 }
@@ -626,7 +628,7 @@ class Printer implements Sink {
   }
 }
 
-// Finds the first line that is too long and picks the next gap to break in it.
+// Finds the first line that is too long and picks the next gap to wrap in it.
 class Fitter implements Sink {
   choice: Gap | undefined;
   done = false;
@@ -662,7 +664,7 @@ class Fitter implements Sink {
   lineComment() {}
 
   gap(gap: Gap) {
-    const { width, breakOrder } = this.settings;
+    const { width, wrapOrder } = this.settings;
     const chosen = this.shallowest;
     if (gap.style.onlyIfNextFits && !nextFits(gap, width)) {
       this.fallback = this.fallback ?? gap;
@@ -672,18 +674,18 @@ class Fitter implements Sink {
     this.candidates.push({ gap, column: this.width });
     if (chosen && gap.owner.depth >= chosen.depth) return;
     this.shallowest = gap.owner;
-    this.isSettled = breakOrder === 'lastFit' || !gap.owner.hasOuterBreakAfter();
+    this.isSettled = wrapOrder === 'lastFit' || !gap.owner.hasOuterWrapAfter();
   }
 
-  // Past the limit, breaking an unrelated block would not shorten the part that
+  // Past the limit, wrapping an unrelated block would not shorten the part that
   // is too long.
   private isUnrelated(gap: Gap, chosen: LaidOutBlock): boolean {
-    const { width, breakOrder } = this.settings;
-    return breakOrder === 'outermost' && this.width > width && !chosen.isInside(gap.owner);
+    const { width, wrapOrder } = this.settings;
+    return wrapOrder === 'outermost' && this.width > width && !chosen.isInside(gap.owner);
   }
 
   end() {
-    const { width, breakOrder } = this.settings;
+    const { width, wrapOrder } = this.settings;
     if (this.done || this.width <= width) return;
     let candidates = this.candidates;
     if (!candidates.length) {
@@ -691,7 +693,7 @@ class Fitter implements Sink {
       this.done = this.choice !== undefined;
       return;
     }
-    if (breakOrder === 'outermost') {
+    if (wrapOrder === 'outermost') {
       let depth = Infinity;
       for (const { gap } of candidates) depth = Math.min(depth, gap.owner.depth);
       candidates = candidates.filter(c => c.gap.owner.depth === depth);
@@ -705,18 +707,18 @@ function indentWidth(indent: Indent, settings: Settings): number {
   return typeof indent === 'string' ? indent.length : indent + (settings.baseIndent?.length ?? 0);
 }
 
-// Whether the child after the gap would fit on one line if the gap broke, along
+// Whether the child after the gap would fit on one line if the gap wrapped, along
 // with anything that has to stay on the line with it, such as `;`.
 function nextFits(gap: Gap, width: number): boolean {
   const { owner, index } = gap;
   const { leaves } = owner;
-  let column = widthOfIndentIfBroken(gap);
+  let column = widthOfIndentIfWrapped(gap);
   for (let i = index; i < leaves.length && column <= width; i++) {
-    const { flat, broken } = leaves[i];
+    const { flat, wrapped } = leaves[i];
     if (i > index) {
       const isInside = leaves[i].owner.depth > owner.depth;
-      if (broken) return !isInside;
-      if (!isInside && canBreak(leaves[i])) return true;
+      if (wrapped) return !isInside;
+      if (!isInside && canWrap(leaves[i])) return true;
       column += flat.length;
     }
     column += widthOnOneLine(leaves[i]);
@@ -724,7 +726,7 @@ function nextFits(gap: Gap, width: number): boolean {
   return column <= width;
 }
 
-function widthOfIndentIfBroken(gap: Gap): number {
+function widthOfIndentIfWrapped(gap: Gap): number {
   const { owner } = gap;
   const wasIndented = owner.isIndented;
   if (indents(gap)) owner.isIndented = true;
@@ -761,10 +763,10 @@ function write(leaves: Gap[], start: number, settings: Settings, sink: Sink) {
 
 // The usual case, kept fast.
 function writeWithoutComments(gap: Gap, settings: Settings, sink: Sink) {
-  if (gap.broken) {
+  if (gap.wrapped) {
     writeNewlines(gap, gap.next, true, lineIndent(gap), settings, sink);
   } else {
-    if (canBreak(gap)) sink.gap(gap);
+    if (canWrap(gap)) sink.gap(gap);
     if (gap.index > 0) sink.text(isEndOfInput(gap) ? '' : gap.flat);
   }
   writeText(gap.text, -1, sink);
@@ -773,7 +775,7 @@ function writeWithoutComments(gap: Gap, settings: Settings, sink: Sink) {
 function writeWithComments(gap: Gap, comments: Comment[], settings: Settings, sink: Sink) {
   const last = comments.length;
   const newlines = newlinePositions(gap, comments);
-  const candidate = canBreak(gap) ? optionalPosition(gap, comments) : -1;
+  const candidate = canWrap(gap) ? optionalPosition(gap, comments) : -1;
   const writeGap = (i: number, piece: Comment | Token, indent: Indent) => {
     if (i === candidate) sink.gap(gap);
     if (newlines.includes(i)) writeNewlines(gap, piece, i === newlines[0], indent, settings, sink);
@@ -825,7 +827,7 @@ function newlinePositions(gap: Gap, comments: Comment[]): number[] {
   for (let i = 0; i <= comments.length; i++) {
     if (followsLineComment(gap, comments, i) || keepsNewline(gap, comments, i)) positions.push(i);
   }
-  if (gap.broken && !positions.length) positions.push(optionalPosition(gap, comments));
+  if (gap.wrapped && !positions.length) positions.push(optionalPosition(gap, comments));
   return positions;
 }
 
@@ -840,7 +842,7 @@ function keepsNewline(gap: Gap, comments: Comment[], i: number): boolean {
   const hadNewline = !!(isToken ? gap.next : comments[i]).newlinesBefore;
   if (gap.index === 0) return hadNewline && i > 0 && !(isToken && isEndOfInput(gap));
   if (gap.forbidden) return false;
-  return isToken ? hadNewline && gap.broken : hasOwnLine(gap, comments, i);
+  return isToken ? hadNewline && gap.wrapped : hasOwnLine(gap, comments, i);
 }
 
 // In `/* c */ b` the comment belongs to `b`, even at the start of a line. It has
@@ -859,8 +861,8 @@ function optionalPosition(gap: Gap, comments: Comment[]): number {
   return gap.next.newlinesBefore || gap.role ? comments.length : 0;
 }
 
-// Whether the comments break the gap, whatever the style says.
-function commentsBreak(gap: Gap): boolean {
+// Whether the comments wrap the gap, whatever the style says.
+function commentsWrap(gap: Gap): boolean {
   const comments = gap.next.commentsBefore;
   if (!comments) return false;
   return comments.some((_, i) => followsLineComment(gap, comments, i + 1) ||
@@ -894,23 +896,23 @@ function firstToken(node: Node): Token {
   return node;
 }
 
-// What the node, and anything at that edge of it, says about breaking there.
+// What the node, and anything at that edge of it, says about wrapping there.
 const REQUIRE = 1;
 const FORBID = 2;
 
-function breaksBefore(node: Node): number {
+function wrapsBefore(node: Node): number {
   let found = 0;
   for (;;) {
-    found |= toFlag(node.breakBefore);
+    found |= toFlag(node.wrapBefore);
     if (!isBlock(node)) return found;
     node = node.children[0];
   }
 }
 
-function breaksAfter(node: Node): number {
+function wrapsAfter(node: Node): number {
   let found = 0;
   for (;;) {
-    found |= toFlag(node.breakAfter);
+    found |= toFlag(node.wrapAfter);
     if (!isBlock(node)) return found;
     node = node.children[node.children.length - 1];
   }

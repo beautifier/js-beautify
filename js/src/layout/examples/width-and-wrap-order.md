@@ -1,6 +1,7 @@
-# Width and break order
+# Width and wrap order
 
-A line that is longer than `width` has to break. `breakOrder` picks the gap.
+A line that is longer than `width` wraps, if it has a wrap point: a gap that may wrap.
+`wrapOrder` sets the order in which wrap points are used.
 
 ## Width
 
@@ -8,17 +9,17 @@ A line that is longer than `width` has to break. `breakOrder` picks the gap.
 total = add(one, multiply(two, three, four), five);
 ```
 
-Every comma may break, and so may the inside of each bracket. If one breaks in a
+Every comma may wrap, and so may the inside of each bracket. If one wraps in a
 call, they all do.
 
 ```json base
 {
   "styles": {
     "call": {
-      "afterOpen": { "break": "group", "flat": "" },
-      "beforeSeparator": { "break": "never", "flat": "" },
-      "afterSeparator": { "break": "group", "flat": " " },
-      "beforeClose": { "break": "group", "flat": "" }
+      "afterOpen": { "wrap": "group", "flat": "" },
+      "beforeSeparator": { "wrap": "never", "flat": "" },
+      "afterSeparator": { "wrap": "group", "flat": " " },
+      "beforeClose": { "wrap": "group", "flat": "" }
     }
   }
 }
@@ -34,7 +35,7 @@ At 60 columns, everything fits.
 total = add(one, multiply(two, three, four), five);
 ```
 
-At 40, the outer call breaks. The inner one fits on a line, so it stays whole.
+At 40, the outer call wraps. The inner one fits on a line, so it stays whole.
 
 ```json settings
 { "width": 40 }
@@ -48,7 +49,7 @@ total = add(
 );
 ```
 
-At 20, the inner call breaks too.
+At 20, the inner call wraps too.
 
 ```json settings
 { "width": 20 }
@@ -72,27 +73,27 @@ total = add(
 total = add(one, multiply(two, three, four), five);
 ```
 
-Here only the commas may break, one at a time.
+Here only the commas may wrap, one at a time.
 
 ```json base
 {
   "width": 35,
   "styles": {
     "call": {
-      "afterOpen": { "break": "never", "flat": "" },
-      "beforeSeparator": { "break": "never", "flat": "" },
-      "afterSeparator": { "break": "fill", "flat": " " },
-      "beforeClose": { "break": "never", "flat": "" }
+      "afterOpen": { "wrap": "never", "flat": "" },
+      "beforeSeparator": { "wrap": "never", "flat": "" },
+      "afterSeparator": { "wrap": "fill", "flat": " " },
+      "beforeClose": { "wrap": "never", "flat": "" }
     }
   }
 }
 ```
 
-`outermost` breaks the outer call before the inner one, so `multiply(...)` stays in
+`outermost` wraps the outer call before the inner one, so `multiply(...)` stays in
 one piece.
 
 ```json settings
-{ "breakOrder": "outermost" }
+{ "wrapOrder": "outermost" }
 ```
 
 ```js output
@@ -101,11 +102,11 @@ total = add(one,
     five);
 ```
 
-`lastFit` breaks at the last gap that fits on the line, whichever call it is in. It
+`lastFit` wraps at the last gap that fits on the line, whichever call it is in. It
 fills lines better, and splits `multiply(...)`. js-beautify works this way.
 
 ```json settings
-{ "breakOrder": "lastFit" }
+{ "wrapOrder": "lastFit" }
 ```
 
 ```js output
@@ -113,7 +114,7 @@ total = add(one, multiply(two,
     three, four), five);
 ```
 
-## Breaking after `=`
+## Wrapping after `=`
 
 ```js source
 total = add(first, second, third, fourth);
@@ -126,14 +127,14 @@ The gap after `=` is further out than those in the call.
   "width": 30,
   "styles": {
     "statement": {
-      "beforeSeparator": { "break": "never" },
-      "afterSeparator": { "break": "fill" }
+      "beforeSeparator": { "wrap": "never" },
+      "afterSeparator": { "wrap": "fill" }
     },
     "call": {
-      "afterOpen": { "break": "group", "flat": "" },
-      "beforeSeparator": { "break": "never", "flat": "" },
-      "afterSeparator": { "break": "group", "flat": " " },
-      "beforeClose": { "break": "group", "flat": "" }
+      "afterOpen": { "wrap": "group", "flat": "" },
+      "beforeSeparator": { "wrap": "never", "flat": "" },
+      "afterSeparator": { "wrap": "group", "flat": " " },
+      "beforeClose": { "wrap": "group", "flat": "" }
     }
   }
 }
@@ -145,7 +146,7 @@ The tree marks `=` as a separator, which gives it rules of its own.
 { "=": { "role": "separator" } }
 ```
 
-`outermost` breaks after `=` first. The call is still too long, so it breaks as well.
+`outermost` wraps after `=` first. The call is still too long, so it wraps as well.
 
 ```json settings
 {}
@@ -162,7 +163,7 @@ total =
 ```
 
 `onlyIfNextFits` skips a gap if the code after it would not fit on a line of its
-own. The call breaks, and the line after `=` stays.
+own. The call wraps, and the line after `=` stays.
 
 ```json settings
 { "styles": { "statement": { "afterSeparator": { "onlyIfNextFits": true } } } }

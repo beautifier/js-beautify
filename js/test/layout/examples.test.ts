@@ -17,7 +17,7 @@ type Json = Record<string, any>;
 
 const folder = new URL('../../src/layout/examples/', import.meta.url);
 const beautify = createRequire(import.meta.url)('../../src/index.js');
-const defaults: Settings = { width: 80, indent: 4, maxBlankLines: 1, breakOrder: 'outermost', styles: {} };
+const defaults: Settings = { width: 80, indent: 4, maxBlankLines: 1, wrapOrder: 'outermost', styles: {} };
 
 const isObject = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value);
 

@@ -51,7 +51,7 @@ export function tokenizeCss(source: string): Token[] {
     if (type === TOKEN.COMMENT || type === TOKEN.BLOCK_COMMENT) {
       commentsBefore.push({ text: text.trimEnd(), newlinesBefore, toEndOfLine: type === TOKEN.COMMENT });
     } else {
-      tokens.push({ text, newlinesBefore, spaceBefore, commentsBefore, breakAfter: type !== TOKEN.EOF && isUnfinished(token) ? 'require' : undefined });
+      tokens.push({ text, newlinesBefore, spaceBefore, commentsBefore, wrapAfter: type !== TOKEN.EOF && isUnfinished(token) ? 'require' : undefined });
       commentsBefore = [];
     }
     token = token.next;
@@ -115,7 +115,7 @@ export function parseCss(source: string): Block {
     const isDeclaration = !first.startsWith('@') || tokens[i + 1].text === ':';
     const isGrid = ['grid-template', 'grid-template-areas'].includes(first);
     const children = run(isDeclaration ? 'declaration' : 'atPrelude');
-    if (at(';')) children.push(take({ spaceBefore: false, breakBefore: tokens[i - 1]?.breakAfter ? undefined : 'forbid' }));
+    if (at(';')) children.push(take({ spaceBefore: false, wrapBefore: tokens[i - 1]?.wrapAfter ? undefined : 'forbid' }));
     return { kind: isGrid ? 'gridDeclaration' : isDeclaration ? 'declaration' : 'atPrelude', children };
   }
 
@@ -192,9 +192,9 @@ export function cssSettingsFor(options: JsbOptions): Settings | undefined {
   const blankLines = isOn('newline_between_rules', true) ? 1 : 0;
   const combinator = isOn('space_around_combinator', false) || isOn('space_around_selector_separator', false) ? ' ' : '';
 
-  const never = (flat: '' | ' ' = ''): GapStyle => ({ break: 'never', flat });
-  const always: GapStyle = { break: 'always', preserve: true };
-  const kept: GapStyle = { break: 'never', flat: ' ', preserve: true };
+  const never = (flat: '' | ' ' = ''): GapStyle => ({ wrap: 'never', flat });
+  const always: GapStyle = { wrap: 'always', preserve: true };
+  const kept: GapStyle = { wrap: 'never', flat: ' ', preserve: true };
   const combinators = { combinator: { before: never(combinator), after: never(combinator) } };
   const newlineAfterComma: GapStyle = { ...always, indent: false };
   const declaration: BlockStyle = { beforeSeparator: never(), afterSeparator: kept, separators: combinators };
@@ -203,13 +203,13 @@ export function cssSettingsFor(options: JsbOptions): Settings | undefined {
     width: Infinity,
     indent: Number(options.indent_size ?? 4),
     maxBlankLines: Math.max(max - 1, 0),
-    breakOrder: 'lastFit',
+    wrapOrder: 'lastFit',
     styles: {
-      root: { between: always, beforeClose: { break: options.end_with_newline ? 'always' : 'never', flat: '', preserve: true } },
+      root: { between: always, beforeClose: { wrap: options.end_with_newline ? 'always' : 'never', flat: '', preserve: true } },
       rule: { before: { ...always, blankLines }, after: { ...always, blankLines } },
       conditionalRule: { after: { ...always, blankLines } },
       block: {
-        before: { break: options.brace_style === 'expand' ? 'always' : 'never', flat: ' ', indent: false },
+        before: { wrap: options.brace_style === 'expand' ? 'always' : 'never', flat: ' ', indent: false },
         afterOpen: always, between: always, beforeClose: always,
       },
       selectors: {
@@ -219,7 +219,7 @@ export function cssSettingsFor(options: JsbOptions): Settings | undefined {
       },
       atPrelude: { beforeSeparator: never(), afterSeparator: kept, separators: combinators },
       declaration,
-      gridDeclaration: { ...declaration, between: { break: 'never', preserve: true } },
+      gridDeclaration: { ...declaration, between: { wrap: 'never', preserve: true } },
       parens,
       map: isOn('selector_separator_newline', true)
         ? { afterOpen: always, beforeSeparator: never(), afterSeparator: always, beforeClose: always } : parens,

@@ -23,11 +23,11 @@ js-beautify's token handlers mix these together:
 |------------|--------------------------------------------|-----------------|
 | Facts      | "this is a list with items and separators" | language adapter |
 | Constraints| "no newline after `return`"                | language adapter |
-| Style      | "break after `{`, indent 2"                | user settings   |
+| Style      | "wrap after `{`, indent 2"                | user settings   |
 
-## Model: every token boundary is a possible break
+## Model: every token boundary is a possible wrap
 
-Fully broken, `add(one, multiply(two, three, four), five);` is:
+Fully wrapped, `add(one, multiply(two, three, four), five);` is:
 
     add(
       one
@@ -48,12 +48,14 @@ objects. What a line-based printer calls a line is a block (or part of one) whos
 `isMultiline` is false. Lists, binary expressions and method chains are all blocks;
 the last two just have no opener or closer.
 
-The tree says which boundaries may break. Settings choose which ones do.
+A **gap** is the place between two tokens. It wraps when it becomes a newline. A
+**wrap point** is a gap that may wrap. The tree says which gaps those are. Settings
+choose which ones do.
 
 **Tree properties** (from the language adapter; always beat style)
 
-- Token or block `breakBefore` / `breakAfter`: `allow`, `forbid`, or `require`
-- Block `breakInside`: `allow` or `forbid`; `forbid` covers nested blocks
+- Token or block `wrapBefore` / `wrapAfter`: `allow`, `forbid`, or `require`
+- Block `wrapInside`: `allow` or `forbid`; `forbid` covers nested blocks
 - Token or comment `sourceIndent`: if it starts a line, that line keeps exactly this
   indentation from the source, for code that is lined up by hand
 - Token `role`: `open`, `separator`, or `close`; decides which gap rule applies
@@ -61,7 +63,7 @@ The tree says which boundaries may break. Settings choose which ones do.
 **Settings**
 
 - `width`
-- `breakOrder`: `outermost`, or `lastFit` (js-beautify's order)
+- `wrapOrder`: `outermost`, or `lastFit` (js-beautify's order)
   - In `outermost`, a gap past the width limit is only chosen over an earlier one
     if its block contains the earlier one's block.
 - `maxBlankLines`
@@ -69,7 +71,7 @@ The tree says which boundaries may break. Settings choose which ones do.
 - For each block kind: `indent`, `indentMode` (`nested`, `shared` or `merged`), and a rule for each gap:
   `afterOpen`, `beforeSeparator`, `afterSeparator`, `beforeClose`, and `between`
   (neighbours with no separator, such as statements)
-- `minSeparators`: with fewer, a block does not break at its separators
+- `minSeparators`: with fewer, a block does not wrap at its separators
 
 | Rule       | Newline when                            |
 |------------|-----------------------------------------|
@@ -77,31 +79,35 @@ The tree says which boundaries may break. Settings choose which ones do.
 | `always`   | always                                  |
 | `fill`     | needed to fit, one gap at a time        |
 | `group`    | needed to fit, with the block's other `group` gaps |
-| `ifBroken` | some other gap in this block broke      |
-| `ifMultiline` | any gap in this block, or in a block inside it, broke |
+| `ifWrapped` | some other gap in this block wrapped      |
+| `ifMultiline` | any gap in this block, or in a block inside it, wrapped |
 
-Each gap also has `flat`: the text used when it does not break (`''` or `' '`).
+Each gap also has `flat`: the text used when it does not wrap (`''` or `' '`).
 
-A gap with `indent: false` breaks without indenting. With `indent: 'ifIndented'` it
-adds no indent either, but follows one that another break in the block adds, such
+A gap with `indent: false` wraps without indenting. With `indent: 'ifIndented'` it
+adds no indent either, but follows one that another wrap in the block adds, such
 as `{` on its own line. It does indent if there are comments in the gap.
-Otherwise it does not count as a break for the block's `ifBroken` and
-`alsoIfBroken` gaps, or for `breaksParent`: the brace has its own line in any
+Otherwise it does not count as a wrap for the block's `ifWrapped` and
+`alsoIfWrapped` gaps, or for `wrappedBubbles`: the brace has its own line in any
 case, which does not mean that the block had to wrap.
 
 A block's `before` and `after` styles apply to the gaps around it, where the
 parent has no rule of its own. With `beforeOverrides`, `before` applies even if
-the parent has one, unless that rule is `always`: the gap breaks in any case, so
-it keeps the parent's other settings, such as its indent. With `breaksParent`, a break in the block counts as one in
-its parent. A token's
-`spaceBefore: 'require'` keeps a space that the code needs, as in `1 .toFixed()`.
+the parent has one, unless that rule is `always`: the gap wraps in any case, so
+it keeps the parent's other settings, such as its indent.
 
-Each gap can also have `preserve`: break where the source did, and keep blank
-lines up to `maxBlankLines`. If one `group` gap breaks for any reason, including
-`preserve`, the block's other `group` gaps break too. So `group` + `preserve`
-means "one line, unless the source was not". `preserve: 'ifBroken'` keeps the
-source's newline only if another gap in the block breaks, as for a `)` on its own
-line. `alsoIfBroken` breaks a gap when any other gap in the block does, whatever
+With `wrappedBubbles`, a block that is wrapped makes its parent count as wrapped
+too. That goes on further out only if the parent has it as well.
+
+A token's `spaceBefore: 'require'` keeps a space that the code needs, as in
+`1 .toFixed()`.
+
+Each gap can also have `preserve`: wrap where the source did, and keep blank
+lines up to `maxBlankLines`. If one `group` gap wraps for any reason, including
+`preserve`, the block's other `group` gaps wrap too. So `group` + `preserve`
+means "one line, unless the source was not". `preserve: 'ifWrapped'` keeps the
+source's newline only if another gap in the block wraps, as for a `)` on its own
+line. `alsoIfWrapped` wraps a gap when any other gap in the block does, whatever
 its rule is.
 
 `empty` is the gap inside a block that holds nothing, such as `()`.
@@ -109,16 +115,16 @@ its rule is.
 `indentText` replaces the spaces of each indent, for tabs. `baseIndent` goes before
 every line that is not blank, and counts toward the width.
 
-`blankLines` is the least number of blank lines at a gap that breaks, such as one
+`blankLines` is the least number of blank lines at a gap that wraps, such as one
 between CSS rules.
 
-`alwaysIndent` makes a block add its indent even if none of its own gaps break.
+`alwaysIndent` makes a block add its indent even if none of its own gaps wrap.
 js-beautify does this inside `if (...)`, to set that code apart from the body.
 
 `onlyIfNextFits` is for gaps like the one after `=`: when a line is too long, skip
 this gap if what follows would not fit on a line of its own either, unless there
-is nothing else to break. Without it, `outermost` moves a long call to the line
-after `=` and then has to break the call as well.
+is nothing else to wrap. Without it, `outermost` moves a long call to the line
+after `=` and then has to wrap the call as well.
 
 **Comments** are attached to the token that follows them, and sit in the gap
 before it.
@@ -140,12 +146,12 @@ The types are in [index.ts](index.ts).
 | `print_newline`                             | `always`                         |
 | `set_wrap_point`                            | `fill`                           |
 | `allow_wrap_or_preserved_newline`           | `fill` + `preserve`              |
-| `multiline_frame` before `]`                | `ifBroken`                       |
+| `multiline_frame` before `]`                | `ifWrapped`                       |
 | `brace_preserve_inline` lookahead           | `group` + `preserve`             |
 | `operator_position`                         | `beforeSeparator` / `afterSeparator` |
 | `comma_first` (pops the printed comma)      | `beforeSeparator` / `afterSeparator` |
-| `remove_redundant_indentation` (after the fact) | a block adds its indent only if one of its own gaps broke |
-| `newline_restricted_tokens`                 | `breakAfter: 'forbid'` on the token |
+| `remove_redundant_indentation` (after the fact) | a block adds its indent only if one of its own gaps wrapped |
+| `newline_restricted_tokens`                 | `wrapAfter: 'forbid'` on the token |
 | HTML `wrap_attributes` force / aligned      | `always` + `indent` or a column  |
 | `raw` output, unknown tokens                | `Verbatim`                       |
 
@@ -155,15 +161,15 @@ block indent, operators and dots have tests; the rest are untested.
 ## Performance
 
 `js/test/node-layout-engine-compare.js time` times both JavaScript engines on the
-benchmark files. After a break, `fit` only measures again from the line where the
+benchmark files. After a wrap, `fit` only measures again from the line where the
 owning block starts, and stops once later gaps cannot change the choice. So time
 grows with file size, not with file size times the number of wraps.
 
-Every token boundary is a possible break in the input tree. But once settings are
-applied, most can never break. The engine joins the text across those, and keeps a
+Every token boundary is a possible wrap in the input tree. But once settings are
+applied, most can never wrap. The engine joins the text across those, and keeps a
 record (`Gap`) only for the rest: about 42% of boundaries in js-beautify's benchmark
 files at width 80, and 8-12% with no width limit. A boundary is joined if the tree
-forbids a break or the rule is `never` (or `fill`, with no width limit), nothing
+forbids a wrap or the rule is `never` (or `fill`, with no width limit), nothing
 such as `require` or `preserve` forces one, and there are no comments. This depends
 on the settings, so joined text cannot be reused with different ones.
 
@@ -175,7 +181,7 @@ Ideas for later:
 - **Smaller blocks.** Building the tree and collecting its garbage is now the largest
   cost, and grows on large files.
 
-Blocks remember their indent until a break changes one. The second fitting pass,
+Blocks remember their indent until a wrap changes one. The second fitting pass,
 which keeps repeated formatting stable, is skipped if it could not change anything.
 
 Tokenizing stays outside the engine.
@@ -195,7 +201,7 @@ indents, but not fitting.
 
 Checked against each project's docs or source in December 2026.
 
-| Engine        | Input                              | Where style lives        | Which break first   |
+| Engine        | Input                              | Where style lives        | Which gap wraps first |
 |---------------|------------------------------------|--------------------------|---------------------|
 | Prettier      | `Doc` commands (`group`, `fill`)   | code that builds the doc | outermost group     |
 | dprint-core   | print items, signals, conditions   | code that builds the items | last possible newline |
@@ -207,9 +213,9 @@ Checked against each project's docs or source in December 2026.
 
 - Match a chosen subset of js-beautify's wrapping tests, not its exact output.
 - TypeScript, no runtime dependencies.
-- Break order is a setting, not fixed in the engine.
+- Wrap order is a setting, not fixed in the engine.
 - Blocks own indent. A line's indent is the sum of its enclosing blocks' indents;
-  a block that never breaks adds nothing. Lines store no indent of their own.
+  a block that never wraps adds nothing. Lines store no indent of their own.
 - Tokens and blocks carry properties saying how they may be laid out.
 
 ## To do: columns
@@ -231,7 +237,7 @@ foo(alpha,          a = {
                     };
 ```
 
-To work out: padding uses up width, so it affects which gaps break, and a break
+To work out: padding uses up width, so it affects which gaps wrap, and a wrap
 can move a column. Widest-row columns also need a limit, so that one long row
 does not push every other row far to the right.
 
@@ -278,7 +284,7 @@ Their tags have to be allowed between any two tokens of the other languages, and
 inside one, as in `class="a {{b}}"`. Not designed yet.
 
 **Needed in this engine later:** settings for each language where they are now
-shared by the whole tree (`width`, `maxBlankLines`, `breakOrder`), and block kinds
+shared by the whole tree (`width`, `maxBlankLines`, `wrapOrder`), and block kinds
 that cannot clash, since CSS and JavaScript both have a "block".
 
 ## Not built yet

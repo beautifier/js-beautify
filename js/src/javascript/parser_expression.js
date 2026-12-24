@@ -191,7 +191,7 @@ class Expression {
     const parser = this.parser;
     const comma = parser.take(true, undefined, 'separator', this.is_declaration && this.assigned ? 'declaration' : 'comma');
     if (parser.options.comma_first && parser.at_word('function')) {
-      comma.breakBefore = 'require';
+      comma.wrapBefore = 'require';
     }
     this.push(comma, false);
     this.assigned = false;
@@ -236,14 +236,14 @@ class Expression {
       return;
     }
     const joins = /^[-+]/.test(text) && /^[-+]/.test(this.last); // `- -a` is not `--a`
-    this.push(this.parser.take(!this.glued || joins, this.break_before()), false, prefix_operators.has(text));
+    this.push(this.parser.take(!this.glued || joins, this.wrap_before()), false, prefix_operators.has(text));
   }
 
   add_colon() {
     const parser = this.parser;
     const colon = parser.take(false, 'forbid');
     if (!parser.at_text('{') || parser.options.brace_style !== 'expand' || parser.is_inline()) {
-      colon.breakAfter = 'forbid';
+      colon.wrapAfter = 'forbid';
     }
     if (this.is_statement) {
       this.label_end = parser.position;
@@ -266,10 +266,10 @@ class Expression {
 
   add_braces() {
     const kind = !this.is_class && this.is_object() ? 'object' : 'block';
-    const break_before = this.break_before_brace();
+    const wrap_before = this.wrap_before_brace();
     this.needs_body = false;
     this.is_method = this.last === ')';
-    this.push(this.parser.brace(kind, break_before, this.is_class), true);
+    this.push(this.parser.brace(kind, wrap_before, this.is_class), true);
     this.is_class = false;
   }
 
@@ -285,7 +285,7 @@ class Expression {
   }
 
   // `{` stays beside these even when braces are expanded.
-  break_before_brace() {
+  wrap_before_brace() {
     if (this.after_restricted || (this.previous && this.previous.type === TOKEN.EQUALS)) {
       return 'forbid';
     }
@@ -304,7 +304,7 @@ class Expression {
     const follows = this.is_operand || this.is_called(text);
     const spaced = (text === '(' && this.space_after_function()) || (!this.glued && !follows);
     const kind = text !== '[' ? 'call' : this.is_operand ? 'index' : 'array';
-    this.push(this.parser.bracket(kind, spaced, follows ? 'forbid' : this.break_before()), true);
+    this.push(this.parser.bracket(kind, spaced, follows ? 'forbid' : this.wrap_before()), true);
   }
 
   // Whether a bracket goes with what is before it, even if that is no operand.
@@ -314,7 +314,7 @@ class Expression {
     }
     const count = this.nodes.length;
     if (this.last === '*') { // `*[a]() {}` and `function*(`
-      return count === 1 || this.nodes[count - 1].breakBefore === 'forbid';
+      return count === 1 || this.nodes[count - 1].wrapBefore === 'forbid';
     }
     return text === '(' && count === 1 && this.names_method();
   }
@@ -371,9 +371,9 @@ class Expression {
     const is_function = text === 'function';
     // In `a, function() {}` outside brackets, the function gets a new line.
     const starts_line = is_function && this.is_statement && this.last === ',' && !this.parser.options.comma_first;
-    const break_before = starts_line ? 'require' : this.break_before();
+    const wrap_before = starts_line ? 'require' : this.wrap_before();
     const spaced = (!this.glued || is_function) && !this.is_tagged(token);
-    return type === TOKEN.START_TEMPLATE_STRING ? this.parser.template(spaced, break_before) : this.parser.take(spaced, break_before);
+    return type === TOKEN.START_TEMPLATE_STRING ? this.parser.template(spaced, wrap_before) : this.parser.take(spaced, wrap_before);
   }
 
   // Whether the token is the template string of a tagged one, with no space.
@@ -392,7 +392,7 @@ class Expression {
       (name_words.has(text) && (this.previous !== undefined || this.context !== 'property'));
   }
 
-  break_before() {
+  wrap_before() {
     return this.after_restricted ? 'forbid' : undefined;
   }
 }

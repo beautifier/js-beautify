@@ -1,7 +1,7 @@
 /*jshint esversion: 11, node: true */
 
 // An alternative to beautifier.js: tokenize, parse to a tree, then let
-// layout/index.ts decide where lines break. Experimental; see index.js.
+// layout/index.ts decide where lines wrap. Experimental; see index.js.
 
 'use strict';
 
@@ -21,16 +21,16 @@ function check_supported(options) {
 function create_settings(options, first_indent = '') {
   const preserve = options.preserve_newlines;
   const indent_text = options.indent_with_tabs ? options.indent_char : options.indent_char.repeat(options.indent_size);
-  const never = (flat = '') => ({ break: 'never', flat });
-  const always = (flat = ' ') => ({ break: 'always', flat, preserve });
-  const fill = (flat = '') => ({ break: 'fill', flat, preserve });
+  const never = (flat = '') => ({ wrap: 'never', flat });
+  const always = (flat = ' ') => ({ wrap: 'always', flat, preserve });
+  const fill = (flat = '') => ({ wrap: 'fill', flat, preserve });
   const comma = options.comma_first ? { before: fill(), after: never(' ') } : { before: never(), after: fill(' ') };
   const declaration = options.comma_first ? { before: always(''), after: never(' ') } : { before: never(), after: always() };
   const position = options.operator_position;
   const unindent = options.unindent_chained_methods ? { indent: false } : {};
   const call_dot = options.break_chained_methods ? always('') : fill();
   const before = {
-    break: options.brace_style === 'expand' ? 'always' : 'never',
+    wrap: options.brace_style === 'expand' ? 'always' : 'never',
     flat: ' ',
     preserve: ['expand', 'none'].includes(options.brace_style) && preserve,
     indent: 'ifIndented'
@@ -39,7 +39,7 @@ function create_settings(options, first_indent = '') {
   const separators = {
     comma,
     // A function gets its own line once the list has another newline.
-    functionComma: options.comma_first ? { before: { ...comma.before, alsoIfBroken: true }, after: comma.after } : { before: comma.before, after: { ...comma.after, alsoIfBroken: true } },
+    functionComma: options.comma_first ? { before: { ...comma.before, alsoIfWrapped: true }, after: comma.after } : { before: comma.before, after: { ...comma.after, alsoIfWrapped: true } },
     declaration,
     declarationWord: { after: fill(' ') },
     semicolon: { before: never(), after: never(' ') },
@@ -60,14 +60,14 @@ function create_settings(options, first_indent = '') {
     beforeSeparator: comma.before,
     afterSeparator: comma.after,
     separators,
-    beforeClose: { ...never(inside), preserve: preserve && 'ifBroken' }
+    beforeClose: { ...never(inside), preserve: preserve && 'ifWrapped' }
   };
   const empty = { ...never(), preserve };
-  // With keep_array_indentation, arrays only break where the source does.
-  const array = options.keep_array_indentation ? { ...list, afterOpen: { ...list.afterOpen, preserve: true }, beforeClose: { ...never(inside), preserve: true } } : { ...list, beforeClose: { break: 'ifBroken', flat: inside, preserve: preserve && 'ifBroken' } };
+  // With keep_array_indentation, arrays only wrap where the source does.
+  const array = options.keep_array_indentation ? { ...list, afterOpen: { ...list.afterOpen, preserve: true }, beforeClose: { ...never(inside), preserve: true } } : { ...list, beforeClose: { wrap: 'ifWrapped', flat: inside, preserve: preserve && 'ifWrapped' } };
   const beforeOverrides = options.brace_style === 'expand';
   const block = { empty, before, beforeOverrides, afterOpen: always(''), between: always(), beforeClose: always('') };
-  const unless_multiline = { break: 'ifMultiline', flat: ' ' };
+  const unless_multiline = { wrap: 'ifMultiline', flat: ' ' };
   const inline = {
     empty,
     before: never(' '),
@@ -83,7 +83,7 @@ function create_settings(options, first_indent = '') {
     baseIndent: options.indent_level > 0 ? indent_text.repeat(options.indent_level) : first_indent,
     maxBlankLines: Math.max(options.max_preserve_newlines - 1, 0),
     indentBlankLines: options.indent_empty_lines,
-    breakOrder: 'lastFit',
+    wrapOrder: 'lastFit',
     styles: {
       root: { between: always(), beforeClose: { ...never(), preserve } },
       block,
@@ -93,7 +93,7 @@ function create_settings(options, first_indent = '') {
         before,
         beforeOverrides,
         afterOpen: always(''),
-        between: { break: 'always', preserve },
+        between: { wrap: 'always', preserve },
         beforeSeparator: declaration.before,
         afterSeparator: declaration.after,
         beforeClose: always('')
@@ -112,10 +112,10 @@ function create_settings(options, first_indent = '') {
       caseWithBlock: { between: always(), indent: 0 },
       caseLabel: { separators },
       property: { separators },
-      item: { separators, indentMode: 'merged', breaksParent: true },
+      item: { separators, indentMode: 'merged', wrappedBubbles: true },
       bodyStatement: { separators, indentMode: 'merged' },
-      clause: { between: { break: 'fill', preserve } },
-      if: { indent: 0, between: { break: 'never', flat: ' ', preserve } },
+      clause: { between: { wrap: 'fill', preserve } },
+      if: { indent: 0, between: { wrap: 'never', flat: ' ', preserve } },
       doLoop: { indent: 0, between: fill(' ') }
     }
   };

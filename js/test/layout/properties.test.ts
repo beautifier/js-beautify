@@ -42,17 +42,17 @@ function randomSource({ random, pick }: Random): string {
 
 function randomSettings({ random, pick }: Random): Settings {
   const gap = (flat: '' | ' '): GapStyle => ({
-    break: pick<Rule>(['never', 'always', 'fill', 'group', 'ifBroken', 'ifMultiline']), flat, preserve: pick([true, false, false, 'ifBroken']), alsoIfBroken: random() < 0.1, indent: pick([true, true, true, true, true, true, true, true, false, 'ifIndented']), onlyIfNextFits: random() < 0.2,
+    wrap: pick<Rule>(['never', 'always', 'fill', 'group', 'ifWrapped', 'ifMultiline']), flat, preserve: pick([true, false, false, 'ifWrapped']), alsoIfWrapped: random() < 0.1, indent: pick([true, true, true, true, true, true, true, true, false, 'ifIndented']), onlyIfNextFits: random() < 0.2,
     blankLines: random() < 0.1 ? 1 : undefined,
   });
   const style = (flat: '' | ' '): BlockStyle => ({
     indentMode: pick(['nested', 'shared', 'merged']),
-    beforeOverrides: random() < 0.05, breaksParent: random() < 0.1, alwaysIndent: random() < 0.1, minSeparators: pick([0, 2]), before: random() < 0.1 ? gap(' ') : undefined, after: random() < 0.1 ? gap(' ') : undefined,
+    beforeOverrides: random() < 0.05, wrappedBubbles: random() < 0.1, alwaysIndent: random() < 0.1, minSeparators: pick([0, 2]), before: random() < 0.1 ? gap(' ') : undefined, after: random() < 0.1 ? gap(' ') : undefined,
     afterOpen: gap(''), beforeSeparator: gap(flat), afterSeparator: gap(' '), beforeClose: gap(''),
   });
   return {
     width: pick([10, 25, 40, 80]), indent: pick([2, 4]), maxBlankLines: pick([0, 1]),
-    breakOrder: pick(['outermost', 'lastFit']),
+    wrapOrder: pick(['outermost', 'lastFit']),
     styles: {
       root: { between: gap(' '), beforeClose: gap('') },
       call: style(''), object: style(''), array: style(''), binary: style(' '), chain: style(''),
@@ -82,7 +82,7 @@ test('formatting twice gives the same result as once', () => {
     const source = randomSource(random);
     const settings = randomSettings(random);
     settings.indentBlankLines = seed % 3 === 0;
-    // Not with a width as well: the first run picks breaks using its own indents,
+    // Not with a width as well: the first run picks wraps using its own indents,
     // and the second is held to the result, so it can need others.
     const keepIndent = seed % 4 === 0;
     if (keepIndent) settings.width = Infinity;

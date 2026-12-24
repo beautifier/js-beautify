@@ -5,8 +5,8 @@ output, and a test checks them.
 
 | Page | Compares |
 |------|----------|
-| [Width and break order](width-and-break-order.md) | line widths, `outermost` and `lastFit`, breaking after `=` |
-| [Gap rules](gap-rules.md) | `never`, `always`, `fill`, `group`, `ifBroken`, `ifMultiline` |
+| [Width and wrap order](width-and-wrap-order.md) | line widths, `outermost` and `lastFit`, wrapping after `=` |
+| [Gap rules](gap-rules.md) | `never`, `always`, `fill`, `group`, `ifWrapped`, `ifMultiline` |
 | [Separators and closers](separators-and-closers.md) | comma last and first, operators, method chains, where `)` goes |
 | [Indents](indents.md) | `nested`, `shared`, `merged`, `alwaysIndent`, `indent: false` |
 | [Newlines from the source](newlines.md) | `preserve`, `maxBlankLines`, `blankLines` |
@@ -21,7 +21,7 @@ output, and a test checks them.
 - **Source** comes once, followed by the settings that all its variants share.
 - **Each variant** shows only the settings it changes. They merge into the shared ones.
 - **Settings left out** are `width` 80, `indent` 4, `maxBlankLines` 1 and
-  `breakOrder` `outermost`. A gap with no rule never breaks.
+  `wrapOrder` `outermost`. A gap with no rule never wraps.
 
 The sources are JavaScript-like. A small test parser turns them into these blocks:
 `call`, `object`, `array`, `binary` (operators), `chain` (dots), `statement` and
