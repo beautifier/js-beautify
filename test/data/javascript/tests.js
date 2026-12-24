@@ -315,6 +315,11 @@ exports.test_data = {
       tests: [{
         comment: 'Issue #2141: unescape_strings must not unescape \\\\u2028/\\\\u2029, which would put a raw line terminator inside the string',
         unchanged: 'i.exports = "\\\\t\\\\n\\\\x0B\\\\f\\\\r \\\\u2028\\\\u2029"'
+      }, {
+        comment: 'characters above U+FFFF, including one that ends in the code of a quote',
+        fragment: true,
+        input: 'x = "\\\\u{1F600}\\\\u{1D4AA}\\\\u{10022}\\\\u{10FFFF}";',
+        output: "x = \"' + unicode_char(0x1F600) + '' + unicode_char(0x1D4AA) + '' + unicode_char(0x10022) + '' + unicode_char(0x10FFFF) + '\";"
       }]
     }, {
       name: "Line and paragraph separators in strings",

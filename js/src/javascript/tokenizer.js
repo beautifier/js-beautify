@@ -562,10 +562,10 @@ function unescape_string(s, delimiter) {
       } else if (escaped > 0x10FFFF) {
         // If the escape sequence is out of bounds, keep the original sequence and continue conversion
         out += '\\' + matched[0];
-      } else if (keep_escaped.indexOf(String.fromCharCode(escaped)) !== -1) {
-        out += '\\' + String.fromCharCode(escaped);
+      } else if (keep_escaped.indexOf(String.fromCodePoint(escaped)) !== -1) {
+        out += '\\' + String.fromCodePoint(escaped);
       } else {
-        out += String.fromCharCode(escaped);
+        out += String.fromCodePoint(escaped);
       }
     }
   }
