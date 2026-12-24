@@ -129,7 +129,15 @@ class TestPacker(unittest.TestCase):
 
         # A string table that isn't at the start of the unpacked code.
         table = packed("||", payload='x();var _s=["b","c"];d(_s[0],_s[1])')
-        check("y();" + table + ";z()", 'y();d("b","c");z()')
+        check("y();" + table + ";z()", 'y();x();d("b","c");z()')
+        # The code before the table can use it too.
+        table = packed(
+            "||", payload='function f(){d(_s[0])}var _s=["long","c"];f(_s[1])'
+        )
+        check(table, 'function f(){d("long")}f("c")')
+        # An index past the end of the table is kept as it is.
+        table = packed("||", payload='var _s=["b","c"];d(_s[1],_s[2])')
+        check(table, 'd("c",_s[2])')
 
         self.assertRaises(UnpackingError, unpack, broken)
         self.assertRaises(UnpackingError, unpack, broken + "\n" + broken)
