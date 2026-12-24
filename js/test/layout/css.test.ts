@@ -49,6 +49,12 @@ test('every CSS token survives', () => {
   }
 });
 
+test('CSS operators of two characters stay whole', () => {
+  assert.equal(format('@media (a) and width >= 600px{}', {}), '@media (a) and width >= 600px {}');
+  assert.equal(format('a[b~="c"]~d{}', {}), 'a[b~="c"]~d {}');
+  assert.equal(format('@if $a == 1{}', {}), '@if $a == 1 {}');
+});
+
 // `and (` and `a [b]` mean something else without the space.
 test('no space before a bracket is lost in CSS', () => {
   const isSpaced = (source: string) => tokenizeCss(source)
@@ -81,5 +87,5 @@ test('formatting CSS twice gives the same result as once', () => {
 // - unfinished input, such as `a:not\`; and a newline at the end of empty input
 test('matches js-beautify on CSS', () => {
   const same = supported.filter(c => format(c.input, c.options) === c.expected).length;
-  assert.ok(same >= 1390, `${same} of ${supported.length} match`); // of 1653
+  assert.ok(same >= 1437, `${same} of ${supported.length} match`); // of 1653
 });

@@ -13,7 +13,7 @@ const pattern = new RegExp([
   /(?<string>"(?:\\[^]|[^"\\])*"?|'(?:\\[^]|[^'\\])*'?)/,
   /(?<url>url\(\s*[^\s"')][^)]*\)?)/,
   /(?<word>(?:\\[^]|[#@]\{[^}]*\}|[^\s{}();:,>+~=[\]"'!/\\])+)/,
-  /(?<other>=<|[^])/,
+  /(?<other>[~>=]=|=<|[^])/,
 ].map(r => r.source).join('|'), 'g');
 
 // The end of the input is an empty token, which holds any comments before it.
@@ -119,7 +119,7 @@ export function parseCss(source: string): Block {
         inValue = true;
       } else if (['>', '+', '~'].includes(text) && context !== 'item' && !inValue) {
         nodes.push(take({ role: 'separator', kind: 'combinator' }));
-      } else if (text === '=') {
+      } else if (text === '=' || text === '~=') {
         nodes.push(take({ spaceBefore: false }));
         glued = true;
       } else {
