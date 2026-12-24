@@ -96,6 +96,20 @@ describe('layout engine', function() {
     check('if(a){}/2;y=1/.test(b)', 'if (a) {}\n/2;y=1/.test(b)');
   });
 
+  it('keeps a TypeScript "!" with the operand before it', () => {
+    for (const code of ['a = b! / 2;', 'a = b()!.c;', 'b![0]!(c!);', 'a = b! + c! || d!;', 'a = b! as T;', 'let x!: T;', 'b! = 1;', 'x = b!!;', 'a = b!;\nc();']) {
+      check_twice(code, code);
+    }
+    check_twice('a = b!\nc()', 'a = b!\nc()');
+    check_twice('a = b ! / 2;', 'a = b! / 2;');
+  });
+
+  it('starts an operand at "!" after a word or bracket that is not one', () => {
+    for (const code of ['x = void!/["]/.test(y);', 'x = void !a;', 'for await (const x of y) !/["]/.test(x) && z();', 'if (a) !b;', 'x = a && !b;']) {
+      check_twice(code, code);
+    }
+  });
+
   it('starts a statement at "!" or "~" on a new line', () => {
     check('a\n!b', 'a\n!b');
     check('a\n~b', 'a\n~b');

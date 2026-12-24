@@ -20,6 +20,11 @@
       },
       {
         "options": {},
+        "input": "x = y\n/* a */ !/[\"]/.test(z);",
+        "output": "x = y\n/* a */ !/[\"]/.test(z);"
+      },
+      {
+        "options": {},
         "input": "a;/**\n* javadoc\n*/b;",
         "output": "a;\n/**\n * javadoc\n */ b;"
       },
