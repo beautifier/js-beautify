@@ -127,6 +127,12 @@ describe('layout engine', function() {
     check('a;\n\n{ b; }', 'a;\n\n{\n    b;\n}', { brace_style: 'expand' });
   });
 
+  it('keeps an object beside the word before it if a newline would end the statement', () => {
+    for (const word of ['return', 'throw', 'yield']) {
+      check(`${word} {a};`, `${word} {\n    a\n};`, { brace_style: 'expand' });
+    }
+  });
+
   it('does not move a function to its own line because of an expanded brace', () => {
     check('test("a", function() { b(); });', 'test("a", function()\n{\n    b();\n});', { brace_style: 'expand' });
   });

@@ -765,7 +765,7 @@ function parse(tokenizer, options, has_preserved) {
           (!previous || previous.type === TOKEN.EQUALS || previous.type === TOKEN.OPERATOR || after_restricted || last === 'default')));
         // `{` stays beside these even when braces are expanded.
         let brace_break;
-        if ((previous && previous.type === TOKEN.EQUALS) || last === 'return' || last === 'throw') {
+        if ((previous && previous.type === TOKEN.EQUALS) || after_restricted) {
           brace_break = 'forbid';
         } else if (context === 'item' && !previous) {
           const after_comma = tokens[start - 1].text === ',';
