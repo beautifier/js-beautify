@@ -615,10 +615,10 @@ class Tokenizer(BaseTokenizer):
             resulting_string += next
 
         if has_char_escapes and self._options.unescape_strings:
-            resulting_string = self.unescape_string(resulting_string)
+            resulting_string = self.unescape_string(resulting_string, delimiter)
         return re.sub(all_string_line_breaks, "\n", resulting_string)
 
-    def unescape_string(self, s):
+    def unescape_string(self, s, delimiter):
         # You think that a regex would work for this
         # return s.replace(/\\x([0-9a-f]{2})/gi, function(match, val) {
         #         return String.fromCharCode(parseInt(val, 16));
@@ -626,6 +626,9 @@ class Tokenizer(BaseTokenizer):
         # However, dealing with '\xff', '\\xff', '\\\xff' makes this more fun.
         out = ""
         escaped = 0
+
+        # quotes and backslash, and the characters that can end the text of a template string
+        keep_escaped = "\"'\\`${" if delimiter == "`" else "\"'\\"
 
         input_scan = InputScanner(s)
         matched = None
@@ -676,8 +679,7 @@ class Tokenizer(BaseTokenizer):
             elif escaped > 0x10FFFF:
                 # If the escape sequence is out of bounds, keep the original sequence and continue conversion
                 out += "\\" + matched.group(0)
-            elif escaped == 0x22 or escaped == 0x27 or escaped == 0x5C:
-                # single-quote, apostrophe, backslash - escape these
+            elif chr(escaped) in keep_escaped:
                 out += "\\" + chr(escaped)
             else:
                 out += chr(escaped)

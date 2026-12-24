@@ -376,6 +376,7 @@ Beautifier.prototype.print_name = function(token) {
     }
     this.print_source(token, last);
     this._output.space_before_token = true;
+    this.preserve_grid_row();
   } else {
     this.print_token(token);
     this.preserve_grid_row();
@@ -440,7 +441,8 @@ Beautifier.prototype.handle_block_open = function(token) {
     var line = this._output.just_added_newline() ? this._output.previous_line : this._output.current_line;
     var line_start = line && line.item(0);
     if (line_start !== '{' && line_start !== '}') {
-      this._output.ensure_empty_line_above('/', ',');
+      // comments and the other selectors of the rule stay attached to it
+      this._output.ensure_empty_line_above(/^\/[*\/]/, ',');
     }
   }
 
@@ -739,7 +741,7 @@ Beautifier.prototype.handle_word = function(token) {
 
 // Grid templates have one row on each line
 Beautifier.prototype.preserve_grid_row = function() {
-  if (this._insideNonSemiColonValues && this._tokens.peek().full_whitespace_before.charAt(0) === '\n') {
+  if (this._insideNonSemiColonValues && /\n/.test(this._tokens.peek().full_whitespace_before)) {
     this._output.add_new_line();
   }
 };

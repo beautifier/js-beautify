@@ -2367,6 +2367,13 @@ exports.test_data = {
         '<p>e</p>'
       ]
     }, {
+      comment: 'a tag name can not start with a digit or "=", so this "<" is text',
+      unchanged: '<p>1<2</p>'
+    }, {
+      unchanged: '<p>I <3</p>'
+    }, {
+      unchanged: '<p>x<=1</p>'
+    }, {
       input: '<div><p>1 < 2 and 3 > 2</p><p>next</p></div>',
       output: [
         '<div>',
@@ -5528,6 +5535,19 @@ exports.test_data = {
       comment: 'unquoted value',
       fragment: true,
       unchanged: '<img src=a />'
+    }]
+  }, {
+    name: "Slash at the end of an unquoted attribute value",
+    description: "A slash written directly after an unquoted value is part of the value",
+    template: "^^^ $$$",
+    tests: [{
+      unchanged: '<a href=/docs/>Docs</a>'
+    }, {
+      unchanged: '<a href=https://example.com/>Example</a>'
+    }, {
+      fragment: true,
+      input: '<img   src=/img/a/>',
+      output: '<img src=/img/a/>'
     }]
   }, {
     name: "space_before_self_closing_tag true",

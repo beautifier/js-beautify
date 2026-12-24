@@ -376,10 +376,13 @@ Beautifier.prototype._handle_tag_close = function(printer, raw_token, last_tag_t
   last_tag_token.tag_complete = true;
 
   printer.set_space_before_token(raw_token.newlines || raw_token.whitespace_before !== '', true);
+  // In "<a href=/docs/>" the slash ends the unquoted value, so nothing may be put before it.
+  var is_slash_in_value = raw_token.text === '/>' && !raw_token.newlines && raw_token.whitespace_before === '' &&
+    this._is_after_unquoted_value(raw_token);
   if (last_tag_token.is_unformatted) {
     printer.add_raw_token(raw_token);
   } else {
-    if (last_tag_token.tag_start_char === '<') {
+    if (last_tag_token.tag_start_char === '<' && !is_slash_in_value) {
       printer.set_space_before_token(raw_token.text[0] === '/' && this._should_space_before_self_closing(raw_token), true); // space before />, no space before >
       // Add newline before tag closing bracket:
       // 1. add newline only if 'force_expand_multiline' or 'element-brace-style=end-expand' is specified
@@ -417,6 +420,10 @@ Beautifier.prototype._should_space_before_self_closing = function(raw_token) {
   }
   // An unquoted attribute value must keep the space, otherwise the slash
   // would become part of the value: <img src=a /> must not become <img src=a/>
+  return this._is_after_unquoted_value(raw_token);
+};
+
+Beautifier.prototype._is_after_unquoted_value = function(raw_token) {
   var previous = raw_token.previous;
   return !!(previous && previous.type === TOKEN.VALUE &&
     previous.previous && previous.previous.type === TOKEN.EQUALS &&

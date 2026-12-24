@@ -471,18 +471,25 @@ Beautifier.prototype.print_token = function(current_token) {
     this._output.just_added_newline()) {
     if (this._output.previous_line.last() === ',') {
       var popped = this._output.previous_line.pop();
-      // if the comma was already at the start of the line,
-      // pull back onto that line and reprint the indentation
-      if (this._output.previous_line.is_empty()) {
+      if (this._output.previous_line.is_preserved_indent()) {
+        // the comma was already at the start of the line with its original indentation,
+        // put it back and continue on that line
         this._output.previous_line.push(popped);
         this._output.trim(true);
-        this._output.current_line.pop();
-        this._output.trim();
-      }
+      } else {
+        // if the comma was already at the start of the line,
+        // pull back onto that line and reprint the indentation
+        if (this._output.previous_line.is_empty()) {
+          this._output.previous_line.push(popped);
+          this._output.trim(true);
+          this._output.current_line.pop();
+          this._output.trim();
+        }
 
-      // add the comma in front of the next token
-      this.print_token_line_indentation(current_token);
-      this._output.add_token(',');
+        // add the comma in front of the next token
+        this.print_token_line_indentation(current_token);
+        this._output.add_token(',');
+      }
       this._output.space_before_token = true;
     }
   }
@@ -547,7 +554,7 @@ Beautifier.prototype.start_of_statement = function(current_token) {
   start = start || (this._flags.last_token.type === TOKEN.END_EXPR && (this._previous_flags.mode === MODE.ForInitializer || this._previous_flags.mode === MODE.Conditional));
   start = start || (this._flags.last_token.type === TOKEN.WORD && this._flags.mode === MODE.BlockStatement &&
     !this._flags.in_case &&
-    !(current_token.text === '--' || current_token.text === '++' || (current_token.text === '!' && has_newline_before(current_token))) &&
+    !(current_token.text === '--' || current_token.text === '++' || (in_array(current_token.text, ['!', '~']) && has_newline_before(current_token))) &&
     this._last_last_text !== 'function' &&
     current_token.type !== TOKEN.WORD && current_token.type !== TOKEN.RESERVED);
   start = start || (this._flags.mode === MODE.ObjectLiteral && (
@@ -1262,7 +1269,7 @@ Beautifier.prototype.handle_operator = function(current_token) {
 
   if (this.start_of_statement(current_token)) {
     // The conditional starts the statement if appropriate.
-  } else if (current_token.text === '!' && has_newline_before(current_token) && !is_expression(this._flags.mode) && !is_array(this._flags.mode) &&
+  } else if (in_array(current_token.text, ['!', '~']) && has_newline_before(current_token) && !is_expression(this._flags.mode) && !is_array(this._flags.mode) &&
     (this._flags.last_token.type !== TOKEN.OPERATOR || in_array(this._flags.last_token.text, ['--', '++'])) &&
     this._flags.last_token.type !== TOKEN.EQUALS) {
     // A prefix-only operator cannot continue the preceding expression.
@@ -1405,7 +1412,7 @@ Beautifier.prototype.handle_operator = function(current_token) {
 
     // http://www.ecma-international.org/ecma-262/5.1/#sec-7.9.1
     // if there is a newline between -- or ++ and anything else we should preserve it.
-    if (current_token.newlines && (current_token.text === '--' || current_token.text === '++' || current_token.text === '~')) {
+    if (current_token.newlines && (current_token.text === '--' || current_token.text === '++')) {
       var new_line_needed = reserved_array(this._flags.last_token, special_words) && current_token.newlines;
       if (new_line_needed && (this._previous_flags.if_block || this._previous_flags.else_block)) {
         this.restore_mode();

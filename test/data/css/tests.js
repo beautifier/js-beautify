@@ -1942,6 +1942,34 @@ exports.test_data = {
         ]
       }]
     }, {
+      name: "Issue #2214 with newline_between_rules",
+      description: "",
+      options: [
+        { name: "newline_between_rules", value: "true" }
+      ],
+      tests: [{
+        comment: "a row that starts with \"/\" is not a comment above the next rule",
+        input: [
+          'a {',
+          '    grid: "x"',
+          '        / 1fr;',
+          '    &:hover {',
+          '        color: red;',
+          '    }',
+          '}'
+        ],
+        output: [
+          'a {',
+          '    grid: "x"',
+          '        / 1fr;',
+          '',
+          '    &:hover {',
+          '        color: red;',
+          '    }',
+          '}'
+        ]
+      }]
+    }, {
       name: "Issue #2214 with brace_style expand",
       description: "",
       options: [
@@ -3000,6 +3028,10 @@ exports.test_data = {
         comment: 'Any property that ends in grid-template is formatted as a grid',
         input: 'a{my-grid-template:b\nc}',
         output: 'a {\n    my-grid-template: b\n        c\n}'
+      }, {
+        comment: 'A grid row ending in a space before a line break keeps the line break',
+        input: 'a{grid-template-areas:$a \n"b c"}',
+        output: 'a {\n    grid-template-areas: $a\n        "b c"\n}'
       }, {
         comment: 'Lines after "[" and before "]" are joined',
         input: '$a: [\nb,\nc\n];',
