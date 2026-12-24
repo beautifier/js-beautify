@@ -64,7 +64,11 @@ def set_file_editorconfig_opts(filename, js_options):
             js_options.indent_with_tabs = False
 
         if _ecoptions.get("indent_size"):
-            js_options.indent_size = int(_ecoptions["indent_size"])
+            # "tab" with no tab_width: use the default size, as the JavaScript CLI does
+            if _ecoptions["indent_size"] == "tab":
+                js_options.indent_size = 4
+            else:
+                js_options.indent_size = int(_ecoptions["indent_size"])
 
         if _ecoptions.get("max_line_length"):
             if _ecoptions.get("max_line_length") == "off":
