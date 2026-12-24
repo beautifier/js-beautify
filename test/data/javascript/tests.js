@@ -4704,6 +4704,35 @@ exports.test_data = {
           ]
         },
         {
+          comment: "an object literal directly in a case is not a block",
+          unchanged: [
+            'function* f(x) {',
+            '    switch (x) {',
+            '        case 0:',
+            '            return {',
+            '                a: 1,',
+            '                b: 2',
+            '            };',
+            '        case 1:',
+            '            throw {',
+            '                a,',
+            '                b,',
+            '                c: 3',
+            '            };',
+            '        default:',
+            '            yield {',
+            '                a: 1,',
+            '                b: 2',
+            '            };',
+            '            await {',
+            '                a: 1,',
+            '                b: 2',
+            '            };',
+            '    }',
+            '}'
+          ]
+        },
+        {
           comment: "Issue #1683 - switch-case wrong indentation",
           input: 'switch (x) { case 0: if (y == z) { a(); } else { b(); } case 1: c(); }',
           output: [
