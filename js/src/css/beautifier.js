@@ -617,7 +617,7 @@ Beautifier.prototype.handle_paren_open = function(token) {
     this._output.add_new_line();
     this._insideScssMap = true;
   } else {
-    this.skip_whitespace(false);
+    this.skip_whitespace(this._options.preserve_newlines);
     this._parenLevel++;
     this.indent();
   }
@@ -627,6 +627,9 @@ Beautifier.prototype.handle_paren_close = function(token) {
   if (this._parenLevel) {
     this._parenLevel--;
     this.outdent();
+    if (this._options.preserve_newlines && token.newlines) {
+      this._output.add_new_line();
+    }
     this.print_token(token);
     this.preserve_grid_row_after_group();
   } else if (this._insideScssMap) {

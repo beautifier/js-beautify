@@ -38,6 +38,40 @@ exports.test_data = {
     { name: "space_around_selector_separator", value: "false" }
   ],
   groups: [{
+      name: "Preserve line breaks inside CSS function values",
+      options: [
+        { name: "preserve_newlines", value: "true" },
+        { name: "brace_style", value: "'expand'" }
+      ],
+      tests: [{
+        input: [
+          ':root',
+          '{',
+          '    --size: calc(',
+          '        max(var(--foo),',
+          '            var(--bar)',
+          '        ) + var(--padding) * 2);',
+          '}'
+        ],
+        output: [
+          ':root',
+          '{',
+          '    --size: calc(',
+          '            max(var(--foo),',
+          '                var(--bar)',
+          '            ) + var(--padding) * 2);',
+          '}'
+        ]
+      }, {
+        input: ':root { --size: calc(max(var(--foo), var(--bar))); }',
+        output: [
+          ':root',
+          '{',
+          '    --size: calc(max(var(--foo), var(--bar)));',
+          '}'
+        ]
+      }]
+    }, {
       name: "End With Newline",
       description: "",
       matrix: [{

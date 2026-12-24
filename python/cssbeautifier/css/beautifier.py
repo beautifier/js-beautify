@@ -586,7 +586,7 @@ class Beautifier:
             self._output.add_new_line()
             self._insideScssMap = True
         else:
-            self.skip_whitespace(False)
+            self.skip_whitespace(self._options.preserve_newlines)
             self._parenLevel += 1
             self.indent()
 
@@ -594,6 +594,8 @@ class Beautifier:
         if self._parenLevel:
             self._parenLevel -= 1
             self.outdent()
+            if self._options.preserve_newlines and token.newlines:
+                self._output.add_new_line()
             self.print_token(token)
             self.preserve_grid_row_after_group()
         elif self._insideScssMap:
