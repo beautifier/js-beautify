@@ -55,6 +55,25 @@ test('CSS operators of two characters stay whole', () => {
   assert.equal(format('@if $a == 1{}', {}), '@if $a == 1 {}');
 });
 
+test('CSS is split as in js-beautify', () => {
+  // A nested interpolation, or a "}" in a string inside one, does not end it.
+  assert.equal(format('a{b:#{"}"};c:d}', {}), 'a {\n    b: #{"}"};\n    c: d\n}');
+  assert.equal(format('a{b:#{f(#{$c})};c:d}', {}), 'a {\n    b: #{f(#{$c})};\n    c: d\n}');
+  // An unfinished string or url ends with its line.
+  assert.equal(format('a{b:"c\nd}', {}), 'a {\n    b: "c\n        d\n}');
+  assert.equal(format('a{b:url(  c;d  )}', {}), 'a {\n    b: url(c;d)\n}');
+  assert.equal(format('a{b:url(c//d\ne}', {}), 'a {\n    b: url(c//d\n        e\n}');
+  // No spaces around the operators of an attribute.
+  assert.equal(format('a[b |= "c"][d $="e"]{}', {}), 'a[b|="c"][d$="e"] {}');
+});
+
+test('broken CSS does not stop the trial', () => {
+  assert.doesNotThrow(() => format('(~$x):[$x~=@{', {}));
+  assert.doesNotThrow(() => format('(@media grid:["t"/{){url(@y', {}));
+  assert.equal(format('a).b({c', {}), 'a).b({\n    c');
+  for (const input of [';', ':', ',', '}', ')', ']', '=', '!', 'url(>=']) assert.equal(format(input, {}), input);
+});
+
 // `and (` and `a [b]` mean something else without the space.
 test('no space before a bracket is lost in CSS', () => {
   const isSpaced = (source: string) => tokenizeCss(source)
@@ -75,7 +94,7 @@ test('formatting CSS twice gives the same result as once', () => {
 
 // A minimum, so that new CSS cases do not have to match. Raise it when more do.
 // The known misses are:
-// - operators such as `<=` and `|=`, which js-beautify spaces by where they are
+// - `>=` and `<=` in parentheses, which always get spaces
 // - lines kept in `grid`, Less rulesets as arguments, and commas in `[ ]`
 // - selectors with a selector_separator other than a newline
 // - js-beautify indents everything as far as the first line of the input
@@ -87,5 +106,5 @@ test('formatting CSS twice gives the same result as once', () => {
 // - unfinished input, such as `a:not\`; and a newline at the end of empty input
 test('matches js-beautify on CSS', () => {
   const same = supported.filter(c => format(c.input, c.options) === c.expected).length;
-  assert.ok(same >= 1437, `${same} of ${supported.length} match`); // of 1653
+  assert.ok(same >= 1490, `${same} of ${supported.length} match`); // of 1653
 });

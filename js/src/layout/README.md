@@ -184,7 +184,8 @@ Tokenizing stays outside the engine.
 
 `js/test/layout/css-adapter.ts` lays out CSS, with some Less and Sass, using the
 same engine. Only its test uses it. It matches js-beautify on most of the generated
-CSS cases; `css.test.ts` lists what it misses. It still has a tokenizer of its own.
+CSS cases; `css.test.ts` lists what it misses. It reads tokens with
+`js/src/css/tokenizer.js`.
 CSS needed three additions to the engine, none of them about CSS: `blankLines`, the
 `after` style, and keeping blank lines around a comment that is alone in a block.
 CSS cases do not wrap long lines, so they test newlines, blank lines, comments and

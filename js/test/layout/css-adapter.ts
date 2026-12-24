@@ -1,44 +1,66 @@
 // Builds a layout tree from CSS (and simple Less and Sass), and turns
-// js-beautify's CSS options into layout settings. A trial, with a tokenizer of
-// its own: it does not use the one in js/src/css yet.
+// js-beautify's CSS options into layout settings. A trial.
 import type { Block, BlockStyle, Comment, GapStyle, Node, Settings, Token } from '../../src/layout/index.ts';
+import { Tokenizer, TOKEN } from '../../src/css/tokenizer.js';
 
 export type JsbOptions = Record<string, unknown>;
 
-const pattern = new RegExp([
-  /(?<space>\s+)/,
-  /(?<ignored>\/\*\s*beautify\s+ignore:start\s*\*\/[^]*?(?:\/\*\s*beautify\s+ignore:end\s*\*\/|$))/,
-  /(?<block>\/\*[^]*?(?:\*\/|$))/,
-  /(?<line>\/\/[^\n]*)/,
-  /(?<string>"(?:\\[^]|[^"\\])*"?|'(?:\\[^]|[^'\\])*'?)/,
-  /(?<url>url\(\s*[^\s"')][^)]*\)?)/,
-  /(?<word>(?:\\[^]|[#@]\{[^}]*\}|[^\s{}();:,>+~=[\]"'!/\\])+)/,
-  /(?<other>[~>=]=|=<|[^])/,
-].map(r => r.source).join('|'), 'g');
+// What the tokenizer makes; only the parts used here.
+interface CssToken {
+  type: string;
+  text: string;
+  newlines: number;
+  full_whitespace_before: string;
+  previous: CssToken;
+  next: CssToken | null;
+  closed: CssToken | null;
+}
+
+// The last token of what has to stay in one piece: an interpolation such as
+// `#{$a}`, which prints as it is, or an operator such as `>=`.
+function lastOfPiece(token: CssToken): CssToken {
+  if (token.type === TOKEN.INTERPOLATION_OPEN) return token.closed ?? token;
+  const { next } = token;
+  const isOperator = next?.text && !next.full_whitespace_before && /^([~|^$*<>=!]=|=<)$/.test(token.text + next.text);
+  return isOperator ? next : token;
+}
+
+// A string without its last quote ends with its line, and so does an unclosed url.
+function isUnfinished({ type, text, previous, next }: CssToken): boolean {
+  if (next!.type === TOKEN.EOF) return false;
+  if (type === TOKEN.STRING) return !/^(["'])(?:\\[^]|(?!\1)[^\\])*\1$/.test(text);
+  return type === TOKEN.WORD && next!.type !== TOKEN.PAREN_CLOSE && previous.type === TOKEN.PAREN_OPEN &&
+    !previous.full_whitespace_before && previous.previous.text.toLowerCase() === 'url';
+}
 
 // The end of the input is an empty token, which holds any comments before it.
 export function tokenizeCss(source: string): Token[] {
   const tokens: Token[] = [];
-  let newlinesBefore = 0;
-  let spaceBefore = false;
   let commentsBefore: Comment[] = [];
-  for (const { 0: text, groups } of source.matchAll(pattern)) {
-    if (groups!.space) {
-      newlinesBefore += text.split('\n').length - 1;
-      spaceBefore = true;
-      continue;
+  let token: CssToken | null = new Tokenizer(source).tokenize().next();
+  while (token) {
+    const { type } = token;
+    const newlinesBefore = type === TOKEN.EOF ? 0 : token.newlines;
+    const spaceBefore = token.full_whitespace_before !== '';
+    const last = lastOfPiece(token);
+    let { text } = token;
+    while (token !== last) {
+      token = token.next!;
+      text += token.full_whitespace_before + token.text;
     }
-    if (groups!.ignored || groups!.block || groups!.line) {
-      commentsBefore.push({ text: text.trimEnd(), newlinesBefore, toEndOfLine: !!groups!.line });
+    if (type === TOKEN.COMMENT || type === TOKEN.BLOCK_COMMENT) {
+      commentsBefore.push({ text: text.trimEnd(), newlinesBefore, toEndOfLine: type === TOKEN.COMMENT });
     } else {
-      tokens.push({ text, newlinesBefore, spaceBefore, commentsBefore });
+      tokens.push({ text, newlinesBefore, spaceBefore, commentsBefore, breakAfter: type !== TOKEN.EOF && isUnfinished(token) ? 'require' : undefined });
       commentsBefore = [];
     }
-    newlinesBefore = 0;
-    spaceBefore = false;
+    token = token.next;
   }
-  return [...tokens, { text: '', newlinesBefore: 0, commentsBefore }];
+  return tokens;
 }
+
+// These get no space on either side.
+const attributeOperators = new Set(['=', '~=', '|=', '^=', '$=', '*=']);
 
 // At-rules whose block holds more rules, so their prelude is like a selector.
 const nestedAtRules = new Set(['@page', '@font-face', '@keyframes', '@media', '@supports', '@document']);
@@ -74,7 +96,7 @@ export function parseCss(source: string): Block {
     for (let n = i; tokens[n].text; n++) {
       const { text } = tokens[n];
       if (text === '(') depth++;
-      if (text === ')') depth--;
+      if (text === ')') depth = Math.max(depth - 1, 0);
       if (depth > 0) continue;
       if (text === '{') return true;
       if (text === ';' || text === '}') return false;
@@ -88,12 +110,12 @@ export function parseCss(source: string): Block {
       const isAtRule = first.startsWith('@') && !nestedAtRules.has(first);
       const kind = conditional.has(first) ? 'conditionalRule' : 'rule';
       const prelude = run(isAtRule ? 'atPrelude' : 'selectors');
-      return { kind, children: [...(prelude.length ? [{ kind: isAtRule ? 'atPrelude' : 'selectors', children: prelude }] : []), block()] };
+      return { kind, children: [...(prelude.length ? [{ kind: isAtRule ? 'atPrelude' : 'selectors', children: prelude }] : []), ...(at('{') ? [block()] : [])] };
     }
     const isDeclaration = !first.startsWith('@') || tokens[i + 1].text === ':';
     const isGrid = ['grid-template', 'grid-template-areas'].includes(first);
     const children = run(isDeclaration ? 'declaration' : 'atPrelude');
-    if (at(';')) children.push(take({ spaceBefore: false, breakBefore: 'forbid' }));
+    if (at(';')) children.push(take({ spaceBefore: false, breakBefore: tokens[i - 1]?.breakAfter ? undefined : 'forbid' }));
     return { kind: isGrid ? 'gridDeclaration' : isDeclaration ? 'declaration' : 'atPrelude', children };
   }
 
@@ -114,12 +136,12 @@ export function parseCss(source: string): Block {
         if (context === 'item') break;
         nodes.push(take({ role: 'separator', kind: 'comma' }));
         glued = false;
-      } else if (text === ':' && context === 'declaration' && !inValue && tokens[i - 1].text !== '&') {
+      } else if (text === ':' && context === 'declaration' && !inValue && tokens[i - 1]?.text !== '&') {
         nodes.push(take({ role: 'separator', kind: 'colon' }));
         inValue = true;
       } else if (['>', '+', '~'].includes(text) && context !== 'item' && !inValue) {
         nodes.push(take({ role: 'separator', kind: 'combinator' }));
-      } else if (text === '=' || text === '~=') {
+      } else if (attributeOperators.has(text)) {
         nodes.push(take({ spaceBefore: false }));
         glued = true;
       } else {
@@ -128,7 +150,7 @@ export function parseCss(source: string): Block {
           (nodes[0] as Token).text?.startsWith('@');
         const spaceBefore = !glued && (tokens[i].spaceBefore || text === '!' || isDefault);
         // A Sass map: `$name: (key: value, ...)`
-        const isMap = inValue && nodes.length === 2 && (nodes[0] as Token).text.startsWith('$');
+        const isMap = inValue && nodes.length === 2 && (nodes[0] as Token).text?.startsWith('$');
         if (text === '(') nodes.push(parens(!!spaceBefore, isMap ? 'map' : 'parens'));
         else nodes.push(take({ spaceBefore }));
         glued = false;
