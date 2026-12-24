@@ -426,6 +426,13 @@
         "options": {},
         "input": "{\n    /* howdy\n    \n    */\n}",
         "output": "{\n    /* howdy\n\n    */\n}"
+      },
+      {
+        "options": {
+          "indent_with_tabs": true
+        },
+        "input": "{\n    /*\n    a\n    \n    b */\n}",
+        "output": "{\n\t/*\n\ta\n\n\tb */\n}"
       }
     ]
   },
