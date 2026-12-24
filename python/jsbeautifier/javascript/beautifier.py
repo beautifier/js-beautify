@@ -31,9 +31,41 @@ from .tokenizer import TOKEN
 from .options import BeautifierOptions
 from ..core.output import Output
 
+_eol_line_break = re.compile(r"\r\n|[\r\n]")
+
+
+# A template string is several tokens until combine_template_string() is called.
+# When looking ahead, this returns its last one. Any other token is returned as it is.
+def last_token_of_string(token):
+    if token.type == TOKEN.START_TEMPLATE_STRING and token.closed is not None:
+        return token.closed
+    return token
+
 
 def default_options():
     return BeautifierOptions()
+
+
+# The text of a token, after the comments, newlines and whitespace that come before it.
+def text_with_whitespace_before(token):
+    text = ""
+    for comment in token.comments_before or []:
+        text += text_with_whitespace_before(comment)
+    return text + "\n" * token.newlines + token.whitespace_before + token.text
+
+
+def has_newline_before(token):
+    if token.newlines:
+        return True
+    if token.comments_before:
+        index = 0
+        comment = token.comments_before.peek(index)
+        while comment:
+            if comment.newlines or re.search(r"[\n\r\u2028\u2029]", comment.text):
+                return True
+            index += 1
+            comment = token.comments_before.peek(index)
+    return False
 
 
 class BeautifierFlags:
@@ -121,6 +153,23 @@ def reserved_array(token, words):
     return token and token.type == TOKEN.RESERVED and token.text in words
 
 
+# QML declarations such as `property var x`. These words on one line are never
+# valid JavaScript, so they can be kept together without affecting JavaScript.
+def is_qml_property_declaration(token):
+    if (
+        not reserved_array(token, ["var", "let", "const"])
+        or token.newlines
+        or token.comments_before is not None
+    ):
+        return False
+
+    prop = token.previous
+    return prop.text == "property" and (
+        prop.newlines > 0
+        or prop.previous.text in ["", ";", "{", "}", "readonly", "default", "required"]
+    )
+
+
 _special_word_set = frozenset(
     [
         "case",
@@ -158,8 +207,10 @@ class Beautifier:
 
         if self._options.eol == "auto":
             self._options.eol = "\n"
-            if self.acorn.lineBreak.search(js_source_text or ""):
-                self._options.eol = self.acorn.lineBreak.search(js_source_text).group()
+            # Like the css and html beautifiers, only look at CR and LF: U+2028 and
+            # U+2029 can appear inside strings and are not a file's line ending.
+            if _eol_line_break.search(js_source_text or ""):
+                self._options.eol = _eol_line_break.search(js_source_text).group()
 
         baseIndentString = re.search("^[\t ]*", js_source_text).group(0)
         self._last_last_text = ""  # pre-last token text
@@ -212,6 +263,9 @@ class Beautifier:
         elif current_token.type == TOKEN.SEMICOLON:
             self.handle_semicolon(current_token)
         elif current_token.type == TOKEN.STRING:
+            self.handle_string(current_token)
+        elif current_token.type == TOKEN.START_TEMPLATE_STRING:
+            self.combine_template_string(current_token)
             self.handle_string(current_token)
         elif current_token.type == TOKEN.EQUALS:
             self.handle_equals(current_token)
@@ -316,6 +370,10 @@ class Beautifier:
             if reserved_array(self._flags.last_token, self._newline_restricted_tokens):
                 # These tokens should never have a newline inserted between
                 # them and the following expression.
+                return
+            if self._flags.last_token.is_unary_prefix:
+                # Never wrap between a prefix unary operator and its operand.
+                # A wrap before the operator is still allowed.
                 return
             self._output.set_wrap_point()
 
@@ -473,7 +531,11 @@ class Beautifier:
             self._flags.last_token.type == TOKEN.WORD
             and self._flags.mode == MODE.BlockStatement
             and not self._flags.in_case
-            and not (current_token.text == "--" or current_token.text == "++")
+            and not (
+                current_token.text == "--"
+                or current_token.text == "++"
+                or (current_token.text == "!" and has_newline_before(current_token))
+            )
             and self._last_last_text != "function"
             and current_token.type != TOKEN.WORD
             and current_token.type != TOKEN.RESERVED
@@ -711,7 +773,7 @@ class Beautifier:
         # Check if this is a BlockStatement that should be treated as a
         # ObjectLiteral
         next_token = self._tokens.peek()
-        second_token = self._tokens.peek(1)
+        second_token = last_token_of_string(next_token).next
         if (
             self._flags.last_word == "switch"
             and self._flags.last_token.type == TOKEN.END_EXPR
@@ -723,7 +785,13 @@ class Beautifier:
         elif second_token is not None and (
             (
                 second_token.text in [":", ","]
-                and next_token.type in [TOKEN.STRING, TOKEN.WORD, TOKEN.RESERVED]
+                and next_token.type
+                in [
+                    TOKEN.STRING,
+                    TOKEN.START_TEMPLATE_STRING,
+                    TOKEN.WORD,
+                    TOKEN.RESERVED,
+                ]
             )
             or (
                 next_token.text in ["get", "set", "..."]
@@ -781,13 +849,11 @@ class Beautifier:
             self._options.brace_preserve_inline
         ):  # check for inline, set inline_frame if so
             # search forward for newline wanted inside this block
-            index = 0
-            check_token = None
+            check_token = current_token
             self._flags.inline_frame = True
             do_loop = True
             while do_loop:
-                index += 1
-                check_token = self._tokens.peek(index - 1)
+                check_token = last_token_of_string(check_token).next
                 if check_token.newlines:
                     self._flags.inline_frame = False
 
@@ -854,7 +920,10 @@ class Beautifier:
         while self._flags.mode == MODE.Statement:
             self.restore_mode()
 
-        empty_braces = self._flags.last_token.type == TOKEN.START_BLOCK
+        empty_braces = (
+            current_token.comments_before is None
+            and self._flags.last_token.type == TOKEN.START_BLOCK
+        )
 
         # try inline_frame (only set if opt.braces-preserve-inline) first
         if self._flags.inline_frame and not empty_braces:
@@ -1098,6 +1167,7 @@ class Beautifier:
                 self._flags.inline_frame
                 or self._flags.last_token.text == "else "
                 or self._flags.last_token.text == "export"
+                or is_qml_property_declaration(current_token)
             ):
                 prefix = "SPACE"
             else:
@@ -1203,6 +1273,23 @@ class Beautifier:
 
         self.print_token(current_token)
 
+    # Turns the first token of a template string into a STRING token for the whole template string,
+    # and moves past the others. The code inside "${}" is not formatted, it only loses any spaces at
+    # the end of a line, because tokens don't have those.
+    def combine_template_string(self, start_token):
+        end_token = start_token.closed
+        token = start_token
+        text = start_token.text
+        while token is not end_token and self._tokens.peek().type != TOKEN.EOF:
+            token = self._tokens.next()
+            text += text_with_whitespace_before(token)
+        if end_token is None:
+            # It is never closed, so it includes everything to the end of the source, also any last comments
+            text += text_with_whitespace_before(self._tokens.peek())
+            self._tokens.peek().comments_before = None
+        start_token.type = TOKEN.STRING
+        start_token.text = text
+
     def handle_string(self, current_token):
         if (
             current_token.text[0] == "`"
@@ -1297,6 +1384,45 @@ class Beautifier:
             # to turn into a newline after the comma, which we will fixup later
             self.allow_wrap_or_preserved_newline(current_token)
 
+    def is_unary_prefix_operator(self, current_token, isUnary):
+        text = current_token.text
+        last_token = self._flags.last_token
+        if text in ["!", "~"]:
+            return True
+        if text in ["-", "+"]:
+            return bool(isUnary) or last_token.text in [
+                "typeof",
+                "void",
+                "delete",
+                "await",
+                "in",
+                "of",
+                "instanceof",
+            ]
+        if text in ["++", "--"]:
+            # postfix when it directly follows an operand on the same line,
+            # unless it is directly followed by another operand (then it must be prefix)
+            follows_operand = last_token.type in [
+                TOKEN.WORD,
+                TOKEN.END_EXPR,
+                TOKEN.STRING,
+            ] and not reserved_array(last_token, Tokenizer.line_starters)
+            if not follows_operand or current_token.newlines:
+                return True
+            next_token = self._tokens.peek()
+            return bool(
+                next_token
+                and not next_token.newlines
+                and next_token.type
+                in [
+                    TOKEN.WORD,
+                    TOKEN.START_EXPR,
+                    TOKEN.STRING,
+                    TOKEN.START_TEMPLATE_STRING,
+                ]
+            )
+        return False
+
     def handle_operator(self, current_token):
         isGeneratorAsterisk = current_token.text == "*" and (
             reserved_array(self._flags.last_token, ["function", "yield"])
@@ -1312,9 +1438,29 @@ class Beautifier:
             or self._flags.last_token.text == ","
         )
 
+        # Remember prefix unary operators so that no line wrap is ever inserted
+        # between them and their operand (see allow_wrap_or_preserved_newline).
+        current_token.is_unary_prefix = self.is_unary_prefix_operator(
+            current_token, isUnary
+        )
+
         if self.start_of_statement(current_token):
             # The conditional starts the statement if appropriate.
             pass
+        elif (
+            current_token.text == "!"
+            and has_newline_before(current_token)
+            and not self.is_expression(self._flags.mode)
+            and not self.is_array(self._flags.mode)
+            and (
+                self._flags.last_token.type != TOKEN.OPERATOR
+                or self._flags.last_token.text in ["--", "++"]
+            )
+            and self._flags.last_token.type != TOKEN.EQUALS
+        ):
+            # A prefix-only operator cannot continue the preceding expression.
+            self.handle_whitespace_and_comments(current_token)
+            self.print_newline()
         else:
             preserve_statement_flags = not isGeneratorAsterisk
             self.handle_whitespace_and_comments(current_token, preserve_statement_flags)
@@ -1515,6 +1661,10 @@ class Beautifier:
 
         if space_before:
             self._output.space_before_token = True
+
+        if current_token.is_unary_prefix and self._flags.last_token.is_unary_prefix:
+            # a - -b: do not wrap between the two unary operators
+            self._output.non_breaking_space = True
 
         self.print_token(current_token)
 

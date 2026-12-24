@@ -72,8 +72,8 @@ Output options:
                                    (default first newline in file, otherwise "\\n")
  -t,  --indent-with-tabs           Indent with tabs, overrides -s and -c
       --preserve-newlines          Preserve existing line breaks.
-      --disable-selector-separator-newline
-                                   Do not print each selector on a separate line.
+      --selector-separator=VALUE   What goes between selectors
+                                   (default, newline, space, none). (default "default")
  -b,  --brace-style=collapse       Brace style (collapse, expand)
  -n,  --end-with-newline           End output with newline
       --disable-newline-between-rules
@@ -82,6 +82,9 @@ Output options:
       --indent-empty-lines         Keep indentation on empty lines
  -r,  --replace                    Write output in-place, replacing input
  -o,  --outfile=FILE               Specify a file to output to (default stdout)
+      --check                      Only check if input is already beautified. Writes nothing,
+                                   lists inputs that would change, exits 1 if any would change
+                                   or a pattern matches no files
 
 Rarely needed options:
 
@@ -112,13 +115,16 @@ def main():
                 "stdin",
                 "outfile=",
                 "replace",
+                "check",
                 "indent-size=",
                 "indent-char=",
                 "eol=",
                 "indent-with-tabs",
                 "preserve-newlines",
                 "brace-style=",
+                # deprecated - replaced with selector-separator
                 "disable-selector-separator-newline",
+                "selector-separator=",
                 "end-with-newline",
                 "disable-newline-between-rules",
                 "space-around-combinator",
@@ -136,6 +142,7 @@ def main():
 
     outfile_param = "stdout"
     replace = False
+    check = False
 
     for opt, arg in opts:
         if opt in ("--stdin", "-i"):
@@ -144,6 +151,8 @@ def main():
             outfile = arg
         elif opt in ("--replace", "-r"):
             replace = True
+        elif opt in ("--check",):
+            check = True
         elif opt in ("--version", "-v"):
             return print(__version__)
         elif opt in ("--help", "--usage", "-h"):
@@ -161,6 +170,8 @@ def main():
             css_options.preserve_newlines = True
         elif opt in ("--disable-selector-separator-newline",):
             css_options.selector_separator_newline = False
+        elif opt in ("--selector-separator",):
+            css_options.selector_separator = arg
         elif opt in ("--brace-style", "-b"):
             css_options.brace_style = arg
         elif opt in ("--end-with-newline", "-n"):
@@ -174,8 +185,18 @@ def main():
         elif opt in ("--editorconfig",):
             css_options.editorconfig = True
 
+    all_beautified = True
+
     try:
-        filepaths, replace = get_filepaths_from_params(filepath_params, replace)
+        unmatched = []
+        filepaths, replace = get_filepaths_from_params(
+            filepath_params, replace, unmatched if check else None
+        )
+        # --check must not silently pass when a pattern matches nothing.
+        # Keep going so the other inputs are still checked.
+        for pattern in unmatched:
+            print('--check: no files match pattern "' + pattern + '"', file=sys.stderr)
+            all_beautified = False
         for filepath in filepaths:
             if not replace:
                 outfile = outfile_param
@@ -185,6 +206,14 @@ def main():
             css_options = integrate_editorconfig_options(
                 filepath, css_options, outfile, "js"
             )
+
+            if check:
+                # --check never writes: compare the beautified output with the input
+                original = read_input(filepath)
+                pretty = beautify(original, css_options)
+                if not check_beautified_output(original, pretty, css_options, filepath):
+                    all_beautified = False
+                continue
 
             pretty = beautify_file(filepath, css_options)
 
@@ -202,6 +231,9 @@ def main():
 
     except Exception as ex:
         print(ex, file=sys.stderr)
+        return 1
+
+    if not all_beautified:
         return 1
 
     # Success

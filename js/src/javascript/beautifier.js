@@ -62,6 +62,15 @@ function reserved_word(token, word) {
 function reserved_array(token, words) {
   return token && token.type === TOKEN.RESERVED && in_array(token.text, words);
 }
+
+// QML declarations such as `property var x`. These words on one line are never
+// valid JavaScript, so they can be kept together without affecting JavaScript.
+function is_qml_property_declaration(token) {
+  var property = token.previous;
+  return reserved_array(token, ['var', 'let', 'const']) && !token.newlines && !token.comments_before &&
+    property.text === 'property' &&
+    (property.newlines > 0 || in_array(property.previous.text, ['', ';', '{', '}', 'readonly', 'default', 'required']));
+}
 // Unsure of what they mean, but they work. Worth cleaning up in future.
 var special_words = ['case', 'return', 'do', 'if', 'throw', 'else', 'await', 'break', 'continue', 'async'];
 
@@ -71,6 +80,8 @@ var validPositionValues = ['before-newline', 'after-newline', 'preserve-newline'
 var OPERATOR_POSITION = generateMapFromStrings(validPositionValues);
 
 var OPERATOR_POSITION_BEFORE_OR_PRESERVE = [OPERATOR_POSITION.before_newline, OPERATOR_POSITION.preserve_newline];
+
+var eol_line_break = /\r\n|[\r\n]/;
 
 var MODE = {
   BlockStatement: 'BlockStatement', // 'BLOCK'
@@ -124,6 +135,43 @@ function is_array(mode) {
 
 function is_expression(mode) {
   return in_array(mode, [MODE.Expression, MODE.ForInitializer, MODE.Conditional]);
+}
+
+// A template string is several tokens until combine_template_string() is called.
+// When looking ahead, this returns its last one. Any other token is returned as it is.
+function last_token_of_string(token) {
+  return (token.type === TOKEN.START_TEMPLATE_STRING && token.closed) || token;
+}
+
+// The text of a token, after the comments, newlines and whitespace that come before it.
+function text_with_whitespace_before(token) {
+  var text = '';
+  if (token.comments_before) {
+    var index = 0;
+    var comment = token.comments_before.peek(index);
+    while (comment) {
+      text += text_with_whitespace_before(comment);
+      comment = token.comments_before.peek(++index);
+    }
+  }
+  return text + '\n'.repeat(token.newlines) + token.whitespace_before + token.text;
+}
+
+function has_newline_before(token) {
+  if (token.newlines) {
+    return true;
+  }
+  if (token.comments_before) {
+    var index = 0;
+    var comment = token.comments_before.peek(index);
+    while (comment) {
+      if (comment.newlines || acorn.newline.test(comment.text)) {
+        return true;
+      }
+      comment = token.comments_before.peek(++index);
+    }
+  }
+  return false;
 }
 
 function all_lines_start_with(lines, c) {
@@ -242,8 +290,10 @@ Beautifier.prototype.beautify = function() {
   var eol = this._options.eol;
   if (this._options.eol === 'auto') {
     eol = '\n';
-    if (source_text && acorn.lineBreak.test(source_text || '')) {
-      eol = source_text.match(acorn.lineBreak)[0];
+    // Like the css and html beautifiers, only look at CR and LF: U+2028 and
+    // U+2029 can appear inside strings and are not a file's line ending.
+    if (source_text && eol_line_break.test(source_text || '')) {
+      eol = source_text.match(eol_line_break)[0];
     }
   }
 
@@ -278,6 +328,9 @@ Beautifier.prototype.handle_token = function(current_token, preserve_statement_f
   } else if (current_token.type === TOKEN.SEMICOLON) {
     this.handle_semicolon(current_token);
   } else if (current_token.type === TOKEN.STRING) {
+    this.handle_string(current_token);
+  } else if (current_token.type === TOKEN.START_TEMPLATE_STRING) {
+    this.combine_template_string(current_token);
     this.handle_string(current_token);
   } else if (current_token.type === TOKEN.EQUALS) {
     this.handle_equals(current_token);
@@ -366,6 +419,11 @@ Beautifier.prototype.allow_wrap_or_preserved_newline = function(current_token, f
     if (reserved_array(this._flags.last_token, newline_restricted_tokens)) {
       // These tokens should never have a newline inserted
       // between them and the following expression.
+      return;
+    }
+    if (this._flags.last_token.is_unary_prefix) {
+      // Never wrap between a prefix unary operator and its operand.
+      // A wrap before the operator is still allowed.
       return;
     }
     this._output.set_wrap_point();
@@ -489,7 +547,7 @@ Beautifier.prototype.start_of_statement = function(current_token) {
   start = start || (this._flags.last_token.type === TOKEN.END_EXPR && (this._previous_flags.mode === MODE.ForInitializer || this._previous_flags.mode === MODE.Conditional));
   start = start || (this._flags.last_token.type === TOKEN.WORD && this._flags.mode === MODE.BlockStatement &&
     !this._flags.in_case &&
-    !(current_token.text === '--' || current_token.text === '++') &&
+    !(current_token.text === '--' || current_token.text === '++' || (current_token.text === '!' && has_newline_before(current_token))) &&
     this._last_last_text !== 'function' &&
     current_token.type !== TOKEN.WORD && current_token.type !== TOKEN.RESERVED);
   start = start || (this._flags.mode === MODE.ObjectLiteral && (
@@ -683,14 +741,14 @@ Beautifier.prototype.handle_start_block = function(current_token) {
 
   // Check if this is should be treated as a ObjectLiteral
   var next_token = this._tokens.peek();
-  var second_token = this._tokens.peek(1);
+  var second_token = last_token_of_string(next_token).next;
   if (this._flags.last_word === 'switch' && this._flags.last_token.type === TOKEN.END_EXPR) {
     this.set_mode(MODE.BlockStatement);
     this._flags.in_case_statement = true;
   } else if (this._flags.case_body) {
     this.set_mode(MODE.BlockStatement);
   } else if (second_token && (
-      (in_array(second_token.text, [':', ',']) && in_array(next_token.type, [TOKEN.STRING, TOKEN.WORD, TOKEN.RESERVED])) ||
+      (in_array(second_token.text, [':', ',']) && in_array(next_token.type, [TOKEN.STRING, TOKEN.START_TEMPLATE_STRING, TOKEN.WORD, TOKEN.RESERVED])) ||
       (in_array(next_token.text, ['get', 'set', '...']) && in_array(second_token.type, [TOKEN.WORD, TOKEN.RESERVED]))
     )) {
     // We don't support TypeScript,but we didn't break it for a very long time.
@@ -728,12 +786,10 @@ Beautifier.prototype.handle_start_block = function(current_token) {
   if (this._options.brace_preserve_inline) // check for inline, set inline_frame if so
   {
     // search forward for a newline wanted inside this block
-    var index = 0;
-    var check_token = null;
+    var check_token = current_token;
     this._flags.inline_frame = true;
     do {
-      index += 1;
-      check_token = this._tokens.peek(index - 1);
+      check_token = last_token_of_string(check_token).next;
       if (check_token.newlines) {
         this._flags.inline_frame = false;
         break;
@@ -790,7 +846,7 @@ Beautifier.prototype.handle_end_block = function(current_token) {
     this.restore_mode();
   }
 
-  var empty_braces = this._flags.last_token.type === TOKEN.START_BLOCK;
+  var empty_braces = !current_token.comments_before && this._flags.last_token.type === TOKEN.START_BLOCK;
 
   if (this._flags.inline_frame && !empty_braces) { // try inline_frame (only set if this._options.braces-preserve-inline) first
     this._output.space_before_token = true;
@@ -977,7 +1033,7 @@ Beautifier.prototype.handle_word = function(current_token) {
   }
 
   if (reserved_array(current_token, line_starters) && this._flags.last_token.text !== ')') {
-    if (this._flags.inline_frame || this._flags.last_token.text === 'else' || this._flags.last_token.text === 'export') {
+    if (this._flags.inline_frame || this._flags.last_token.text === 'else' || this._flags.last_token.text === 'export' || is_qml_property_declaration(current_token)) {
       prefix = 'SPACE';
     } else {
       prefix = 'NEWLINE';
@@ -1069,6 +1125,26 @@ Beautifier.prototype.handle_semicolon = function(current_token) {
   this.print_token(current_token);
 };
 
+// Turns the first token of a template string into a STRING token for the whole template string,
+// and moves past the others. The code inside "${}" is not formatted, it only loses any spaces at
+// the end of a line, because tokens don't have those.
+Beautifier.prototype.combine_template_string = function(start_token) {
+  var end_token = start_token.closed;
+  var token = start_token;
+  var text = start_token.text;
+  while (token !== end_token && this._tokens.peek().type !== TOKEN.EOF) {
+    token = this._tokens.next();
+    text += text_with_whitespace_before(token);
+  }
+  if (!end_token) {
+    // It is never closed, so it includes everything to the end of the source, also any last comments
+    text += text_with_whitespace_before(this._tokens.peek());
+    this._tokens.peek().comments_before = null;
+  }
+  start_token.type = TOKEN.STRING;
+  start_token.text = text;
+};
+
 Beautifier.prototype.handle_string = function(current_token) {
   if (current_token.text.startsWith("`") && current_token.newlines === 0 && current_token.whitespace_before === '' && (current_token.previous.text === ')' || this._flags.last_token.type === TOKEN.WORD)) {
     //Conditional for detectign backtick strings
@@ -1145,6 +1221,30 @@ Beautifier.prototype.handle_comma = function(current_token) {
   }
 };
 
+Beautifier.prototype.is_unary_prefix_operator = function(current_token, isUnary) {
+  var text = current_token.text;
+  var last_token = this._flags.last_token;
+  if (text === '!' || text === '~') {
+    return true;
+  }
+  if (text === '-' || text === '+') {
+    return isUnary || in_array(last_token.text, ['typeof', 'void', 'delete', 'await', 'in', 'of', 'instanceof']);
+  }
+  if (text === '++' || text === '--') {
+    // postfix when it directly follows an operand on the same line,
+    // unless it is directly followed by another operand (then it must be prefix)
+    var follows_operand = in_array(last_token.type, [TOKEN.WORD, TOKEN.END_EXPR, TOKEN.STRING]) &&
+      !reserved_array(last_token, line_starters);
+    if (!follows_operand || current_token.newlines) {
+      return true;
+    }
+    var next_token = this._tokens.peek();
+    return !!next_token && !next_token.newlines &&
+      in_array(next_token.type, [TOKEN.WORD, TOKEN.START_EXPR, TOKEN.STRING, TOKEN.START_TEMPLATE_STRING]);
+  }
+  return false;
+};
+
 Beautifier.prototype.handle_operator = function(current_token) {
   var isGeneratorAsterisk = current_token.text === '*' &&
     (reserved_array(this._flags.last_token, ['function', 'yield']) ||
@@ -1156,8 +1256,18 @@ Beautifier.prototype.handle_operator = function(current_token) {
     this._flags.last_token.text === ','
   );
 
+  // Remember prefix unary operators so that no line wrap is ever inserted
+  // between them and their operand (see allow_wrap_or_preserved_newline).
+  current_token.is_unary_prefix = this.is_unary_prefix_operator(current_token, isUnary);
+
   if (this.start_of_statement(current_token)) {
     // The conditional starts the statement if appropriate.
+  } else if (current_token.text === '!' && has_newline_before(current_token) && !is_expression(this._flags.mode) && !is_array(this._flags.mode) &&
+    (this._flags.last_token.type !== TOKEN.OPERATOR || in_array(this._flags.last_token.text, ['--', '++'])) &&
+    this._flags.last_token.type !== TOKEN.EQUALS) {
+    // A prefix-only operator cannot continue the preceding expression.
+    this.handle_whitespace_and_comments(current_token);
+    this.print_newline();
   } else {
     var preserve_statement_flags = !isGeneratorAsterisk;
     this.handle_whitespace_and_comments(current_token, preserve_statement_flags);
@@ -1336,6 +1446,10 @@ Beautifier.prototype.handle_operator = function(current_token) {
   }
 
   this._output.space_before_token = this._output.space_before_token || space_before;
+  if (current_token.is_unary_prefix && this._flags.last_token.is_unary_prefix) {
+    // a - -b: do not wrap between the two unary operators
+    this._output.non_breaking_space = true;
+  }
   this.print_token(current_token);
   this._output.space_before_token = space_after;
 };

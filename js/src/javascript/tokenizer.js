@@ -31,6 +31,7 @@
 var InputScanner = require('../core/inputscanner').InputScanner;
 var BaseTokenizer = require('../core/tokenizer').Tokenizer;
 var BASETOKEN = require('../core/tokenizer').TOKEN;
+var Token = require('../core/token').Token;
 var Directives = require('../core/directives').Directives;
 var acorn = require('./acorn');
 var Pattern = require('../core/pattern').Pattern;
@@ -51,6 +52,8 @@ var TOKEN = {
   RESERVED: 'TK_RESERVED',
   SEMICOLON: 'TK_SEMICOLON',
   STRING: 'TK_STRING',
+  START_TEMPLATE_STRING: 'TK_START_TEMPLATE_STRING', // the opening "`" of a template string
+  END_TEMPLATE_STRING: 'TK_END_TEMPLATE_STRING', // the closing "`" of a template string
   EQUALS: 'TK_EQUALS',
   OPERATOR: 'TK_OPERATOR',
   COMMA: 'TK_COMMA',
@@ -69,6 +72,12 @@ var directives_core = new Directives(/\/\*/, /\*\//);
 var number_pattern = /0[xX][0123456789abcdefABCDEF_]*n?|0[oO][01234567_]*n?|0[bB][01_]*n?|\d[\d_]*n|(?:\.\d[\d_]*|\d[\d_]*\.?[\d_]*)(?:[eE][+-]?[\d_]+)?/;
 
 var digit = /[0-9]/;
+
+// Since ES2019, U+2028 and U+2029 are allowed unescaped in string literals and
+// are part of the value of template literals, so only CR and LF end a string
+// or are normalized inside one.
+var string_newline = /[\n\r]/;
+var all_string_line_breaks = /\r\n|[\n\r]/g;
 
 // Dot "." must be distinguished from "..." and decimal
 var dot_pattern = /[^\d\.]/;
@@ -106,7 +115,7 @@ var Tokenizer = function(input_string, options) {
   BaseTokenizer.call(this, input_string, options);
 
   this._patterns.whitespace = this._patterns.whitespace.matching(
-    /\u00A0\u1680\u180e\u2000-\u200a\u202f\u205f\u3000\ufeff/.source,
+    /\u00A0\u1680\u2000-\u200a\u202f\u205f\u3000\ufeff/.source,
     /\u2028\u2029/.source);
 
   var pattern_reader = new Pattern(this._input);
@@ -124,13 +133,13 @@ var Tokenizer = function(input_string, options) {
     block_comment: pattern_reader.starting_with(/\/\*/).until_after(/\*\//),
     html_comment_start: pattern_reader.matching(/<!--/),
     html_comment_end: pattern_reader.matching(/-->/),
-    include: pattern_reader.starting_with(/#include/).until_after(acorn.lineBreak),
+    // #include or #includepath, but not a private name like #includeFoo or #include()
+    include: pattern_reader.starting_with(/#include(?:path)?(?=[\s"'<]|$)/).until_after(acorn.lineBreak),
     shebang: pattern_reader.starting_with(/#!/).until_after(acorn.lineBreak),
     xml: pattern_reader.matching(/[\s\S]*?<(\/?)([-a-zA-Z:0-9_.]+|{[^}]+?}|!\[CDATA\[[^\]]*?\]\]|)(\s*{[^}]+?}|\s+[-a-zA-Z:0-9_.]+|\s+[-a-zA-Z:0-9_.]+\s*=\s*('[^']*'|"[^"]*"|{([^{}]|{[^}]+?})+?}))*\s*(\/?)\s*>/),
-    single_quote: templatable.until(/['\\\n\r\u2028\u2029]/),
-    double_quote: templatable.until(/["\\\n\r\u2028\u2029]/),
-    template_text: templatable.until(/[`\\$]/),
-    template_expression: templatable.until(/[`}\\]/)
+    single_quote: templatable.until(/['\\\n\r]/),
+    double_quote: templatable.until(/["\\\n\r]/),
+    template_text: templatable.until(/[`\\$]/)
   };
 
 };
@@ -141,32 +150,34 @@ Tokenizer.prototype._is_comment = function(current_token) {
 };
 
 Tokenizer.prototype._is_opening = function(current_token) {
-  return current_token.type === TOKEN.START_BLOCK || current_token.type === TOKEN.START_EXPR;
+  return current_token.type === TOKEN.START_BLOCK || current_token.type === TOKEN.START_EXPR ||
+    current_token.type === TOKEN.START_TEMPLATE_STRING;
 };
 
 Tokenizer.prototype._is_closing = function(current_token, open_token) {
-  return (current_token.type === TOKEN.END_BLOCK || current_token.type === TOKEN.END_EXPR) &&
+  return (current_token.type === TOKEN.END_BLOCK || current_token.type === TOKEN.END_EXPR || current_token.type === TOKEN.END_TEMPLATE_STRING) &&
     (open_token && (
       (current_token.text === ']' && open_token.text === '[') ||
       (current_token.text === ')' && open_token.text === '(') ||
-      (current_token.text === '}' && open_token.text === '{')));
+      (current_token.text === '}' && open_token.type === TOKEN.START_BLOCK) ||
+      (current_token.text === '`' && open_token.type === TOKEN.START_TEMPLATE_STRING)));
 };
 
 Tokenizer.prototype._reset = function() {
   in_html_comment = false;
 };
 
-Tokenizer.prototype._get_next_token = function(previous_token, open_token) { // jshint unused:false
+Tokenizer.prototype._get_next_token = function(previous_token, open_token) {
   var token = null;
-  this._readWhitespace();
+  var whitespace = this._readWhitespace();
   var c = this._input.peek();
 
   if (c === null) {
     return this._create_token(TOKEN.EOF, '');
   }
 
+  token = token || this._read_string(c, open_token, whitespace); // first, because text can look like anything
   token = token || this._read_non_javascript(c);
-  token = token || this._read_string(c);
   token = token || this._read_pair(c, this._input.peek(1)); // Issue #2062 hack for record type '#{'
   token = token || this._read_word(previous_token);
   token = token || this._read_singles(c);
@@ -188,7 +199,7 @@ Tokenizer.prototype._read_word = function(previous_token) {
         (previous_token.type === TOKEN.RESERVED && (previous_token.text === 'set' || previous_token.text === 'get'))) &&
       reserved_word_pattern.test(resulting_string)) {
       if ((resulting_string === 'in' || resulting_string === 'of') &&
-        (previous_token.type === TOKEN.WORD || previous_token.type === TOKEN.STRING)) { // hack for 'in' and 'of' operators
+        in_array(previous_token.type, [TOKEN.WORD, TOKEN.STRING, TOKEN.END_TEMPLATE_STRING])) { // hack for 'in' and 'of' operators
         return this._create_token(TOKEN.OPERATOR, resulting_string);
       }
       return this._create_token(TOKEN.RESERVED, resulting_string);
@@ -265,8 +276,10 @@ Tokenizer.prototype._read_non_javascript = function(c) {
       }
     }
 
-    // handles extendscript #includes
-    resulting_string = this.__patterns.include.read();
+    // handles extendscript #includes, which start a line
+    if (this._is_first_token() || this._patterns.whitespace.newline_count) {
+      resulting_string = this.__patterns.include.read();
+    }
 
     if (resulting_string) {
       return this._create_token(TOKEN.UNKNOWN, resulting_string.trim() + '\n');
@@ -340,26 +353,27 @@ Tokenizer.prototype._read_comment = function(c) {
   return token;
 };
 
-Tokenizer.prototype._read_string = function(c) {
-  if (c === '`' || c === "'" || c === '"') {
+Tokenizer.prototype._read_string = function(c, open_token, whitespace) {
+  if (open_token && open_token.type === TOKEN.START_TEMPLATE_STRING) {
+    // The next part of a template string: its text up to the next "${" or "`", or one of these.
+    // What follows a "${" is read as ordinary code, up to the "}" that closes it.
+    if (!whitespace && c === '`') {
+      return this._create_token(TOKEN.END_TEMPLATE_STRING, this._input.next());
+    } else if (!whitespace && c === '$' && this._input.peek(1) === '{') {
+      return this._create_token(TOKEN.START_BLOCK, this._input.next() + this._input.next());
+    }
+    // the whitespace is part of the text, so this token has none before it
+    return new Token(TOKEN.RAW, whitespace.replace(all_string_line_breaks, '\n') + this._read_string_text('`'));
+  } else if (c === '`') {
+    return this._create_token(TOKEN.START_TEMPLATE_STRING, this._input.next());
+  } else if (c === "'" || c === '"') {
     var resulting_string = this._input.next();
-    this.has_char_escapes = false;
 
-    if (c === '`') {
-      resulting_string += this._read_string_recursive('`', true, '${');
-    } else {
-      resulting_string += this._read_string_recursive(c);
-    }
-
-    if (this.has_char_escapes && this._options.unescape_strings) {
-      resulting_string = unescape_string(resulting_string);
-    }
+    resulting_string += this._read_string_text(c);
 
     if (this._input.peek() === c) {
       resulting_string += this._input.next();
     }
-
-    resulting_string = resulting_string.replace(acorn.allLineBreaks, '\n');
 
     return this._create_token(TOKEN.STRING, resulting_string);
   }
@@ -367,8 +381,35 @@ Tokenizer.prototype._read_string = function(c) {
   return null;
 };
 
+Tokenizer.prototype._is_postfix_increment = function(operator_token) {
+  // postfix only if the token before ends an operand: identifier, ")" or "]".
+  // No line break is allowed before a postfix operator, so "a\n++/re/" is a prefix use.
+  var before = operator_token.previous;
+  if (!before || operator_token.newlines > 0) {
+    return false;
+  }
+  if (before.type === TOKEN.WORD) {
+    return true;
+  }
+  if (before.type === TOKEN.END_EXPR) {
+    if (before.text === ']') {
+      return true;
+    }
+    // the ")" closing "if (...)", "while (...)", "for (...)" is followed by a statement, not an operator
+    return before.text === ')' && !(before.opened && before.opened.previous &&
+      before.opened.previous.type === TOKEN.RESERVED && in_array(before.opened.previous.text, ['if', 'while', 'for']));
+  }
+  return false;
+};
+
 Tokenizer.prototype._allow_regexp_or_xml = function(previous_token) {
   // regex and xml can only appear in specific locations during parsing
+  // A postfix "++" or "--" ends an operand, so a following "<" or "/" is an operator.
+  // A prefix "++" or "--" is followed by an operand, so a regex or xml literal may follow it.
+  if (previous_token.type === TOKEN.OPERATOR && (previous_token.text === '++' || previous_token.text === '--') &&
+    this._is_postfix_increment(previous_token)) {
+    return false;
+  }
   return (previous_token.type === TOKEN.RESERVED && in_array(previous_token.text, ['return', 'case', 'throw', 'else', 'do', 'typeof', 'yield'])) ||
     (previous_token.type === TOKEN.END_EXPR && previous_token.text === ')' &&
       previous_token.opened && previous_token.opened.previous.type === TOKEN.RESERVED && in_array(previous_token.opened.previous.text, ['if', 'while', 'for'])) ||
@@ -510,6 +551,11 @@ function unescape_string(s) {
       } else if (escaped >= 0x00 && escaped < 0x20) {
         // leave 0x00...0x1f escaped
         out += '\\' + matched[0];
+      } else if (escaped === 0x2028 || escaped === 0x2029) {
+        // leave U+2028 LINE SEPARATOR and U+2029 PARAGRAPH SEPARATOR escaped.
+        // They are line terminators, and a raw one inside a string literal is
+        // not valid in older JavaScript (before ES2019) or in JSON-like contexts.
+        out += '\\' + matched[0];
       } else if (escaped > 0x10FFFF) {
         // If the escape sequence is out of bounds, keep the original sequence and continue conversion
         out += '\\' + matched[0];
@@ -525,10 +571,11 @@ function unescape_string(s) {
   return out;
 }
 
-// handle string
-//
-Tokenizer.prototype._read_string_recursive = function(delimiter, allow_unescaped_newlines, start_sub) {
+// Reads the text of a string up to its closing delimiter.
+// Text in quotes also ends at a newline, and text in a template string at a "${".
+Tokenizer.prototype._read_string_text = function(delimiter) {
   var current_char;
+  var has_char_escapes = false;
   var pattern;
   if (delimiter === '\'') {
     pattern = this.__patterns.single_quote;
@@ -536,8 +583,6 @@ Tokenizer.prototype._read_string_recursive = function(delimiter, allow_unescaped
     pattern = this.__patterns.double_quote;
   } else if (delimiter === '`') {
     pattern = this.__patterns.template_text;
-  } else if (delimiter === '}') {
-    pattern = this.__patterns.template_expression;
   }
 
   var resulting_string = pattern.read();
@@ -545,39 +590,27 @@ Tokenizer.prototype._read_string_recursive = function(delimiter, allow_unescaped
   while (this._input.hasNext()) {
     next = this._input.next();
     if (next === delimiter ||
-      (!allow_unescaped_newlines && acorn.newline.test(next))) {
+      (delimiter === '`' ? (next === '$' && this._input.peek() === '{') : string_newline.test(next))) {
       this._input.back();
       break;
     } else if (next === '\\' && this._input.hasNext()) {
       current_char = this._input.peek();
 
       if (current_char === 'x' || current_char === 'u') {
-        this.has_char_escapes = true;
+        has_char_escapes = true;
       } else if (current_char === '\r' && this._input.peek(1) === '\n') {
         this._input.next();
       }
       next += this._input.next();
-    } else if (start_sub) {
-      if (start_sub === '${' && next === '$' && this._input.peek() === '{') {
-        next += this._input.next();
-      }
-
-      if (start_sub === next) {
-        if (delimiter === '`') {
-          next += this._read_string_recursive('}', allow_unescaped_newlines, '`');
-        } else {
-          next += this._read_string_recursive('`', allow_unescaped_newlines, '${');
-        }
-        if (this._input.hasNext()) {
-          next += this._input.next();
-        }
-      }
     }
     next += pattern.read();
     resulting_string += next;
   }
 
-  return resulting_string;
+  if (has_char_escapes && this._options.unescape_strings) {
+    resulting_string = unescape_string(resulting_string);
+  }
+  return resulting_string.replace(all_string_line_breaks, '\n');
 };
 
 module.exports.Tokenizer = Tokenizer;
