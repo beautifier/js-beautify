@@ -544,14 +544,21 @@ class Parser {
   // The `,` or `;` after an item in brackets, which ended with the given text.
   take_separator(children, item_end) {
     if (this.at_text(',')) {
-      const comma = this.take(true, undefined, 'separator');
-      if (this.at_word('function') || (this.in_array && item_end === '}' && is_word(this.current))) {
-        comma.kind = 'functionComma';
-      }
-      children.push(comma);
+      children.push(this.take_comma(item_end));
     } else if (this.at_text(';')) {
       children.push(this.take(true, undefined, 'separator', 'semicolon'));
     }
+  }
+
+  take_comma(item_end) {
+    const comma = this.take(true, undefined, 'separator');
+    if (this.at_word('function') || (this.in_array && item_end === '}' && is_word(this.current))) {
+      comma.kind = 'functionComma';
+    }
+    if (comma.sourceIndent === undefined) { // it may start the row of the next item
+      comma.sourceIndent = source_indent(this.current, this.in_array && this.options.keep_array_indentation);
+    }
+    return comma;
   }
 
   // A template string. The code inside it is in the tree like any other code,

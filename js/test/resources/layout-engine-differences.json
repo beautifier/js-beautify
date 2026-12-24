@@ -250,6 +250,18 @@
         "options": {},
         "input": "property /* comment */ var x",
         "output": "property /* comment */ var x"
+      },
+      {
+        "options": {},
+        "input": "var a = 1\n/* note */~b",
+        "output": "var a = 1\n/* note */ ~b"
+      },
+      {
+        "options": {
+          "preserve_newlines": false
+        },
+        "input": "var a = 1\n/* note */~b",
+        "output": "var a = 1\n/* note */ ~b"
       }
     ]
   },
@@ -348,7 +360,7 @@
   },
   {
     "kind": "intended",
-    "reason": "With comma_first, a trailing comma stays on the line of the last item.",
+    "reason": "With comma_first, a trailing comma stays where it was.",
     "cases": [
       {
         "options": {
@@ -356,6 +368,22 @@
         },
         "input": "a=[[1,2],[4,5],[7,8],]",
         "output": "a = [\n    [1, 2]\n    , [4, 5]\n    , [7, 8],\n]"
+      },
+      {
+        "options": {
+          "comma_first": true,
+          "keep_array_indentation": true
+        },
+        "input": "a = [\n  1,\n  2,\n ];",
+        "output": "a = [\n  1\n  , 2,\n ];"
+      },
+      {
+        "options": {
+          "comma_first": true,
+          "keep_array_indentation": true
+        },
+        "input": "a = [\n    \"one\"\n  ,\n      \"two\"\n  ,\n];",
+        "output": "a = [\n    \"one\"\n  , \"two\"\n  ,\n];"
       }
     ]
   },

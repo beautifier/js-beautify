@@ -158,6 +158,12 @@ describe('layout engine', function() {
     check('x = [{ a: [\n  1,\n    2] }]', 'x = [{\n    a: [\n  1,\n    2]\n}]', { keep_array_indentation: true });
   });
 
+  it('indents a comma that starts a row as the row was in the source', () => {
+    const options = { keep_array_indentation: true, comma_first: true };
+    check('a = [\n    1,\n  2,\n3,\n        4\n];', 'a = [\n    1\n  , 2\n, 3\n        , 4\n];', options);
+    check('a = [\n    1\n  ,\n      2\n];', 'a = [\n    1\n  , 2\n];', options);
+  });
+
   it('keeps a comment before preserved code', () => {
     const preserved = '/* c */\n/* beautify preserve:start */\n  x  =  1;\n/* beautify preserve:end */';
     check(`a;\n${preserved}\nb`, `a;\n${preserved}\nb`);
