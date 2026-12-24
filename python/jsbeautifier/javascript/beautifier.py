@@ -428,18 +428,24 @@ class Beautifier:
             and self._output.just_added_newline()
         ):
             if self._output.previous_line.last() == ",":
-                # if the comma was already at the start of the line,
-                # pull back onto that line and reprint the indentation
                 popped = self._output.previous_line.pop()
-                if self._output.previous_line.is_empty():
+                if self._output.previous_line.is_preserved_indent():
+                    # the comma was already at the start of the line with its
+                    # original indentation, put it back and continue on that line
                     self._output.previous_line.push(popped)
                     self._output.trim(True)
-                    self._output.current_line.pop()
-                    self._output.trim()
+                else:
+                    # if the comma was already at the start of the line,
+                    # pull back onto that line and reprint the indentation
+                    if self._output.previous_line.is_empty():
+                        self._output.previous_line.push(popped)
+                        self._output.trim(True)
+                        self._output.current_line.pop()
+                        self._output.trim()
 
-                # add the comma in front of the next token
-                self.print_token_line_indentation(current_token)
-                self._output.add_token(",")
+                    # add the comma in front of the next token
+                    self.print_token_line_indentation(current_token)
+                    self._output.add_token(",")
                 self._output.space_before_token = True
 
         if s is None:

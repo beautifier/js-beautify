@@ -471,18 +471,25 @@ Beautifier.prototype.print_token = function(current_token) {
     this._output.just_added_newline()) {
     if (this._output.previous_line.last() === ',') {
       var popped = this._output.previous_line.pop();
-      // if the comma was already at the start of the line,
-      // pull back onto that line and reprint the indentation
-      if (this._output.previous_line.is_empty()) {
+      if (this._output.previous_line.is_preserved_indent()) {
+        // the comma was already at the start of the line with its original indentation,
+        // put it back and continue on that line
         this._output.previous_line.push(popped);
         this._output.trim(true);
-        this._output.current_line.pop();
-        this._output.trim();
-      }
+      } else {
+        // if the comma was already at the start of the line,
+        // pull back onto that line and reprint the indentation
+        if (this._output.previous_line.is_empty()) {
+          this._output.previous_line.push(popped);
+          this._output.trim(true);
+          this._output.current_line.pop();
+          this._output.trim();
+        }
 
-      // add the comma in front of the next token
-      this.print_token_line_indentation(current_token);
-      this._output.add_token(',');
+        // add the comma in front of the next token
+        this.print_token_line_indentation(current_token);
+        this._output.add_token(',');
+      }
       this._output.space_before_token = true;
     }
   }

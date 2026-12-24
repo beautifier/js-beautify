@@ -901,6 +901,143 @@ exports.test_data = {
         }
       ]
     }, {
+      name: "Comma-first option with and without keep_array_indentation",
+      description: "Beautifying comma-first arrays again should not add blank lines (#2010)",
+      matrix: [{
+        options: [
+          { name: "comma_first", value: "true" },
+          { name: "keep_array_indentation", value: "false" }
+        ]
+      }, {
+        options: [
+          { name: "comma_first", value: "true" },
+          { name: "keep_array_indentation", value: "true" }
+        ]
+      }],
+      tests: [{
+          input: [
+            'a = [',
+            '    "one",',
+            '    "two",',
+            '    "three"',
+            '];'
+          ],
+          output: [
+            'a = [',
+            '    "one"',
+            '    , "two"',
+            '    , "three"',
+            '];'
+          ]
+        },
+        {
+          comment: 'nested arrays and objects',
+          unchanged: [
+            'a = [',
+            '    [1, 2]',
+            '    , [',
+            '        3',
+            '        , [4, 5]',
+            '    ]',
+            '    , {',
+            '        b: 6',
+            '        , c: [',
+            '            7',
+            '            , 8',
+            '        ]',
+            '    }',
+            '];'
+          ]
+        },
+        {
+          comment: 'elements that start with a keyword or an operator',
+          unchanged: [
+            'a = [',
+            '    function() {',
+            '        return 1;',
+            '    }',
+            '    , function() {}',
+            '    , -1',
+            '    , ...b',
+            '    , c => c',
+            '];'
+          ]
+        },
+        {
+          comment: 'comments between elements',
+          unchanged: [
+            'a = [',
+            '    "one" // first',
+            '    , "two" /* second */',
+            '    // before the comma',
+            '    , "three"',
+            '    /* before the comma */',
+            '    , "four"',
+            '];'
+          ]
+        },
+        {
+          comment: 'objects do not keep indentation',
+          input: [
+            'a = {',
+            '  b: 1',
+            '  , c: 2,',
+            '  d: 3',
+            '};'
+          ],
+          output: [
+            'a = {',
+            '    b: 1',
+            '    , c: 2',
+            '    , d: 3',
+            '};'
+          ]
+        }
+      ]
+    }, {
+      name: "Comma-first option with keep_array_indentation true",
+      description: "Commas at the start of a line keep the indentation of that line",
+      options: [
+        { name: "comma_first", value: "true" },
+        { name: "keep_array_indentation", value: "true" }
+      ],
+      tests: [{
+          input: [
+            'a = [',
+            '    "one",',
+            '  "two",',
+            '        "three"',
+            '];'
+          ],
+          output: [
+            'a = [',
+            '    "one"',
+            '  , "two"',
+            '        , "three"',
+            '];'
+          ]
+        },
+        { unchanged: 'a = [\n    "one"\n  , "two"\n  , "three"\n];' },
+        { unchanged: 'a = [\n "one"\n , "two"\n , "three"\n];' },
+        { unchanged: 'a = [\n"one"\n, "two"\n, "three"\n];' },
+        { unchanged: 'a = [\n\t"one"\n\t, "two"\n\t, "three"\n];' },
+        { unchanged: 'a = ["one", "two"\n   , "three", "four"\n   , "five"];' },
+        {
+          comment: 'blank lines before the comma are still preserved',
+          unchanged: 'a = [\n    "one"\n\n  , "two"\n];'
+        },
+        {
+          comment: 'trailing comma',
+          input: 'a = [\n  1,\n  2,\n ];',
+          output: 'a = [\n  1\n  , 2\n , ];'
+        },
+        {
+          comment: 'comma alone on its line',
+          input: 'a = [\n    "one"\n  ,\n      "two"\n  ,\n];',
+          output: 'a = [\n    "one"\n  , "two"\n  , ];'
+        }
+      ]
+    }, {
       name: "Unindent chained functions",
       description: "Don't indent chained functions if unindent_chained_functions is true",
       matrix: [{
