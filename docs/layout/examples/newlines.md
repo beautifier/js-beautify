@@ -1,6 +1,7 @@
 # Newlines from the source
 
-By default the engine ignores the source's newlines. A gap with `preserve` wraps
+By default the engine ignores the source's newlines. A gap with
+`preserveNewlines` wraps
 where the source did.
 
 ## Newlines between items
@@ -14,16 +15,14 @@ blue];
 {
   "styles": {
     "array": {
-      "afterOpen": { "wrap": "group", "flat": "" },
-      "beforeSeparator": { "wrap": "never", "flat": "" },
-      "afterSeparator": { "wrap": "fill", "flat": " " },
-      "beforeClose": { "wrap": "group", "flat": "" }
+      "wrap": { "afterOpen": "group", "afterSeparator": "fill", "beforeClose": "group" },
+      "space": { "afterSeparator": "always" }
     }
   }
 }
 ```
 
-Without `preserve`, the array fits on one line, so it goes there.
+Without `preserveNewlines`, the array fits on one line, so it goes there.
 
 ```json settings
 {}
@@ -36,7 +35,7 @@ colors = [red, green, blue];
 With it, the newline before `blue` stays.
 
 ```json settings
-{ "styles": { "array": { "afterSeparator": { "preserve": true } } } }
+{ "styles": { "array": { "preserveNewlines": { "afterSeparator": "always" } } } }
 ```
 
 ```js output
@@ -48,7 +47,7 @@ If the commas use `group`, one newline in the source wraps every gap in the grou
 An array is then on one line only if the source had it on one.
 
 ```json settings
-{ "styles": { "array": { "afterSeparator": { "wrap": "group", "preserve": true } } } }
+{ "styles": { "array": { "wrap": { "afterSeparator": "group" }, "preserveNewlines": { "afterSeparator": "always" } } } }
 ```
 
 ```js output
@@ -72,21 +71,19 @@ add(first, second, third, fourth
 {
   "width": 25,
   "styles": {
-    "root": { "between": { "wrap": "always" } },
+    "root": { "wrap": { "between": "always" } },
     "call": {
-      "afterOpen": { "wrap": "never", "flat": "" },
-      "beforeSeparator": { "wrap": "never", "flat": "" },
-      "afterSeparator": { "wrap": "fill", "flat": " " },
-      "beforeClose": { "wrap": "never", "flat": "" }
+      "wrap": { "afterSeparator": "fill" },
+      "space": { "afterSeparator": "always" }
     }
   }
 }
 ```
 
-`preserve: true` keeps both newlines before `)`.
+`always` keeps both newlines before `)`.
 
 ```json settings
-{ "styles": { "call": { "beforeClose": { "preserve": true } } } }
+{ "styles": { "call": { "preserveNewlines": { "beforeClose": "always" } } } }
 ```
 
 ```js output
@@ -97,10 +94,10 @@ add(first, second, third,
 );
 ```
 
-`preserve: "ifWrapped"` keeps one only if the call wraps somewhere else too.
+`ifWrapped` keeps one only if the call wraps somewhere else too.
 
 ```json settings
-{ "styles": { "call": { "beforeClose": { "preserve": "ifWrapped" } } } }
+{ "styles": { "call": { "preserveNewlines": { "beforeClose": "ifWrapped" } } } }
 ```
 
 ```js output
@@ -124,12 +121,15 @@ third();
 ```json base
 {
   "styles": {
-    "root": { "between": { "wrap": "always", "preserve": true } }
+    "root": {
+      "wrap": { "between": "always" },
+      "preserveNewlines": { "between": "always" }
+    }
   }
 }
 ```
 
-`maxBlankLines` limits how many blank lines `preserve` keeps in a row.
+`maxBlankLines` limits how many blank lines `preserveNewlines` keeps in a row.
 
 ```json settings
 { "maxBlankLines": 2 }
@@ -165,16 +165,12 @@ This example uses the CSS trial's parser. It makes a `rule` for each rule, with 
 ```json base
 {
   "styles": {
-    "rule": { "after": { "wrap": "always" } },
+    "rule": { "wrap": { "after": "always" } },
     "block": {
-      "before": { "wrap": "never", "flat": " " },
-      "afterOpen": { "wrap": "always" },
-      "beforeClose": { "wrap": "always" }
+      "wrap": { "afterOpen": "always", "beforeClose": "always" },
+      "space": { "before": "always" }
     },
-    "declaration": {
-      "beforeSeparator": { "wrap": "never", "flat": "" },
-      "afterSeparator": { "wrap": "never", "flat": " " }
-    }
+    "declaration": { "space": { "afterSeparator": "always" } }
   }
 }
 ```
@@ -195,7 +191,7 @@ b {
 `blankLines` is the least number of blank lines at a gap that wraps.
 
 ```json settings
-{ "styles": { "rule": { "after": { "blankLines": 1 } } } }
+{ "styles": { "rule": { "blankLines": { "after": 1 } } } }
 ```
 
 ```css output

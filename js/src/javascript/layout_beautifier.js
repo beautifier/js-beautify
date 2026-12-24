@@ -18,64 +18,138 @@ function check_supported(options) {
   }
 }
 
-function create_settings(options, first_indent = '') {
-  const preserve = options.preserve_newlines;
-  const indent_text = options.indent_with_tabs ? options.indent_char : options.indent_char.repeat(options.indent_size);
-  const never = (flat = '') => ({ wrap: 'never', flat });
-  const always = (flat = ' ') => ({ wrap: 'always', flat, preserve });
-  const fill = (flat = '') => ({ wrap: 'fill', flat, preserve });
-  const comma = options.comma_first ? { before: fill(), after: never(' ') } : { before: never(), after: fill(' ') };
-  const declaration = options.comma_first ? { before: always(''), after: never(' ') } : { before: never(), after: always() };
-  const position = options.operator_position;
-  const unindent = options.unindent_chained_methods ? { indent: false } : {};
-  const call_dot = options.break_chained_methods ? always('') : fill();
-  const before = {
-    wrap: options.brace_style === 'expand' ? 'always' : 'never',
-    flat: ' ',
-    preserve: ['expand', 'none'].includes(options.brace_style) && preserve,
-    indent: 'ifIndented'
-  };
+const always_if = condition => condition ? 'always' : 'never';
+const for_gap = (name, value) => ({
+  [name]: value });
 
-  const separators = {
+function create_separators(options) {
+  const preserve = always_if(options.preserve_newlines);
+  // The side of a comma that can wrap.
+  const comma_gap = value => for_gap(options.comma_first ? 'before' : 'after', value);
+  const comma = { wrap: comma_gap('fill'), space: { after: 'always' }, preserveNewlines: comma_gap(preserve) };
+  const assign = { wrap: { after: 'fill' }, space: { before: 'always', after: 'always' }, preserveNewlines: { after: preserve } };
+  const dot = {
+    wrap: { before: 'fill' },
+    preserveNewlines: { before: preserve },
+    indentWrapped: { before: always_if(!options.unindent_chained_methods) }
+  };
+  const before_operator = options.operator_position !== 'before-newline';
+  const after_operator = options.operator_position !== 'after-newline';
+  return {
     comma,
     // A function gets its own line once the list has another newline.
-    functionComma: options.comma_first ? { before: { ...comma.before, alsoIfWrapped: true }, after: comma.after } : { before: comma.before, after: { ...comma.after, alsoIfWrapped: true } },
-    declaration,
-    declarationWord: { after: fill(' ') },
-    semicolon: { before: never(), after: never(' ') },
-    assign: { before: never(' '), after: fill(' ') },
-    arrow: { before: never(' '), after: fill(' ') },
-    dot: { before: { ...fill(), ...unindent }, after: never() },
-    callDot: { before: { ...call_dot, ...unindent }, after: never() },
-    otherOperator: { before: { ...never(' '), preserve }, after: fill(' ') },
+    functionComma: { ...comma, alsoIfWrapped: comma_gap(true) },
+    declaration: { ...comma, wrap: comma_gap('always') },
+    declarationWord: { ...assign, space: { before: 'fromToken', after: 'always' } },
+    semicolon: { space: { after: 'always' } },
+    assign,
+    arrow: assign,
+    dot,
+    callDot: { ...dot, wrap: { before: options.break_chained_methods ? 'always' : 'fill' } },
+    otherOperator: { ...assign, preserveNewlines: { before: preserve, after: preserve } },
     operator: {
-      before: position === 'before-newline' ? never(' ') : fill(' '),
-      after: position === 'after-newline' ? never(' ') : fill(' ')
+      wrap: { before: before_operator ? 'fill' : 'never', after: after_operator ? 'fill' : 'never' },
+      space: { before: 'always', after: 'always' },
+      preserveNewlines: { before: before_operator ? preserve : 'never', after: after_operator ? preserve : 'never' }
     }
   };
-  const inside = options.space_in_paren ? ' ' : '';
-  const list = {
-    empty: never(options.space_in_empty_paren ? inside : ''),
-    afterOpen: fill(inside),
-    beforeSeparator: comma.before,
-    afterSeparator: comma.after,
-    separators,
-    beforeClose: { ...never(inside), preserve: preserve && 'ifWrapped' }
-  };
-  const empty = { ...never(), preserve };
-  // With keep_array_indentation, arrays only wrap where the source does.
-  const array = options.keep_array_indentation ? { ...list, afterOpen: { ...list.afterOpen, preserve: true }, beforeClose: { ...never(inside), preserve: true } } : { ...list, beforeClose: { wrap: 'ifWrapped', flat: inside, preserve: preserve && 'ifWrapped' } };
-  const beforeOverrides = options.brace_style === 'expand';
-  const block = { empty, before, beforeOverrides, afterOpen: always(''), between: always(), beforeClose: always('') };
-  const unless_multiline = { wrap: 'ifMultiline', flat: ' ' };
-  const inline = {
-    empty,
-    before: never(' '),
-    afterOpen: unless_multiline,
-    between: unless_multiline,
-    beforeClose: unless_multiline
-  };
+}
 
+// The gap next to a comma that can wrap, in a block's own settings.
+const comma_gap_of = options => options.comma_first ? 'beforeSeparator' : 'afterSeparator';
+
+function create_list_styles(options, separators) {
+  const preserve = always_if(options.preserve_newlines);
+  const comma_gap = comma_gap_of(options);
+  const inside = always_if(options.space_in_paren);
+  const list = {
+    wrap: { afterOpen: 'fill', ...for_gap(comma_gap, 'fill') },
+    space: { empty: always_if(options.space_in_paren && options.space_in_empty_paren), afterOpen: inside, afterSeparator: 'always', beforeClose: inside },
+    preserveNewlines: { afterOpen: preserve, beforeClose: options.preserve_newlines ? 'ifWrapped' : 'never', ...for_gap(comma_gap, preserve) },
+    separators
+  };
+  // With keep_array_indentation, arrays only wrap where the source does.
+  const kept_array = { ...list, preserveNewlines: { ...list.preserveNewlines, afterOpen: 'always', beforeClose: 'always' } };
+  const array = { ...list, wrap: { ...list.wrap, beforeClose: 'ifWrapped' } };
+  return {
+    call: list,
+    // Keeps the code inside `if (...)` apart from the code in its body.
+    head: { ...list, alwaysIndent: true },
+    index: list,
+    array: options.keep_array_indentation ? kept_array : array
+  };
+}
+
+function create_brace_styles(options) {
+  const preserve = always_if(options.preserve_newlines);
+  const comma_gap = comma_gap_of(options);
+  const expand = options.brace_style === 'expand';
+  const block = {
+    beforeOverrides: expand,
+    wrap: { before: always_if(expand), afterOpen: 'always', between: 'always', beforeClose: 'always' },
+    space: { before: 'always', between: 'always' },
+    preserveNewlines: {
+      before: expand || options.brace_style === 'none' ? preserve : 'never',
+      empty: preserve,
+      afterOpen: preserve,
+      between: preserve,
+      beforeClose: preserve
+    },
+    indentWrapped: { before: 'ifIndented' }
+  };
+  const inline = {
+    wrap: { afterOpen: 'ifMultiline', between: 'ifMultiline', beforeClose: 'ifMultiline' },
+    space: { before: 'always', afterOpen: 'always', between: 'always', beforeClose: 'always' },
+    preserveNewlines: { empty: preserve }
+  };
+  return {
+    block,
+    flatBlock: { ...block, indent: 0 },
+    object: {
+      ...block,
+      wrap: { ...block.wrap, ...for_gap(comma_gap, 'always') },
+      space: { before: 'always', between: 'fromToken', afterSeparator: 'always' },
+      preserveNewlines: { ...block.preserveNewlines, ...for_gap(comma_gap, preserve) }
+    },
+    inlineBlock: inline,
+    inlineObject: {
+      ...inline,
+      wrap: { ...inline.wrap, afterSeparator: 'ifMultiline' },
+      space: { ...inline.space, afterSeparator: 'always' }
+    }
+  };
+}
+
+function create_statement_styles(options, separators) {
+  const preserve = always_if(options.preserve_newlines);
+  const lines = { wrap: { between: 'always' }, space: { between: 'always' }, preserveNewlines: { between: preserve } };
+  const code = { space: { between: 'fromToken' }, separators };
+  return {
+    root: { ...lines, preserveNewlines: { between: preserve, beforeClose: preserve } },
+    statement: code,
+    functionStatement: {
+      wrap: { before: 'always' },
+      space: { before: 'always', between: 'fromToken' },
+      preserveNewlines: { before: preserve },
+      blankLines: { before: 1 },
+      separators
+    },
+    invokedFunction: { ...code, indent: 0 },
+    case: lines,
+    caseWithBlock: { ...lines, indent: 0 },
+    caseLabel: code,
+    property: code,
+    item: { ...code, indentMode: 'merged', wrappedBubbles: true },
+    bodyStatement: { ...code, indentMode: 'merged' },
+    clause: { wrap: { between: 'fill' }, space: { between: 'fromToken' }, preserveNewlines: { between: preserve } },
+    if: { ...lines, wrap: {}, indent: 0 },
+    doLoop: { ...lines, wrap: { between: 'fill' }, indent: 0 }
+  };
+}
+
+function create_settings(options, first_indent = '') {
+  const indent_text = options.indent_with_tabs ? options.indent_char : options.indent_char.repeat(options.indent_size);
+  const separators = create_separators(options);
   return {
     width: options.wrap_line_length || Infinity,
     indent: options.indent_size,
@@ -85,38 +159,9 @@ function create_settings(options, first_indent = '') {
     indentBlankLines: options.indent_empty_lines,
     wrapOrder: 'lastFit',
     styles: {
-      root: { between: always(), beforeClose: { ...never(), preserve } },
-      block,
-      flatBlock: { ...block, indent: 0 },
-      object: {
-        empty,
-        before,
-        beforeOverrides,
-        afterOpen: always(''),
-        between: { wrap: 'always', preserve },
-        beforeSeparator: declaration.before,
-        afterSeparator: declaration.after,
-        beforeClose: always('')
-      },
-      inlineBlock: inline,
-      inlineObject: { ...inline, beforeSeparator: never(), afterSeparator: unless_multiline },
-      call: list,
-      // Keeps the code inside `if (...)` apart from the code in its body.
-      head: { ...list, alwaysIndent: true },
-      index: list,
-      array,
-      statement: { separators },
-      functionStatement: { separators, before: { ...always(), blankLines: 1 } },
-      invokedFunction: { separators, indent: 0 },
-      case: { between: always() },
-      caseWithBlock: { between: always(), indent: 0 },
-      caseLabel: { separators },
-      property: { separators },
-      item: { separators, indentMode: 'merged', wrappedBubbles: true },
-      bodyStatement: { separators, indentMode: 'merged' },
-      clause: { between: { wrap: 'fill', preserve } },
-      if: { indent: 0, between: { wrap: 'never', flat: ' ', preserve } },
-      doLoop: { indent: 0, between: fill(' ') }
+      ...create_statement_styles(options, separators),
+      ...create_brace_styles(options),
+      ...create_list_styles(options, separators)
     }
   };
 }

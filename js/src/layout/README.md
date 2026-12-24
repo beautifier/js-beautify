@@ -68,47 +68,79 @@ choose which ones do.
     if its block contains the earlier one's block.
 - `maxBlankLines`
 - `indentBlankLines`: write the block's indent on blank lines too
-- For each block kind: `indent`, `indentMode` (`nested`, `shared` or `merged`), and a rule for each gap:
-  `afterOpen`, `beforeSeparator`, `afterSeparator`, `beforeClose`, and `between`
-  (neighbours with no separator, such as statements)
+- For each block kind: `indent`, `indentMode` (`nested`, `shared` or `merged`), and
+  properties for its gaps
 - `minSeparators`: with fewer, a block does not wrap at its separators
 
-| Rule       | Newline when                            |
-|------------|-----------------------------------------|
-| `never`    | never                                   |
-| `always`   | always                                  |
-| `fill`     | needed to fit, one gap at a time        |
-| `group`    | needed to fit, with the block's other `group` gaps |
-| `ifWrapped` | some other gap in this block wrapped      |
+Gap settings are grouped by property. Each names the gaps it applies to:
+
+```js
+call: {
+  wrap: { afterOpen: 'group', afterSeparator: 'group', beforeClose: 'group' },
+  space: { afterSeparator: 'always' },
+}
+```
+
+The gaps are `afterOpen`, `beforeSeparator`, `afterSeparator`, `beforeClose`,
+`between` (neighbours with no separator, such as statements), `empty`, `before` and
+`after`.
+
+**One set of words for every property.** Values are words, never a mix of words and
+`true` or `false`, and all four properties share `never` and `always`:
+
+| Property | Values | Default |
+|----------|--------|---------|
+| `wrap` | `never`, `always`, `fill`, `group`, `ifWrapped`, `ifMultiline` | `never` |
+| `space` | `never`, `always`, `fromToken` | `never` |
+| `preserveNewlines` | `never`, `always`, `ifWrapped` | `never` |
+| `indentWrapped` | `always`, `never`, `ifIndented` | `always` |
+
+A gap that a property leaves out has the default. A block kind with no style at all
+never wraps, and has the spacing of its tokens.
+
+**`wrap`** says when the gap becomes a newline:
+
+| Rule          | Newline when                                       |
+|---------------|----------------------------------------------------|
+| `never`       | never                                              |
+| `always`      | always                                             |
+| `fill`        | needed to fit, one gap at a time                   |
+| `group`       | needed to fit, with the block's other `group` gaps |
+| `ifWrapped`   | some other gap in this block wrapped               |
 | `ifMultiline` | any gap in this block, or in a block inside it, wrapped |
 
-Each gap also has `flat`: the text used when it does not wrap (`''` or `' '`).
+**`space`** says whether a gap that does not wrap prints a space. With `fromToken`,
+the `spaceBefore` of the token after the gap decides, for places where it depends on
+the code, as in `return -a`. `spaceBefore: 'require'` on a token beats every style, for
+a space that the code needs, as in `1 .toFixed()`.
 
-A gap with `indent: false` wraps without indenting. With `indent: 'ifIndented'` it
-adds no indent either, but follows one that another wrap in the block adds, such
-as `{` on its own line. It does indent if there are comments in the gap.
-Otherwise it does not count as a wrap for the block's `ifWrapped` and
-`alsoIfWrapped` gaps, or for `wrappedBubbles`: the brace has its own line in any
-case, which does not mean that the block had to wrap.
+**`preserveNewlines`** also wraps the gap where the source did, and keeps blank lines
+up to `maxBlankLines`. If one `group` gap wraps for any reason, including this one,
+the block's other `group` gaps wrap too. So `group` with `preserveNewlines` means "one
+line, unless the source was not". `ifWrapped` keeps the source's newline only if
+another gap in the block wraps, as for a `)` on its own line.
 
-A block's `before` and `after` styles apply to the gaps around it, where the
-parent has no rule of its own. With `beforeOverrides`, `before` applies even if
-the parent has one, unless that rule is `always`: the gap wraps in any case, so
-it keeps the parent's other settings, such as its indent.
+**`indentWrapped`** says whether a gap that wraps indents. With `ifIndented` it adds
+no indent, but follows one that another wrap in the block adds, such as `{` on its own
+line. It does indent if there are comments in the gap. Otherwise it does not count as
+a wrap for the block's `ifWrapped` and `alsoIfWrapped` gaps, or for
+`wrappedBubbles`: the brace has its own line in any case, which does not mean that the
+block had to wrap.
+
+`alsoIfWrapped` wraps a gap when any other gap in the block does, whatever its rule
+is.
+
+`before` and `after` are the gaps around a block. If any property names one, that
+block decides about the gap, in place of the parent's `between`. With
+`beforeOverrides`, `before` applies even if the parent has another rule for the gap,
+unless that rule is `always`: the gap wraps in any case, so it keeps the parent's
+other settings, such as its indent.
+
+`separators` has rules for some kinds of separator, on the sides `before` and
+`after`. They replace the block's `beforeSeparator` and `afterSeparator` entirely.
 
 With `wrappedBubbles`, a block that is wrapped makes its parent count as wrapped
 too. That goes on further out only if the parent has it as well.
-
-A token's `spaceBefore: 'require'` keeps a space that the code needs, as in
-`1 .toFixed()`.
-
-Each gap can also have `preserve`: wrap where the source did, and keep blank
-lines up to `maxBlankLines`. If one `group` gap wraps for any reason, including
-`preserve`, the block's other `group` gaps wrap too. So `group` + `preserve`
-means "one line, unless the source was not". `preserve: 'ifWrapped'` keeps the
-source's newline only if another gap in the block wraps, as for a `)` on its own
-line. `alsoIfWrapped` wraps a gap when any other gap in the block does, whatever
-its rule is.
 
 `empty` is the gap inside a block that holds nothing, such as `()`.
 
@@ -145,9 +177,9 @@ The types are in [index.ts](index.ts).
 |---------------------------------------------|----------------------------------|
 | `print_newline`                             | `always`                         |
 | `set_wrap_point`                            | `fill`                           |
-| `allow_wrap_or_preserved_newline`           | `fill` + `preserve`              |
-| `multiline_frame` before `]`                | `ifWrapped`                       |
-| `brace_preserve_inline` lookahead           | `group` + `preserve`             |
+| `allow_wrap_or_preserved_newline`           | `fill` + `preserveNewlines`      |
+| `multiline_frame` before `]`                | `ifWrapped`                      |
+| `brace_preserve_inline` lookahead           | `group` + `preserveNewlines`     |
 | `operator_position`                         | `beforeSeparator` / `afterSeparator` |
 | `comma_first` (pops the printed comma)      | `beforeSeparator` / `afterSeparator` |
 | `remove_redundant_indentation` (after the fact) | a block adds its indent only if one of its own gaps wrapped |
@@ -170,7 +202,7 @@ applied, most can never wrap. The engine joins the text across those, and keeps 
 record (`Gap`) only for the rest: about 42% of boundaries in js-beautify's benchmark
 files at width 80, and 8-12% with no width limit. A boundary is joined if the tree
 forbids a wrap or the rule is `never` (or `fill`, with no width limit), nothing
-such as `require` or `preserve` forces one, and there are no comments. This depends
+such as `require` or `preserveNewlines` forces one, and there are no comments. This depends
 on the settings, so joined text cannot be reused with different ones.
 
 Ideas for later:

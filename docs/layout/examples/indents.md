@@ -14,16 +14,8 @@ Both the call and the object wrap.
 ```json base
 {
   "styles": {
-    "call": {
-      "afterOpen": { "wrap": "never", "flat": "" },
-      "beforeSeparator": { "wrap": "never", "flat": "" },
-      "afterSeparator": { "wrap": "always" },
-      "beforeClose": { "wrap": "never", "flat": "" }
-    },
-    "object": {
-      "afterOpen": { "wrap": "always" },
-      "beforeClose": { "wrap": "always" }
-    }
+    "call": { "wrap": { "afterSeparator": "always" } },
+    "object": { "wrap": { "afterOpen": "always", "beforeClose": "always" } }
   }
 }
 ```
@@ -67,14 +59,8 @@ The call has no wrapped gap here, so it adds no indent.
 ```json base
 {
   "styles": {
-    "call": {
-      "afterOpen": { "wrap": "never", "flat": "" },
-      "beforeClose": { "wrap": "never", "flat": "" }
-    },
-    "object": {
-      "afterOpen": { "wrap": "always" },
-      "beforeClose": { "wrap": "always" }
-    }
+    "call": {},
+    "object": { "wrap": { "afterOpen": "always", "beforeClose": "always" } }
   }
 }
 ```
@@ -111,13 +97,10 @@ check(first && second);
 ```json base
 {
   "styles": {
-    "call": {
-      "afterOpen": { "wrap": "always" },
-      "beforeClose": { "wrap": "always" }
-    },
+    "call": { "wrap": { "afterOpen": "always", "beforeClose": "always" } },
     "binary": {
-      "beforeSeparator": { "wrap": "never" },
-      "afterSeparator": { "wrap": "always" }
+      "wrap": { "afterSeparator": "always" },
+      "space": { "beforeSeparator": "always" }
     }
   }
 }
@@ -162,9 +145,7 @@ list = {a: 1};
 {
   "styles": {
     "object": {
-      "before": { "wrap": "always" },
-      "afterOpen": { "wrap": "always" },
-      "beforeClose": { "wrap": "always" }
+      "wrap": { "before": "always", "afterOpen": "always", "beforeClose": "always" }
     }
   }
 }
@@ -181,11 +162,11 @@ list =
     };
 ```
 
-With `indent: false`, the line starts where the statement does. This is js-beautify's
+With `indentWrapped` `never`, the line starts where the statement does. This is js-beautify's
 `expand` brace style.
 
 ```json settings
-{ "styles": { "object": { "before": { "indent": false } } } }
+{ "styles": { "object": { "indentWrapped": { "before": "never" } } } }
 ```
 
 ```js output

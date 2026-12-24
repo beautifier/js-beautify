@@ -16,10 +16,12 @@ call, they all do.
 {
   "styles": {
     "call": {
-      "afterOpen": { "wrap": "group", "flat": "" },
-      "beforeSeparator": { "wrap": "never", "flat": "" },
-      "afterSeparator": { "wrap": "group", "flat": " " },
-      "beforeClose": { "wrap": "group", "flat": "" }
+      "wrap": {
+        "afterOpen": "group",
+        "afterSeparator": "group",
+        "beforeClose": "group"
+      },
+      "space": { "afterSeparator": "always" }
     }
   }
 }
@@ -80,10 +82,8 @@ Here only the commas may wrap, one at a time.
   "width": 35,
   "styles": {
     "call": {
-      "afterOpen": { "wrap": "never", "flat": "" },
-      "beforeSeparator": { "wrap": "never", "flat": "" },
-      "afterSeparator": { "wrap": "fill", "flat": " " },
-      "beforeClose": { "wrap": "never", "flat": "" }
+      "wrap": { "afterSeparator": "fill" },
+      "space": { "afterSeparator": "always" }
     }
   }
 }
@@ -127,14 +127,16 @@ The gap after `=` is further out than those in the call.
   "width": 30,
   "styles": {
     "statement": {
-      "beforeSeparator": { "wrap": "never" },
-      "afterSeparator": { "wrap": "fill" }
+      "wrap": { "afterSeparator": "fill" },
+      "space": { "beforeSeparator": "always", "afterSeparator": "always" }
     },
     "call": {
-      "afterOpen": { "wrap": "group", "flat": "" },
-      "beforeSeparator": { "wrap": "never", "flat": "" },
-      "afterSeparator": { "wrap": "group", "flat": " " },
-      "beforeClose": { "wrap": "group", "flat": "" }
+      "wrap": {
+        "afterOpen": "group",
+        "afterSeparator": "group",
+        "beforeClose": "group"
+      },
+      "space": { "afterSeparator": "always" }
     }
   }
 }
@@ -166,7 +168,7 @@ total =
 own. The call wraps, and the line after `=` stays.
 
 ```json settings
-{ "styles": { "statement": { "afterSeparator": { "onlyIfNextFits": true } } } }
+{ "styles": { "statement": { "onlyIfNextFits": { "afterSeparator": true } } } }
 ```
 
 ```js output

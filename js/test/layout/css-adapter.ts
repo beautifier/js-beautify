@@ -1,6 +1,6 @@
 // Builds a layout tree from CSS (and simple Less and Sass), and turns
 // js-beautify's CSS options into layout settings. A trial.
-import type { Block, BlockStyle, Comment, GapStyle, Node, Settings, Token } from '../../src/layout/index.ts';
+import type { Block, BlockStyle, Comment, Node, Settings, Token } from '../../src/layout/index.ts';
 import { Tokenizer, TOKEN } from '../../src/css/tokenizer.js';
 
 export type JsbOptions = Record<string, unknown>;
@@ -190,39 +190,46 @@ export function cssSettingsFor(options: JsbOptions): Settings | undefined {
   const isOn = (key: string, byDefault: boolean) => (options[key] ?? byDefault) === true;
   const max = isOn('preserve_newlines', true) ? Number(options.max_preserve_newlines ?? Infinity) : 0;
   const blankLines = isOn('newline_between_rules', true) ? 1 : 0;
-  const combinator = isOn('space_around_combinator', false) || isOn('space_around_selector_separator', false) ? ' ' : '';
+  const combinator = isOn('space_around_combinator', false) || isOn('space_around_selector_separator', false) ? 'always' : 'never';
 
-  const never = (flat: '' | ' ' = ''): GapStyle => ({ wrap: 'never', flat });
-  const always: GapStyle = { wrap: 'always', preserve: true };
-  const kept: GapStyle = { wrap: 'never', flat: ' ', preserve: true };
-  const combinators = { combinator: { before: never(combinator), after: never(combinator) } };
-  const newlineAfterComma: GapStyle = { ...always, indent: false };
-  const declaration: BlockStyle = { beforeSeparator: never(), afterSeparator: kept, separators: combinators };
-  const parens: BlockStyle = { afterOpen: never(), beforeSeparator: never(), afterSeparator: kept, beforeClose: never() };
+  const separatorNewline = isOn('selector_separator_newline', true) ? 'always' : 'never';
+  // No newlines but those of the source, after a comma or colon.
+  const run: BlockStyle = {
+    space: { between: 'fromToken', afterSeparator: 'always' },
+    preserveNewlines: { afterSeparator: 'always' },
+    separators: { combinator: { space: { before: combinator, after: combinator } } },
+  };
   return {
     width: Infinity,
     indent: Number(options.indent_size ?? 4),
     maxBlankLines: Math.max(max - 1, 0),
     wrapOrder: 'lastFit',
     styles: {
-      root: { between: always, beforeClose: { wrap: options.end_with_newline ? 'always' : 'never', flat: '', preserve: true } },
-      rule: { before: { ...always, blankLines }, after: { ...always, blankLines } },
-      conditionalRule: { after: { ...always, blankLines } },
+      root: {
+        wrap: { between: 'always', beforeClose: options.end_with_newline ? 'always' : 'never' },
+        preserveNewlines: { between: 'always', beforeClose: 'always' },
+      },
+      rule: {
+        wrap: { before: 'always', after: 'always' },
+        preserveNewlines: { before: 'always', after: 'always' },
+        blankLines: { before: blankLines, after: blankLines },
+      },
+      conditionalRule: { wrap: { after: 'always' }, preserveNewlines: { after: 'always' }, blankLines: { after: blankLines } },
       block: {
-        before: { wrap: options.brace_style === 'expand' ? 'always' : 'never', flat: ' ', indent: false },
-        afterOpen: always, between: always, beforeClose: always,
+        wrap: { before: options.brace_style === 'expand' ? 'always' : 'never', afterOpen: 'always', between: 'always', beforeClose: 'always' },
+        space: { before: 'always' },
+        preserveNewlines: { afterOpen: 'always', between: 'always', beforeClose: 'always' },
+        indentWrapped: { before: 'never' },
       },
-      selectors: {
-        beforeSeparator: never(),
-        afterSeparator: isOn('selector_separator_newline', true) ? newlineAfterComma : { ...kept, indent: false },
-        separators: combinators,
-      },
-      atPrelude: { beforeSeparator: never(), afterSeparator: kept, separators: combinators },
-      declaration,
-      gridDeclaration: { ...declaration, between: { wrap: 'never', preserve: true } },
-      parens,
-      map: isOn('selector_separator_newline', true)
-        ? { afterOpen: always, beforeSeparator: never(), afterSeparator: always, beforeClose: always } : parens,
+      selectors: { ...run, wrap: { afterSeparator: separatorNewline }, indentWrapped: { afterSeparator: 'never' } },
+      atPrelude: run,
+      declaration: run,
+      gridDeclaration: { ...run, preserveNewlines: { afterSeparator: 'always', between: 'always' } },
+      parens: run,
+      map: separatorNewline === 'always' ? {
+        wrap: { afterOpen: 'always', afterSeparator: 'always', beforeClose: 'always' },
+        preserveNewlines: { afterOpen: 'always', afterSeparator: 'always', beforeClose: 'always' },
+      } : run,
     },
   };
 }

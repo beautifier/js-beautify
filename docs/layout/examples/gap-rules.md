@@ -1,7 +1,7 @@
 # Gap rules
 
-Each gap in a block has a rule, `wrap`, that says when it becomes a newline. `flat`
-is the text it has otherwise.
+`wrap` says when a gap becomes a newline. `space` says whether it prints a space when
+it does not.
 
 ## Rules for the gap after a comma
 
@@ -13,12 +13,7 @@ total = add(first, second, third, fourth);
 {
   "width": 30,
   "styles": {
-    "call": {
-      "afterOpen": { "wrap": "never", "flat": "" },
-      "beforeSeparator": { "wrap": "never", "flat": "" },
-      "afterSeparator": { "flat": " " },
-      "beforeClose": { "wrap": "never", "flat": "" }
-    }
+    "call": { "space": { "afterSeparator": "always" } }
   }
 }
 ```
@@ -26,7 +21,7 @@ total = add(first, second, third, fourth);
 `never` keeps the line whole, although it is too long.
 
 ```json settings
-{ "styles": { "call": { "afterSeparator": { "wrap": "never" } } } }
+{ "styles": { "call": { "wrap": { "afterSeparator": "never" } } } }
 ```
 
 ```js output
@@ -36,7 +31,7 @@ total = add(first, second, third, fourth);
 `fill` wraps one gap at a time, and only where a line is too long.
 
 ```json settings
-{ "styles": { "call": { "afterSeparator": { "wrap": "fill" } } } }
+{ "styles": { "call": { "wrap": { "afterSeparator": "fill" } } } }
 ```
 
 ```js output
@@ -47,7 +42,7 @@ total = add(first, second,
 `group` wraps all of a block's `group` gaps, or none of them.
 
 ```json settings
-{ "styles": { "call": { "afterSeparator": { "wrap": "group" } } } }
+{ "styles": { "call": { "wrap": { "afterSeparator": "group" } } } }
 ```
 
 ```js output
@@ -60,7 +55,7 @@ total = add(first,
 With room for the whole line, `group` wraps none of them.
 
 ```json settings
-{ "width": 80, "styles": { "call": { "afterSeparator": { "wrap": "group" } } } }
+{ "width": 80, "styles": { "call": { "wrap": { "afterSeparator": "group" } } } }
 ```
 
 ```js output
@@ -70,7 +65,7 @@ total = add(first, second, third, fourth);
 `always` wraps even with that room.
 
 ```json settings
-{ "width": 80, "styles": { "call": { "afterSeparator": { "wrap": "always" } } } }
+{ "width": 80, "styles": { "call": { "wrap": { "afterSeparator": "always" } } } }
 ```
 
 ```js output
@@ -92,19 +87,17 @@ The commas use `fill`. The rule under test is the one before `)`.
 {
   "width": 30,
   "styles": {
-    "root": { "between": { "wrap": "always" } },
+    "root": { "wrap": { "between": "always" } },
     "call": {
-      "afterOpen": { "wrap": "never", "flat": "" },
-      "beforeSeparator": { "wrap": "never", "flat": "" },
-      "afterSeparator": { "wrap": "fill", "flat": " " },
-      "beforeClose": { "flat": "" }
+      "wrap": { "afterSeparator": "fill" },
+      "space": { "afterSeparator": "always" }
     }
   }
 }
 ```
 
 ```json settings
-{ "styles": { "call": { "beforeClose": { "wrap": "never" } } } }
+{ "styles": { "call": { "wrap": { "beforeClose": "never" } } } }
 ```
 
 ```js output
@@ -116,7 +109,7 @@ add(first, second, third,
 With `ifWrapped`, `)` gets its own line only in the call that wrapped.
 
 ```json settings
-{ "styles": { "call": { "beforeClose": { "wrap": "ifWrapped" } } } }
+{ "styles": { "call": { "wrap": { "beforeClose": "ifWrapped" } } } }
 ```
 
 ```js output
@@ -130,7 +123,7 @@ add(first, second, third,
 all of them do.
 
 ```json settings
-{ "styles": { "call": { "beforeClose": { "wrap": "never" }, "afterSeparator": { "alsoIfWrapped": true } } } }
+{ "styles": { "call": { "wrap": { "beforeClose": "never" }, "alsoIfWrapped": { "afterSeparator": true } } } }
 ```
 
 ```js output
@@ -153,15 +146,10 @@ The call has to wrap. The rules under test are those next to the braces.
 {
   "width": 30,
   "styles": {
-    "object": {
-      "afterOpen": { "flat": "" },
-      "beforeClose": { "flat": "" }
-    },
+    "object": {},
     "call": {
-      "afterOpen": { "wrap": "never", "flat": "" },
-      "beforeSeparator": { "wrap": "never", "flat": "" },
-      "afterSeparator": { "wrap": "fill", "flat": " " },
-      "beforeClose": { "wrap": "never", "flat": "" }
+      "wrap": { "afterSeparator": "fill" },
+      "space": { "afterSeparator": "always" }
     }
   }
 }
@@ -170,7 +158,7 @@ The call has to wrap. The rules under test are those next to the braces.
 `ifWrapped` looks only at the object's own gaps. None of them wrapped.
 
 ```json settings
-{ "styles": { "object": { "afterOpen": { "wrap": "ifWrapped" }, "beforeClose": { "wrap": "ifWrapped" } } } }
+{ "styles": { "object": { "wrap": { "afterOpen": "ifWrapped", "beforeClose": "ifWrapped" } } } }
 ```
 
 ```js output
@@ -181,7 +169,7 @@ x = {sum: add(first, second,
 `ifMultiline` counts the wrap in the call too.
 
 ```json settings
-{ "styles": { "object": { "afterOpen": { "wrap": "ifMultiline" }, "beforeClose": { "wrap": "ifMultiline" } } } }
+{ "styles": { "object": { "wrap": { "afterOpen": "ifMultiline", "beforeClose": "ifMultiline" } } } }
 ```
 
 ```js output
@@ -189,4 +177,56 @@ x = {
     sum: add(first, second,
         third)
 };
+```
+
+## `space`: the gap when it does not wrap
+
+```js source
+return add(one, two);
+```
+
+```json base
+{ "styles": {} }
+```
+
+A kind of block with no style prints with the spacing that the parser gave its tokens.
+This parser asks for a space before almost everything.
+
+```json settings
+{}
+```
+
+```js output
+return add( one , two );
+```
+
+A style has no space where it does not ask for one.
+
+```json settings
+{ "styles": { "call": { "space": { "afterSeparator": "always" } } } }
+```
+
+```js output
+return add(one, two);
+```
+
+Spaces inside the brackets, like js-beautify's `space_in_paren`:
+
+```json settings
+{ "styles": { "call": { "space": { "afterOpen": "always", "afterSeparator": "always", "beforeClose": "always" } } } }
+```
+
+```js output
+return add( one, two );
+```
+
+`fromToken` goes back to the parser's spacing for one gap. A `statement` needs that:
+`return` has a space after it, and `;` has none before it.
+
+```json settings
+{ "styles": { "call": { "space": { "afterSeparator": "always" } }, "statement": { "space": { "between": "fromToken" } } } }
+```
+
+```js output
+return add(one, two);
 ```

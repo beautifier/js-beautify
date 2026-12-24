@@ -1,19 +1,20 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LaidOutBlock, layout } from '../../src/layout/index.ts';
-import type { Block, BlockStyle, GapStyle, Rule, Settings, Token } from '../../src/layout/index.ts';
+import type { Block, BlockStyle, Rule, Settings, Token } from '../../src/layout/index.ts';
 import { parse } from './parse.ts';
-
-const gap = (rule: Rule, flat: '' | ' ' = ''): GapStyle => ({ wrap: rule, flat });
 
 function style(indent: number, afterOpen: Rule, beforeSeparator: Rule, afterSeparator: Rule, beforeClose: Rule): BlockStyle {
   return {
     indent,
-    afterOpen: gap(afterOpen),
-    beforeSeparator: gap(beforeSeparator),
-    afterSeparator: gap(afterSeparator, ' '),
-    beforeClose: gap(beforeClose),
+    wrap: { afterOpen, beforeSeparator, afterSeparator, beforeClose },
+    space: { afterSeparator: 'always' },
   };
+}
+
+// Adds to a style's `wrap` and `space`, and sets anything else.
+function change(style: BlockStyle, changes: BlockStyle): BlockStyle {
+  return { ...style, ...changes, wrap: { ...style.wrap, ...changes.wrap }, space: { ...style.space, ...changes.space } };
 }
 
 function settings(all: BlockStyle, width = 80, wrapOrder: Settings['wrapOrder'] = 'outermost'): Settings {
@@ -34,7 +35,7 @@ test('object, closer on its own line', () => {
 });
 
 test('object, closer on the last line', () => {
-  const s = { ...style(4, 'always', 'never', 'always', 'never'), beforeClose: gap('never', ' ') };
+  const s = change(style(4, 'always', 'never', 'always', 'never'), { space: { beforeClose: 'always' } });
   assert.equal(format(parse(object), settings(s)),
 `a = {
     b: 1,
@@ -110,7 +111,7 @@ test('a wrap that does not indent', () => {
     ],
   };
   const s = settings(style(4, 'never', 'never', 'never', 'never'));
-  s.styles.body = { ...style(4, 'always', 'never', 'never', 'always'), before: { wrap: 'always', indent: false } };
+  s.styles.body = change(style(4, 'always', 'never', 'never', 'always'), { wrap: { before: 'always' }, indentWrapped: { before: 'never' } });
   assert.equal(format(root, s), 'f\n{\n    a\n}');
 });
 
@@ -135,12 +136,11 @@ test('onlyIfNextFits', () => {
     return { kind: 'root', children: [{ kind: 'assign', children: [name, separator, value, end] }] };
   };
   const s = settings(style(4, 'group', 'never', 'group', 'group'), 30);
-  const after: GapStyle = { wrap: 'fill', flat: ' ' };
-  s.styles.assign = { beforeSeparator: gap('never', ' '), afterSeparator: after };
+  s.styles.assign = { wrap: { afterSeparator: 'fill' }, space: { beforeSeparator: 'always', afterSeparator: 'always' } };
   const long = 'total = add(first, second, third, fourth);';
   assert.equal(format(assign(long), s), 'total =\n    add(\n        first,\n        second,\n        third,\n        fourth\n    );');
 
-  after.onlyIfNextFits = true;
+  s.styles.assign.onlyIfNextFits = { afterSeparator: true };
   assert.equal(format(assign(long), s), 'total = add(\n    first,\n    second,\n    third,\n    fourth\n);');
   // Fits on its own line, so wrapping after `=` is enough.
   assert.equal(format(assign('total = add(first, second);'), { ...s, width: 26 }), 'total =\n    add(first, second);');
@@ -148,34 +148,33 @@ test('onlyIfNextFits', () => {
   assert.equal(format(assign('total = aVeryLongNameThatNeverFitsAnywhere;'), s), 'total =\n    aVeryLongNameThatNeverFitsAnywhere;');
 });
 
-test('preserve ifWrapped, alsoIfWrapped and empty', () => {
+test('preserveNewlines ifWrapped, alsoIfWrapped and empty', () => {
   const s = settings(style(4, 'fill', 'never', 'fill', 'never'), 20);
-  s.styles.call.beforeClose = { wrap: 'never', flat: '', preserve: 'ifWrapped' };
+  s.styles.call.preserveNewlines = { beforeClose: 'ifWrapped' };
   assert.equal(format(parse('add(one\n);'), s), 'add(one);');
   assert.equal(format(parse('add(one, two, three, four\n);'), s), 'add(one, two, three,\n    four\n);');
 
-  s.styles.call.afterSeparator = { wrap: 'fill', flat: ' ', alsoIfWrapped: true };
+  s.styles.call.alsoIfWrapped = { afterSeparator: true };
   assert.equal(format(parse('add(one, two);'), s), 'add(one, two);');
   assert.equal(format(parse('add(one, two, three, four);'), s), 'add(one,\n    two,\n    three,\n    four);');
 
-  s.styles.call.empty = { wrap: 'never', flat: ' ' };
+  s.styles.call = change(s.styles.call, { space: { empty: 'always' } });
   assert.equal(format(parse('add();'), s), 'add( );');
 });
 
 test('indentText and baseIndent', () => {
   const s = { ...settings(style(4, 'fill', 'never', 'fill', 'never'), 20), indentText: '\t', baseIndent: '  ' };
   assert.equal(format(parse('add(one, two, three, four);'), s), '  add(one, two,\n  \tthree, four);');
-  s.styles.root = { between: { wrap: 'always', preserve: true } };
+  s.styles.root = { wrap: { between: 'always' }, preserveNewlines: { between: 'always' } };
   s.maxBlankLines = 1;
   assert.equal(format(parse('a;\n\nb; /* c\nd */ e;'), s), '  a;\n\n  b;\n  /* c\nd */ e;');
 });
 
-test('indent ifIndented', () => {
+test('indentWrapped ifIndented', () => {
   const s = settings(style(4, 'never', 'never', 'fill', 'always'), 20);
-  s.styles.call.beforeSeparator = { wrap: 'always', flat: '', indent: 'ifIndented' };
-  s.styles.call.beforeClose = { wrap: 'never', flat: '' };
+  s.styles.call = change(s.styles.call, { wrap: { beforeSeparator: 'always', beforeClose: 'never' }, indentWrapped: { beforeSeparator: 'ifIndented' } });
   assert.equal(format(parse('add(one, two);'), s), 'add(one\n, two);');
-  s.styles.call.afterOpen = { wrap: 'always', flat: '' };
+  s.styles.call = change(s.styles.call, { wrap: { afterOpen: 'always' } });
   assert.equal(format(parse('add(one, two);'), s), 'add(\n    one\n    , two);');
 });
 
@@ -190,21 +189,23 @@ test('ifMultiline, wrappedBubbles and beforeOverrides', () => {
   const t = settings(style(4, 'never', 'never', 'never', 'ifWrapped'));
   t.styles.array = { ...style(2, 'never', 'never', 'always', 'never'), wrappedBubbles: true };
   assert.equal(format(parse('add([1, 2]);'), t), 'add([1,\n      2]\n);');
-  t.styles.array = { ...style(2, 'never', 'never', 'never', 'never'), beforeOverrides: true, before: { wrap: 'always', flat: '' } };
+  t.styles.array = change(style(2, 'never', 'never', 'never', 'never'), { beforeOverrides: true, wrap: { before: 'always' } });
   assert.equal(format(parse('add([1, 2]);'), t), 'add(\n    [1, 2]\n);');
 });
 
 test('beforeOverrides leaves a gap that always wraps as it is', () => {
   const s = settings(style(4, 'never', 'never', 'always', 'never'));
-  s.styles.array = { ...style(2, 'never', 'never', 'never', 'never'), beforeOverrides: true, before: { wrap: 'always', flat: '', indent: false } };
+  s.styles.array = change(style(2, 'never', 'never', 'never', 'never'), { beforeOverrides: true, wrap: { before: 'always' }, indentWrapped: { before: 'never' } });
   assert.equal(format(parse('add(1, [2]);'), s), 'add(1,\n    [2]);');
 });
 
 test('indentBlankLines and sourceIndent', () => {
   const s = settings(style(4, 'never', 'never', 'never', 'never'));
-  const kept: BlockStyle['between'] = { wrap: 'always', flat: ' ', preserve: true };
-  s.styles.root = { between: kept };
-  s.styles.object = { afterOpen: { ...kept, flat: '' }, beforeSeparator: { wrap: 'never', flat: '' }, afterSeparator: kept, beforeClose: { ...kept, flat: '' } };
+  s.styles.root = { wrap: { between: 'always' }, preserveNewlines: { between: 'always' } };
+  s.styles.object = {
+    wrap: { afterOpen: 'always', afterSeparator: 'always', beforeClose: 'always' },
+    preserveNewlines: { afterOpen: 'always', afterSeparator: 'always', beforeClose: 'always' },
+  };
   const source = 'x = {\n\n  a: 1,\n\n b: 2\n\n      };\n\ny;';
   assert.equal(format(parse(source), { ...s, indentBlankLines: true, baseIndent: '> ' }),
     '> x = {\n>     \n>     a: 1,\n>     \n>     b: 2\n>     \n> };\n> \n> y;');
@@ -228,13 +229,13 @@ test('blankLines, before and after a kind of block', () => {
     children: [{ text: 'a' }, rule('b'), rule('c'), { text: 'd', commentsBefore: [{ text: '// e', newlinesBefore: 1, toEndOfLine: true }] }, { text: 'f' }],
   };
   const s = settings(style(4, 'never', 'never', 'never', 'never'));
-  s.styles.root = { between: gap('always') };
-  s.styles.rule = { before: { wrap: 'always', blankLines: 1 }, after: { wrap: 'always', blankLines: 1 } };
+  s.styles.root = { wrap: { between: 'always' } };
+  s.styles.rule = { wrap: { before: 'always', after: 'always' }, blankLines: { before: 1, after: 1 } };
   assert.equal(format(root, s), 'a\n\nb\n\nc\n\n// e\nd\nf');
 });
 
 test('comma first', () => {
-  const s = { ...style(2, 'always', 'always', 'never', 'always') };
+  const s = style(2, 'always', 'always', 'never', 'always');
   assert.equal(format(parse(object), settings(s)),
 `a = {
   b: 1
@@ -291,8 +292,8 @@ test('shared indent', () => {
 
 function operatorSettings(before: Rule, after: Rule, width: number): Settings {
   const s = settings(style(4, 'fill', 'never', 'fill', 'never'), width);
-  s.styles.binary = { beforeSeparator: gap(before, ' '), afterSeparator: gap(after, ' ') };
-  s.styles.chain = { beforeSeparator: gap(before), afterSeparator: gap('never') };
+  s.styles.binary = { wrap: { beforeSeparator: before, afterSeparator: after }, space: { beforeSeparator: 'always', afterSeparator: 'always' } };
+  s.styles.chain = { wrap: { beforeSeparator: before } };
   return s;
 }
 
@@ -327,7 +328,7 @@ test('minSeparators keeps short chains whole', () => {
 
 function commentSettings(all: BlockStyle, width = 80): Settings {
   const s = settings(all, width);
-  s.styles.root = { between: { wrap: 'always', flat: ' ', preserve: true } };
+  s.styles.root = { wrap: { between: 'always' }, space: { between: 'always' }, preserveNewlines: { between: 'always' } };
   return s;
 }
 
@@ -385,27 +386,26 @@ test('multi-line comments', () => {
 };`);
 });
 
-test('preserve keeps newlines, and blank lines up to a limit', () => {
+test('preserveNewlines keeps newlines, and blank lines up to a limit', () => {
   const s = commentSettings(packed);
   const source = 'f(a,\nb, c);\n\n\n\ng();';
   assert.equal(format(parse(source), s), 'f(a, b, c);\n\ng();');
-  s.styles.call = { ...packed, afterSeparator: { wrap: 'fill', flat: ' ', preserve: true } };
+  s.styles.call = { ...packed, preserveNewlines: { afterSeparator: 'always' } };
   assert.equal(format(parse(source), s), 'f(a,\n    b, c);\n\ng();');
   s.maxBlankLines = 0;
   assert.equal(format(parse(source), s), 'f(a,\n    b, c);\ng();');
 });
 
-test('group with preserve: inline unless the source was not', () => {
+test('group with preserveNewlines: inline unless the source was not', () => {
   const s = commentSettings(style(4, 'group', 'never', 'group', 'group'));
-  s.styles.object.afterOpen = { wrap: 'group', flat: ' ', preserve: true };
-  s.styles.object.beforeClose = { wrap: 'group', flat: ' ' };
+  s.styles.object = change(s.styles.object, { space: { afterOpen: 'always', beforeClose: 'always' }, preserveNewlines: { afterOpen: 'always' } });
   assert.equal(format(parse('a = {b: 1, c: 2};'), s), 'a = { b: 1, c: 2 };');
   assert.equal(format(parse('a = {\nb: 1, c: 2};'), s), 'a = {\n    b: 1,\n    c: 2\n};');
 });
 
-test('preserve moves a newline to the side of the separator that may wrap', () => {
+test('preserveNewlines moves a newline to the side of the separator that may wrap', () => {
   const s = operatorSettings('never', 'fill', 80);
-  s.styles.binary.afterSeparator!.preserve = true;
+  s.styles.binary.preserveNewlines = { afterSeparator: 'always' };
   assert.equal(format(parse('x = a\n+ b + c;'), s), 'x = a +\n    b + c;');
 });
 
@@ -425,11 +425,38 @@ test('separator kinds, and merged indent', () => {
   s.styles.expression = {
     indentMode: 'merged',
     separators: {
-      plus: { before: gap('never', ' '), after: gap('always', ' ') },
-      dot: { before: gap('always'), after: gap('never') },
+      plus: { wrap: { after: 'always' }, space: { before: 'always', after: 'always' } },
+      dot: { wrap: { before: 'always' } },
     },
   };
   assert.equal(format(outer, s), 'f(a\n    .b +\n    c)');
-  s.styles.call.afterOpen = gap('always');
+  s.styles.call = change(s.styles.call, { wrap: { afterOpen: 'always' } });
   assert.equal(format(outer, s), 'f(\n    a\n    .b +\n    c)');
+});
+
+test('gaps that no setting names', () => {
+  const source = 'add(one, two);';
+  const withCall = (call: BlockStyle): Settings => ({ ...settings({}), styles: { call } });
+  // A kind of block with no style prints with the spacing of its tokens.
+  assert.equal(format(parse(source), { ...settings({}), styles: {} }), 'add( one , two );');
+  // With one, a gap it leaves out has no space and never wraps.
+  assert.equal(format(parse(source), { ...withCall({}), width: 5 }), 'add(one,two);');
+  assert.equal(format(parse(source), withCall({ space: { afterOpen: 'fromToken' } })), 'add( one,two);');
+  assert.equal(format(parse('add(\none);'), withCall({ indent: 2, preserveNewlines: { afterOpen: 'always' } })), 'add(\n  one);');
+});
+
+test('a kind of separator has its own rules for both sides', () => {
+  const root: Block = {
+    kind: 'list',
+    children: [{ text: 'a' }, { text: ',', role: 'separator', kind: 'comma' }, { text: 'b' }, { text: ';', role: 'separator' }, { text: 'c' }],
+  };
+  const list: BlockStyle = { wrap: { beforeSeparator: 'always' }, space: { afterSeparator: 'always' }, separators: { comma: { wrap: { after: 'always' } } } };
+  assert.equal(format(root, { ...settings({}), styles: { list } }), 'a,\nb\n; c');
+});
+
+test('a separator can follow wraps further inside', () => {
+  const inner: Block = { kind: 'inner', children: [{ text: 'b' }, { text: 'c' }] };
+  const root: Block = { kind: 'list', children: [{ text: 'a' }, { text: ',', role: 'separator', kind: 'comma' }, inner] };
+  const list: BlockStyle = { separators: { comma: { wrap: { after: 'ifMultiline' } } } };
+  assert.equal(format(root, { ...settings({}), styles: { list, inner: { indent: 0, wrap: { between: 'always' } } } }), 'a,\nb\nc');
 });

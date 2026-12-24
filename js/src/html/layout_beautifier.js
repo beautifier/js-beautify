@@ -13,18 +13,29 @@ const javascript = require('../javascript/layout_beautifier');
 const { Options: JavascriptOptions } = require('../javascript/options');
 
 function create_styles(options) {
-  const preserve = options.preserve_newlines;
-  const always = { wrap: 'always', flat: '', preserve };
-  const fill = { wrap: 'fill', preserve };
-  const edge = { wrap: 'group', flat: '', preserve, alsoIfWrapped: true };
+  const preserve = options.preserve_newlines ? 'always' : 'never';
+  const from_token = { between: 'fromToken' };
   return {
-    root: { between: fill, beforeClose: { wrap: 'never', flat: '' } },
-    'html.tag': { between: { wrap: 'fill' } },
+    root: { wrap: { between: 'fill' }, space: from_token, preserveNewlines: { between: preserve } },
+    'html.tag': { wrap: { between: 'fill' }, space: from_token },
     // Its content is on the lines between its tags, or all on one line.
-    'html.blockTag': { between: { wrap: 'fill' }, after: edge },
-    'html.block': { before: always, after: always, between: fill, beforeClose: edge },
-    'html.inline': { between: fill, beforeClose: fill, wrappedBubbles: true },
-    'html.embedded': { before: always, after: always, between: always, beforeClose: { wrap: 'always', flat: '' } }
+    'html.blockTag': { wrap: { between: 'fill', after: 'group' }, space: from_token, preserveNewlines: { after: preserve }, alsoIfWrapped: { after: true } },
+    'html.block': {
+      wrap: { before: 'always', after: 'always', between: 'fill', beforeClose: 'group' },
+      space: from_token,
+      preserveNewlines: { before: preserve, after: preserve, between: preserve, beforeClose: preserve },
+      alsoIfWrapped: { beforeClose: true }
+    },
+    'html.inline': {
+      wrap: { between: 'fill', beforeClose: 'fill' },
+      space: { between: 'fromToken', beforeClose: 'fromToken' },
+      preserveNewlines: { between: preserve, beforeClose: preserve },
+      wrappedBubbles: true
+    },
+    'html.embedded': {
+      wrap: { before: 'always', after: 'always', between: 'always', beforeClose: 'always' },
+      preserveNewlines: { before: preserve, after: preserve, between: preserve }
+    }
   };
 }
 

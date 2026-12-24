@@ -14,12 +14,17 @@ This style puts each call and each argument on a line of its own.
 ```json base
 {
   "styles": {
-    "statement": { "between": { "wrap": "always" } },
+    "statement": {
+      "wrap": { "between": "always" },
+      "space": { "between": "fromToken" }
+    },
     "call": {
-      "afterOpen": { "wrap": "always", "flat": "" },
-      "beforeSeparator": { "wrap": "never", "flat": "" },
-      "afterSeparator": { "wrap": "always", "flat": " " },
-      "beforeClose": { "wrap": "always", "flat": "" }
+      "wrap": {
+        "afterOpen": "always",
+        "afterSeparator": "always",
+        "beforeClose": "always"
+      },
+      "space": { "afterSeparator": "always" }
     }
   }
 }
@@ -104,10 +109,7 @@ text = 1.toFixed();
 ```json base
 {
   "styles": {
-    "chain": {
-      "beforeSeparator": { "wrap": "never", "flat": "" },
-      "afterSeparator": { "wrap": "never", "flat": "" }
-    }
+    "chain": { "space": { "beforeSeparator": "never", "afterSeparator": "never" } }
   }
 }
 ```

@@ -6,22 +6,46 @@ output, and a test checks them.
 | Page | Compares |
 |------|----------|
 | [Width and wrap order](width-and-wrap-order.md) | line widths, `outermost` and `lastFit`, wrapping after `=` |
-| [Gap rules](gap-rules.md) | `never`, `always`, `fill`, `group`, `ifWrapped`, `ifMultiline` |
+| [Gap rules](gap-rules.md) | `never`, `always`, `fill`, `group`, `ifWrapped`, `ifMultiline`, and `space` |
 | [Separators and closers](separators-and-closers.md) | comma last and first, operators, method chains, where `)` goes |
-| [Indents](indents.md) | `nested`, `shared`, `merged`, `alwaysIndent`, `indent: false` |
-| [Newlines from the source](newlines.md) | `preserve`, `maxBlankLines`, `blankLines` |
+| [Indents](indents.md) | `nested`, `shared`, `merged`, `alwaysIndent`, `indentWrapped` |
+| [Newlines from the source](newlines.md) | `preserveNewlines`, `maxBlankLines`, `blankLines` |
 | [Comments](comments.md) | what settings do, and do not do, to comments |
 | [Rules in the tree](tree-rules.md) | `forbid` and `require`, which beat settings |
 | [js-beautify options](js-beautify-options.md) | the same ideas through js-beautify's own options |
 
 [The design notes](../../../js/src/layout/README.md) explain the terms. [index.ts](../../../js/src/layout/index.ts) lists every setting.
 
+## Settings for gaps
+
+A gap is the place between two tokens. Four properties decide what goes there, and
+they use one set of words:
+
+| Property | Values | Default | Compared in |
+|----------|--------|---------|-------------|
+| `wrap` | `never`, `always`, `fill`, `group`, `ifWrapped`, `ifMultiline` | `never` | [Gap rules](gap-rules.md) |
+| `space` | `never`, `always`, `fromToken` | `never` | [Gap rules](gap-rules.md) |
+| `preserveNewlines` | `never`, `always`, `ifWrapped` | `never` | [Newlines from the source](newlines.md) |
+| `indentWrapped` | `always`, `never`, `ifIndented` | `always` | [Indents](indents.md) |
+
+Each property names the gaps it applies to:
+
+```json
+{
+  "call": {
+    "wrap": { "afterOpen": "group", "afterSeparator": "group", "beforeClose": "group" },
+    "space": { "afterSeparator": "always" }
+  }
+}
+```
+
 ## How to read an example
 
 - **Source** comes once, followed by the settings that all its variants share.
 - **Each variant** shows only the settings it changes. They merge into the shared ones.
 - **Settings left out** are `width` 80, `indent` 4, `maxBlankLines` 1 and
-  `wrapOrder` `outermost`. A gap with no rule never wraps.
+  `wrapOrder` `outermost`. A gap that a style does not name
+  never wraps and has no space.
 
 The sources are JavaScript-like. A small test parser turns them into these blocks:
 `call`, `object`, `array`, `binary` (operators), `chain` (dots), `statement` and

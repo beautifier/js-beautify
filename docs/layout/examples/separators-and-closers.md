@@ -13,10 +13,11 @@ point = {x: 1, y: 2};
 {
   "styles": {
     "object": {
-      "afterOpen": { "wrap": "always" },
-      "beforeSeparator": { "wrap": "never", "flat": "" },
-      "afterSeparator": { "wrap": "always" },
-      "beforeClose": { "wrap": "always" }
+      "wrap": {
+        "afterOpen": "always",
+        "afterSeparator": "always",
+        "beforeClose": "always"
+      }
     }
   }
 }
@@ -38,7 +39,7 @@ point = {
 Comma first:
 
 ```json settings
-{ "styles": { "object": { "beforeSeparator": { "wrap": "always" }, "afterSeparator": { "wrap": "never", "flat": " " } } } }
+{ "styles": { "object": { "wrap": { "beforeSeparator": "always", "afterSeparator": "never" }, "space": { "afterSeparator": "always" } } } }
 ```
 
 ```js output
@@ -53,7 +54,7 @@ point = {
 The same source, with the comma last and `}` at the end of the last line:
 
 ```json settings
-{ "styles": { "object": { "beforeClose": { "wrap": "never", "flat": " " } } } }
+{ "styles": { "object": { "wrap": { "beforeClose": "never" }, "space": { "beforeClose": "always" } } } }
 ```
 
 ```js output
@@ -72,10 +73,7 @@ price = amount * rate + shipping * weight;
 {
   "width": 30,
   "styles": {
-    "binary": {
-      "beforeSeparator": { "wrap": "never" },
-      "afterSeparator": { "wrap": "never" }
-    }
+    "binary": { "space": { "beforeSeparator": "always", "afterSeparator": "always" } }
   }
 }
 ```
@@ -83,7 +81,7 @@ price = amount * rate + shipping * weight;
 `+` is further out in the tree than `*`, so the line breaks there. After the operator:
 
 ```json settings
-{ "styles": { "binary": { "afterSeparator": { "wrap": "fill" } } } }
+{ "styles": { "binary": { "wrap": { "afterSeparator": "fill" } } } }
 ```
 
 ```js output
@@ -94,7 +92,7 @@ price = amount * rate +
 Before the operator:
 
 ```json settings
-{ "styles": { "binary": { "beforeSeparator": { "wrap": "fill" } } } }
+{ "styles": { "binary": { "wrap": { "beforeSeparator": "fill" } } } }
 ```
 
 ```js output
@@ -112,15 +110,9 @@ console.log(message); names = items.filter(a).map(b).join(c);
 {
   "width": 25,
   "styles": {
-    "root": { "between": { "wrap": "always" } },
-    "chain": {
-      "beforeSeparator": { "wrap": "always", "flat": "" },
-      "afterSeparator": { "wrap": "never", "flat": "" }
-    },
-    "call": {
-      "afterOpen": { "wrap": "never", "flat": "" },
-      "beforeClose": { "wrap": "never", "flat": "" }
-    }
+    "root": { "wrap": { "between": "always" } },
+    "chain": { "wrap": { "beforeSeparator": "always" } },
+    "call": {}
   }
 }
 ```
@@ -157,7 +149,7 @@ names = items
 `fill` wraps a chain only where the line is too long:
 
 ```json settings
-{ "styles": { "chain": { "beforeSeparator": { "wrap": "fill" } } } }
+{ "styles": { "chain": { "wrap": { "beforeSeparator": "fill" } } } }
 ```
 
 ```js output
