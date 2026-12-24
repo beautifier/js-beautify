@@ -1,8 +1,7 @@
 # Newlines from the source
 
-By default the engine ignores the source's newlines. A gap with
-`preserveNewlines` wraps
-where the source did.
+By default the engine ignores the source's newlines. A boundary with
+`preserveNewlines` wraps where the source did.
 
 ## Newlines between items
 
@@ -57,7 +56,7 @@ colors = [red, green,
     blue];
 ```
 
-If the commas use `group`, one newline in the source wraps every gap in the group.
+If the commas use `group`, one newline in the source wraps every boundary in the group.
 An array is then on one line only if the source had it on one.
 
 ```json settings
@@ -258,7 +257,7 @@ b {
 }
 ```
 
-`blankLines` is the least number of blank lines at a gap that wraps.
+`blankLines` is the least number of blank lines at a boundary that wraps.
 
 ```json settings
 {

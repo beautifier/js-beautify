@@ -1,6 +1,6 @@
 # Separators and closers
 
-A separator has a gap on each side. The side that wraps decides whether it ends a
+A separator has a boundary on each side. The side that wraps decides whether it ends a
 line or starts one. Commas, operators and dots all work the same way.
 
 ## Commas

@@ -1,7 +1,7 @@
 # Indents
 
-Blocks add indents, lines do not. A block adds its indent if one of its own gaps
-wrapped.
+Blocks add indents, lines do not. A block adds its indent if a boundary
+that it owns wrapped.
 
 ## Blocks that open on the same line
 
@@ -75,7 +75,7 @@ setup({
 check({name: first});
 ```
 
-The call has no wrapped gap here, so it adds no indent.
+The call has no wrapped boundary here, so it adds no indent.
 
 ```json base
 {
@@ -192,7 +192,7 @@ check(
 list = {a: 1};
 ```
 
-`before` is the gap in front of the object.
+`before` is the boundary in front of the object.
 
 ```json base
 {

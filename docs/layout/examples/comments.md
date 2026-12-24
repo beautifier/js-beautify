@@ -22,8 +22,8 @@ size = {w: 1, // wide
 }
 ```
 
-With every gap wrapped, `// wide` stays at the end of its line and `/* tall */` stays
-before `h`.
+With every boundary wrapped, `// wide` stays at the end of its line and `/* tall */`
+stays before `h`.
 
 ```json settings
 {

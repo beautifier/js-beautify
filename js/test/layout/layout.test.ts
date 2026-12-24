@@ -42,7 +42,7 @@ test('object, closer on the last line', () => {
     c: "Hello" };`);
 });
 
-test('every gap wrapped', () => {
+test('every boundary wrapped', () => {
   const s = style(2, 'always', 'always', 'always', 'always');
   assert.equal(format(parse('add(one, multiply(two, three, four), five);'), settings(s)),
 `add(
@@ -193,7 +193,7 @@ test('ifMultiline, wrappedBubbles and beforeOverrides', () => {
   assert.equal(format(parse('add([1, 2]);'), t), 'add(\n    [1, 2]\n);');
 });
 
-test('beforeOverrides leaves a gap that always wraps as it is', () => {
+test('beforeOverrides leaves a boundary that always wraps as it is', () => {
   const s = settings(style(4, 'never', 'never', 'always', 'never'));
   s.styles.array = change(style(2, 'never', 'never', 'never', 'never'), { beforeOverrides: true, wrap: { before: 'always' }, indentWrapped: { before: 'never' } });
   assert.equal(format(parse('add(1, [2]);'), s), 'add(1,\n    [2]);');
@@ -434,12 +434,12 @@ test('separator kinds, and merged indent', () => {
   assert.equal(format(outer, s), 'f(\n    a\n    .b +\n    c)');
 });
 
-test('gaps that no setting names', () => {
+test('boundaries that no setting names', () => {
   const source = 'add(one, two);';
   const withCall = (call: BlockStyle): Settings => ({ ...settings({}), styles: { call } });
   // A kind of block with no style prints with the spacing of its tokens.
   assert.equal(format(parse(source), { ...settings({}), styles: {} }), 'add( one , two );');
-  // With one, a gap it leaves out has no space and never wraps.
+  // With one, a boundary it leaves out has no space and never wraps.
   assert.equal(format(parse(source), { ...withCall({}), width: 5 }), 'add(one,two);');
   assert.equal(format(parse(source), withCall({ space: { afterOpen: 'fromToken' } })), 'add( one,two);');
   assert.equal(format(parse('add(\none);'), withCall({ indent: 2, preserveNewlines: { afterOpen: 'always' } })), 'add(\n  one);');

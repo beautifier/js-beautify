@@ -52,7 +52,7 @@ return
     ;
 ```
 
-`wrapAfter` and `wrapBefore` keep those two gaps closed.
+`wrapAfter` and `wrapBefore` forbid a wrap at those two boundaries.
 
 ```json tree
 {

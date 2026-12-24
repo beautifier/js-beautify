@@ -19,15 +19,15 @@ function check_supported(options) {
 }
 
 const always_if = condition => condition ? 'always' : 'never';
-const for_gap = (name, value) => ({
+const for_boundary = (name, value) => ({
   [name]: value
 });
 
 function create_separators(options) {
   const preserve = always_if(options.preserve_newlines);
   // The side of a comma that can wrap.
-  const comma_gap = value => for_gap(options.comma_first ? 'before' : 'after', value);
-  const comma = { wrap: comma_gap('fill'), space: { after: 'always' }, preserveNewlines: comma_gap(preserve) };
+  const comma_boundary = value => for_boundary(options.comma_first ? 'before' : 'after', value);
+  const comma = { wrap: comma_boundary('fill'), space: { after: 'always' }, preserveNewlines: comma_boundary(preserve) };
   const assign = { wrap: { after: 'fill' }, space: { before: 'always', after: 'always' }, preserveNewlines: { after: preserve } };
   const dot = {
     wrap: { before: 'fill' },
@@ -39,8 +39,8 @@ function create_separators(options) {
   return {
     comma,
     // A function gets its own line once the list has another newline.
-    functionComma: { ...comma, alsoIfWrapped: comma_gap(true) },
-    declaration: { ...comma, wrap: comma_gap('always') },
+    functionComma: { ...comma, alsoIfWrapped: comma_boundary(true) },
+    declaration: { ...comma, wrap: comma_boundary('always') },
     declarationWord: { ...assign, space: { before: 'fromToken', after: 'always' } },
     semicolon: { space: { after: 'always' } },
     assign,
@@ -56,17 +56,17 @@ function create_separators(options) {
   };
 }
 
-// The gap next to a comma that can wrap, in a block's own settings.
-const comma_gap_of = options => options.comma_first ? 'beforeSeparator' : 'afterSeparator';
+// The boundary next to a comma that can wrap, in a block's own settings.
+const comma_boundary_of = options => options.comma_first ? 'beforeSeparator' : 'afterSeparator';
 
 function create_list_styles(options, separators) {
   const preserve = always_if(options.preserve_newlines);
-  const comma_gap = comma_gap_of(options);
+  const comma_boundary = comma_boundary_of(options);
   const inside = always_if(options.space_in_paren);
   const list = {
-    wrap: { afterOpen: 'fill', ...for_gap(comma_gap, 'fill') },
+    wrap: { afterOpen: 'fill', ...for_boundary(comma_boundary, 'fill') },
     space: { empty: always_if(options.space_in_paren && options.space_in_empty_paren), afterOpen: inside, afterSeparator: 'always', beforeClose: inside },
-    preserveNewlines: { afterOpen: preserve, beforeClose: options.preserve_newlines ? 'ifWrapped' : 'never', ...for_gap(comma_gap, preserve) },
+    preserveNewlines: { afterOpen: preserve, beforeClose: options.preserve_newlines ? 'ifWrapped' : 'never', ...for_boundary(comma_boundary, preserve) },
     separators
   };
   // With keep_array_indentation, arrays only wrap where the source does.
@@ -83,7 +83,7 @@ function create_list_styles(options, separators) {
 
 function create_brace_styles(options) {
   const preserve = always_if(options.preserve_newlines);
-  const comma_gap = comma_gap_of(options);
+  const comma_boundary = comma_boundary_of(options);
   const expand = options.brace_style === 'expand';
   const block = {
     beforeOverrides: expand,
@@ -108,9 +108,9 @@ function create_brace_styles(options) {
     flatBlock: { ...block, indent: 0 },
     object: {
       ...block,
-      wrap: { ...block.wrap, ...for_gap(comma_gap, 'always') },
+      wrap: { ...block.wrap, ...for_boundary(comma_boundary, 'always') },
       space: { before: 'always', between: 'fromToken', afterSeparator: 'always' },
-      preserveNewlines: { ...block.preserveNewlines, ...for_gap(comma_gap, preserve) }
+      preserveNewlines: { ...block.preserveNewlines, ...for_boundary(comma_boundary, preserve) }
     },
     inlineBlock: inline,
     inlineObject: {

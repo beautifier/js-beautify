@@ -46,7 +46,7 @@ names = items.filter(isOpen)
 if (ready) { start(); } else { wait(); }
 ```
 
-`brace_style` changes the gaps before `{` and after `}`.
+`brace_style` changes what goes at the boundaries before `{` and after `}`.
 
 ```json options
 {

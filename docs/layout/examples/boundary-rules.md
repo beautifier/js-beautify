@@ -1,9 +1,9 @@
-# Gap rules
+# Boundary rules
 
-`wrap` says when a gap becomes a newline. `space` says whether a space is printed at
-that gap when it is not wrapped.
+`wrap` says when a newline is printed at a boundary. `space` says whether a space is printed
+at that boundary when it is not wrapped.
 
-## Rules for the gap after a comma
+## Rules for the boundary after a comma
 
 ```js source
 total = add(first, second, third, fourth);
@@ -40,7 +40,7 @@ total = add(first, second, third, fourth);
 total = add(first, second, third, fourth);
 ```
 
-`fill` wraps one gap at a time, and only where a line is too long.
+`fill` wraps one boundary at a time, and only where a line is too long.
 
 ```json settings
 {
@@ -59,7 +59,7 @@ total = add(first, second,
     third, fourth);
 ```
 
-`group` wraps all of a block's `group` gaps, or none of them.
+`group` wraps all of a block's `group` boundaries, or none of them.
 
 ```json settings
 {
@@ -121,7 +121,7 @@ total = add(first,
     fourth);
 ```
 
-## `ifWrapped`: follow the other gaps
+## `ifWrapped`: follow the other boundaries
 
 ```js source
 add(one, two); add(first, second, third, fourth);
@@ -240,7 +240,7 @@ The call has to wrap. The rules under test are those next to the braces.
 }
 ```
 
-`ifWrapped` looks only at the object's own gaps. None of them wrapped.
+`ifWrapped` looks only at the boundaries that the object owns. None of them wrapped.
 
 ```json settings
 {
@@ -282,7 +282,7 @@ x = {
 };
 ```
 
-## `space`: the gap when it does not wrap
+## `space`: the boundary when it does not wrap
 
 ```js source
 return add(one, two);
@@ -343,8 +343,8 @@ Spaces inside the brackets, like js-beautify's `space_in_paren`:
 return add( one, two );
 ```
 
-`fromToken` goes back to the parser's spacing for one gap. A `statement` needs that:
-`return` has a space after it, and `;` has none before it.
+`fromToken` goes back to the parser's spacing for one boundary. A `statement` needs
+that: `return` has a space after it, and `;` has none before it.
 
 ```json settings
 {

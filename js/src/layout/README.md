@@ -25,7 +25,7 @@ js-beautify's token handlers mix these together:
 | Constraints| "no newline after `return`"                | language adapter |
 | Style      | "wrap after `{`, indent 2"                | user settings   |
 
-## Model: every token boundary is a possible wrap
+## Model: blocks, boundaries and wrap points
 
 Fully wrapped, `add(one, multiply(two, three, four), five);` is:
 
@@ -48,9 +48,15 @@ objects. What a line-based printer calls a line is a block (or part of one) whos
 `isMultiline` is false. Lists, binary expressions and method chains are all blocks;
 the last two just have no opener or closer.
 
-A **gap** is the place between two tokens. It wraps when it becomes a newline. A
-**wrap point** is a gap that may wrap. The tree says which gaps those are. Settings
-choose which ones do.
+A **boundary** is the place between two tokens. A **wrap point** is a boundary where a
+wrap is allowed. A **wrap** puts a newline at a wrap point, and can occur nowhere else.
+A boundary that does not wrap has a space or nothing.
+
+The tree can forbid or require a wrap. Where it does neither, the settings decide. A
+`//` comment makes a wrap point after itself, whatever the tree and the settings say.
+
+A block **owns** the boundaries between its children. The boundaries before and after
+the block belong to its parent.
 
 **Tree properties** (from the language adapter; always beat style)
 
@@ -58,21 +64,21 @@ choose which ones do.
 - Block `wrapInside`: `allow` or `forbid`; `forbid` covers nested blocks
 - Token or comment `sourceIndent`: if it starts a line, that line keeps exactly this
   indentation from the source, for code that is lined up by hand
-- Token `role`: `open`, `separator`, or `close`; decides which gap rule applies
+- Token `role`: `open`, `separator`, or `close`; decides which boundary rule applies
 
 **Settings**
 
 - `width`
 - `wrapOrder`: `outermost`, or `lastFit` (js-beautify's order)
-  - In `outermost`, a gap past the width limit is only chosen over an earlier one
+  - In `outermost`, a boundary past the width limit is only chosen over an earlier one
     if its block contains the earlier one's block.
 - `maxBlankLines`
 - `indentBlankLines`: write the block's indent on blank lines too
 - For each block kind: `indent`, `indentMode` (`nested`, `shared` or `merged`), and
-  properties for its gaps
+  properties for its boundaries
 - `minSeparators`: with fewer, a block does not wrap at its separators
 
-Gap settings are grouped by property. Each names the gaps it applies to:
+Boundary settings are grouped by property. Each names the boundaries it applies to:
 
 ```js
 call: {
@@ -87,7 +93,7 @@ call: {
 }
 ```
 
-The gaps are `afterOpen`, `beforeSeparator`, `afterSeparator`, `beforeClose`,
+The boundaries are `afterOpen`, `beforeSeparator`, `afterSeparator`, `beforeClose`,
 `between` (neighbours with no separator, such as statements), `empty`, `before` and
 `after`.
 
@@ -101,46 +107,47 @@ The gaps are `afterOpen`, `beforeSeparator`, `afterSeparator`, `beforeClose`,
 | `preserveNewlines` | `never`, `always`, `ifWrapped` | `never` |
 | `indentWrapped` | `always`, `never`, `ifIndented` | `always` |
 
-A gap that a property leaves out has the default. A block kind with no style at all
+A boundary that a property leaves out has the default. A block kind with no style at all
 never wraps, and has the spacing of its tokens.
 
-**`wrap`** says when the gap becomes a newline:
+**`wrap`** says when the boundary wraps:
 
-| Rule          | Newline when                                       |
+| Rule          | Wraps when                                         |
 |---------------|----------------------------------------------------|
 | `never`       | never                                              |
 | `always`      | always                                             |
-| `fill`        | needed to fit, one gap at a time                   |
-| `group`       | needed to fit, with the block's other `group` gaps |
-| `ifWrapped`   | some other gap in this block wrapped               |
-| `ifMultiline` | any gap in this block, or in a block inside it, wrapped |
+| `fill`        | needed to fit, one boundary at a time                   |
+| `group`       | needed to fit, with the block's other `group` boundaries |
+| `ifWrapped`   | some other boundary in this block wrapped               |
+| `ifMultiline` | any boundary in this block, or in a block inside it, wrapped |
 
-**`space`** says whether a gap that does not wrap prints a space. With `fromToken`,
-the `spaceBefore` of the token after the gap decides, for places where it depends on
-the code, as in `return -a`. `spaceBefore: 'require'` on a token beats every style, for
-a space that the code needs, as in `1 .toFixed()`.
+**`space`** says whether a boundary that does not wrap prints a space. With `fromToken`,
+the `spaceBefore` of the token after the boundary decides, for places where it depends
+on the code, as in `return -a`. `spaceBefore: 'require'` on a token beats every style,
+for a space that the code needs, as in `1 .toFixed()`.
 
-**`preserveNewlines`** also wraps the gap where the source did, and keeps blank lines
-up to `maxBlankLines`. If one `group` gap wraps for any reason, including this one,
-the block's other `group` gaps wrap too. So `group` with `preserveNewlines` means "one
-line, unless the source was not". `ifWrapped` keeps the source's newline only if
-another gap in the block wraps, as for a `)` on its own line.
+**`preserveNewlines`** also wraps the boundary where the source did, and keeps blank
+lines up to `maxBlankLines`. If one `group` boundary wraps for any reason, including
+this one, the block's other `group` boundaries wrap too. So `group` with
+`preserveNewlines` means "one line, unless the source was not". `ifWrapped` keeps the
+source's newline only if another boundary in the block wraps, as for a `)` on its own
+line.
 
-**`indentWrapped`** says whether a gap that wraps indents. With `ifIndented` it adds
-no indent, but follows one that another wrap in the block adds, such as `{` on its own
-line. It does indent if there are comments in the gap. Otherwise it does not count as
-a wrap for the block's `ifWrapped` and `alsoIfWrapped` gaps, or for
+**`indentWrapped`** says whether a boundary that wraps indents. With `ifIndented` it
+adds no indent, but follows one that another wrap in the block adds, such as `{` on its
+own line. It does indent if there are comments at the boundary. Otherwise it does not
+count as a wrap for the block's `ifWrapped` and `alsoIfWrapped` boundaries, or for
 `wrappedBubbles`: the brace has its own line in any case, which does not mean that the
 block had to wrap.
 
-`alsoIfWrapped` wraps a gap when any other gap in the block does, whatever its rule
-is.
+`alsoIfWrapped` wraps a boundary when any other boundary in the block does, whatever its
+rule is.
 
-`before` and `after` are the gaps around a block. If any property names one, that
-block decides about the gap, in place of the parent's `between`. With
-`beforeOverrides`, `before` applies even if the parent has another rule for the gap,
-unless that rule is `always`: the gap wraps in any case, so it keeps the parent's
-other settings, such as its indent.
+`before` and `after` are the boundaries around a block. If any property names one, that
+block decides about the boundary, in place of the parent's `between`. With
+`beforeOverrides`, `before` applies even if the parent has another rule for the
+boundary, unless that rule is `always`: the boundary wraps in any case, so it keeps the
+parent's other settings, such as its indent.
 
 `separators` has rules for some kinds of separator, on the sides `before` and
 `after`. They replace the block's `beforeSeparator` and `afterSeparator` entirely.
@@ -148,23 +155,23 @@ other settings, such as its indent.
 With `wrappedBubbles`, a block that is wrapped makes its parent count as wrapped
 too. That goes on further out only if the parent has it as well.
 
-`empty` is the gap inside a block that holds nothing, such as `()`.
+`empty` is the boundary inside a block that holds nothing, such as `()`.
 
 `indentText` replaces the spaces of each indent, for tabs. `baseIndent` goes before
 every line that is not blank, and counts toward the width.
 
-`blankLines` is the least number of blank lines at a gap that wraps, such as one
+`blankLines` is the least number of blank lines at a boundary that wraps, such as one
 between CSS rules.
 
-`alwaysIndent` makes a block add its indent even if none of its own gaps wrap.
+`alwaysIndent` makes a block add its indent even if none of its own boundaries wrap.
 js-beautify does this inside `if (...)`, to set that code apart from the body.
 
-`onlyIfNextFits` is for gaps like the one after `=`: when a line is too long, skip
-this gap if what follows would not fit on a line of its own either, unless there
+`onlyIfNextFits` is for boundaries like the one after `=`: when a line is too long, skip
+this boundary if what follows would not fit on a line of its own either, unless there
 is nothing else to wrap. Without it, `outermost` moves a long call to the line
 after `=` and then has to wrap the call as well.
 
-**Comments** are attached to the token that follows them, and sit in the gap
+**Comments** are attached to the token that follows them, and sit at the boundary
 before it.
 
 - A comment alone on its line keeps its own line, unless the tree forbids it.
@@ -188,7 +195,7 @@ The types are in [index.ts](index.ts).
 | `brace_preserve_inline` lookahead           | `group` + `preserveNewlines`     |
 | `operator_position`                         | `beforeSeparator` / `afterSeparator` |
 | `comma_first` (pops the printed comma)      | `beforeSeparator` / `afterSeparator` |
-| `remove_redundant_indentation` (after the fact) | a block adds its indent only if one of its own gaps wrapped |
+| `remove_redundant_indentation` (after the fact) | a block adds its indent only if one of its own boundaries wrapped |
 | `newline_restricted_tokens`                 | `wrapAfter: 'forbid'` on the token |
 | HTML `wrap_attributes` force / aligned      | `always` + `indent` or a column  |
 | `raw` output, unknown tokens                | `Verbatim`                       |
@@ -200,16 +207,15 @@ block indent, operators and dots have tests; the rest are untested.
 
 `js/test/node-layout-engine-compare.js time` times both JavaScript engines on the
 benchmark files. After a wrap, `fit` only measures again from the line where the
-owning block starts, and stops once later gaps cannot change the choice. So time
+owning block starts, and stops once later boundaries cannot change the choice. So time
 grows with file size, not with file size times the number of wraps.
 
-Every token boundary is a possible wrap in the input tree. But once settings are
-applied, most can never wrap. The engine joins the text across those, and keeps a
-record (`Gap`) only for the rest: about 42% of boundaries in js-beautify's benchmark
-files at width 80, and 8-12% with no width limit. A boundary is joined if the tree
-forbids a wrap or the rule is `never` (or `fill`, with no width limit), nothing
-such as `require` or `preserveNewlines` forces one, and there are no comments. This depends
-on the settings, so joined text cannot be reused with different ones.
+Once settings are applied, most boundaries can never wrap. The engine joins the text
+across those, and keeps a record (`Boundary`) only for the rest: about 42% of boundaries in js-beautify's benchmark files
+at width 80, and 8-12% with no width limit. A boundary is joined if the tree forbids a
+wrap or the rule is `never` (or `fill`, with no width limit), nothing such as `require`
+or `preserveNewlines` forces one, and there are no comments. This depends on the
+settings, so joined text cannot be reused with different ones.
 
 Ideas for later:
 
@@ -239,7 +245,7 @@ indents, but not fitting.
 
 Checked against each project's docs or source in December 2026.
 
-| Engine        | Input                              | Where style lives        | Which gap wraps first |
+| Engine        | Input                              | Where style lives        | Which boundary wraps first |
 |---------------|------------------------------------|--------------------------|---------------------|
 | Prettier      | `Doc` commands (`group`, `fill`)   | code that builds the doc | outermost group     |
 | dprint-core   | print items, signals, conditions   | code that builds the items | last possible newline |
@@ -275,7 +281,7 @@ foo(alpha,          a = {
                     };
 ```
 
-To work out: padding uses up width, so it affects which gaps wrap, and a wrap
+To work out: padding uses up width, so it affects which boundaries wrap, and a wrap
 can move a column. Widest-row columns also need a limit, so that one long row
 does not push every other row far to the right.
 

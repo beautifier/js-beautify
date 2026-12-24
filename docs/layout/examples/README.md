@@ -6,7 +6,7 @@ output, and a test checks them.
 | Page | Compares |
 |------|----------|
 | [Width and wrap order](width-and-wrap-order.md) | line widths, `outermost` and `lastFit`, wrapping after `=` |
-| [Gap rules](gap-rules.md) | `never`, `always`, `fill`, `group`, `ifWrapped`, `ifMultiline`, and `space` |
+| [Boundary rules](boundary-rules.md) | `never`, `always`, `fill`, `group`, `ifWrapped`, `ifMultiline`, and `space` |
 | [Separators and closers](separators-and-closers.md) | comma last and first, operators, method chains, where `)` goes |
 | [Indents](indents.md) | `nested`, `shared`, `merged`, `alwaysIndent`, `indentWrapped` |
 | [Newlines from the source](newlines.md) | `preserveNewlines`, `maxBlankLines`, `blankLines` |
@@ -16,19 +16,23 @@ output, and a test checks them.
 
 [The design notes](../../../js/src/layout/README.md) explain the terms. [index.ts](../../../js/src/layout/index.ts) lists every setting.
 
-## Settings for gaps
+## Settings for boundaries
 
-A gap is the place between two tokens. Four properties decide what goes there, and
-they use one set of words:
+- A **boundary** is the place between two tokens.
+- A **wrap point** is a boundary where a wrap is allowed. A wrap can occur nowhere else.
+- A boundary that does not wrap has a space or nothing.
+- A block **owns** the boundaries between its children, not those before and after it.
+
+Four properties decide what goes at a boundary, and they use one set of words:
 
 | Property | Values | Default | Compared in |
 |----------|--------|---------|-------------|
-| `wrap` | `never`, `always`, `fill`, `group`, `ifWrapped`, `ifMultiline` | `never` | [Gap rules](gap-rules.md) |
-| `space` | `never`, `always`, `fromToken` | `never` | [Gap rules](gap-rules.md) |
+| `wrap` | `never`, `always`, `fill`, `group`, `ifWrapped`, `ifMultiline` | `never` | [Boundary rules](boundary-rules.md) |
+| `space` | `never`, `always`, `fromToken` | `never` | [Boundary rules](boundary-rules.md) |
 | `preserveNewlines` | `never`, `always`, `ifWrapped` | `never` | [Newlines from the source](newlines.md) |
 | `indentWrapped` | `always`, `never`, `ifIndented` | `always` | [Indents](indents.md) |
 
-Each property names the gaps it applies to:
+Each property names the boundaries it applies to:
 
 ```json
 {
@@ -50,7 +54,7 @@ Each property names the gaps it applies to:
 - **Source** comes once, followed by the settings that all its variants share.
 - **Each variant** shows only the settings it changes. They merge into the shared ones.
 - **Settings left out** are `width` 80, `indent` 4, `maxBlankLines` 1 and
-  `wrapOrder` `outermost`. A gap that a style does not name
+  `wrapOrder` `outermost`. A boundary that a style does not name
   never wraps and has no space.
 
 The sources are JavaScript-like. A small test parser turns them into these blocks:

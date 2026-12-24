@@ -1,7 +1,7 @@
 # Width and wrap order
 
-A line that is longer than `width` wraps, if it has a wrap point: a gap that may wrap.
-`wrapOrder` sets the order in which wrap points are used.
+A line that is longer than `width` wraps, if it has a wrap point: a boundary where
+a wrap is allowed. `wrapOrder` sets the order in which wrap points are used.
 
 ## Width
 
@@ -116,7 +116,7 @@ total = add(one,
     five);
 ```
 
-`lastFit` wraps at the last gap that fits on the line, whichever call it is in. It
+`lastFit` wraps at the last boundary that fits on the line, whichever call it is in. It
 fills lines better, and splits `multiply(...)`. js-beautify works this way.
 
 ```json settings
@@ -136,7 +136,7 @@ total = add(one, multiply(two,
 total = add(first, second, third, fourth);
 ```
 
-The gap after `=` is further out than those in the call.
+The boundary after `=` is further out than those in the call.
 
 ```json base
 {
@@ -191,7 +191,7 @@ total =
     );
 ```
 
-`onlyIfNextFits` skips a gap if the code after it would not fit on a line of its
+`onlyIfNextFits` skips a boundary if the code after it would not fit on a line of its
 own. The call wraps, and the line after `=` stays.
 
 ```json settings

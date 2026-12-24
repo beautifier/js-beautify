@@ -41,15 +41,15 @@ function randomSource({ random, pick }: Random): string {
 }
 
 function randomSettings({ random, pick }: Random): Settings {
-  const gap = (space: Space) => ({
+  const boundary = (space: Space) => ({
     wrap: pick<Rule>(['never', 'always', 'fill', 'group', 'ifWrapped', 'ifMultiline']), space, preserveNewlines: pick(['always', 'never', 'never', 'ifWrapped']), alsoIfWrapped: random() < 0.1,
     indentWrapped: pick(['always', 'always', 'always', 'always', 'always', 'always', 'always', 'always', 'never', 'ifIndented']), onlyIfNextFits: random() < 0.2,
     blankLines: random() < 0.1 ? 1 : undefined,
   });
-  // From properties for each gap to gaps for each property.
-  const byProperty = (gaps: Record<string, ReturnType<typeof gap> | undefined>): BlockStyle => {
+  // From properties for each boundary to boundaries for each property.
+  const byProperty = (boundaries: Record<string, ReturnType<typeof boundary> | undefined>): BlockStyle => {
     const result: Record<string, Record<string, unknown>> = {};
-    for (const [name, properties] of Object.entries(gaps)) {
+    for (const [name, properties] of Object.entries(boundaries)) {
       for (const [property, value] of Object.entries(properties ?? {})) (result[property] ??= {})[name] = value;
     }
     return result;
@@ -58,15 +58,15 @@ function randomSettings({ random, pick }: Random): Settings {
     indentMode: pick(['nested', 'shared', 'merged']),
     beforeOverrides: random() < 0.05, wrappedBubbles: random() < 0.1, alwaysIndent: random() < 0.1, minSeparators: pick([0, 2]),
     ...byProperty({
-      before: random() < 0.1 ? gap('always') : undefined, after: random() < 0.1 ? gap('always') : undefined,
-      afterOpen: gap('never'), beforeSeparator: gap(beforeSeparator), afterSeparator: gap('always'), beforeClose: gap('never'), between: gap('fromToken'),
+      before: random() < 0.1 ? boundary('always') : undefined, after: random() < 0.1 ? boundary('always') : undefined,
+      afterOpen: boundary('never'), beforeSeparator: boundary(beforeSeparator), afterSeparator: boundary('always'), beforeClose: boundary('never'), between: boundary('fromToken'),
     }),
   });
   return {
     width: pick([10, 25, 40, 80]), indent: pick([2, 4]), maxBlankLines: pick([0, 1]),
     wrapOrder: pick(['outermost', 'lastFit']),
     styles: {
-      root: byProperty({ between: gap('always'), beforeClose: gap('never') }),
+      root: byProperty({ between: boundary('always'), beforeClose: boundary('never') }),
       call: style('never'), object: style('never'), array: style('never'), binary: style('always'), chain: style('never'),
     },
   };
