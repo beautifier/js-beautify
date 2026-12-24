@@ -1656,6 +1656,37 @@ exports.test_data = {
         }
       ]
     }, {
+      name: "Colon in media features - (#1737)",
+      description: "There is no space before the colon of a feature, but a space before a pseudo-class is kept",
+      tests: [{
+          comment: 'Issue #1737',
+          input: '@media only screen and (max-width        :      1024px) {}',
+          output: '@media only screen and (max-width: 1024px) {}'
+        },
+        {
+          input: '@media (min-width : 1px) and (max-width\n: 2px) {\n    a :hover {}\n}',
+          output: '@media (min-width: 1px) and (max-width: 2px) {\n    a :hover {}\n}'
+        },
+        {
+          input: '@supports (display : grid) and (not (display : inline-grid)) {}',
+          output: '@supports (display: grid) and (not (display: inline-grid)) {}'
+        },
+        {
+          comment: 'SCSS and Less',
+          input: '@media ($feature : 1px) and (max-#{$b} : $c) and (@d : @e) {}',
+          output: '@media ($feature: 1px) and (max-#{$b}: $c) and (@d: @e) {}'
+        },
+        {
+          comment: 'selectors',
+          unchanged: [
+            '@supports selector(a :focus-visible) {}',
+            '@supports not (selector(a :is(b :hover))) {}',
+            '@scope (a :hover) to (b :hover) {}',
+            'a:not(b :hover) {}'
+          ]
+        }
+      ]
+    }, {
       name: "Regresssion Tests",
       description: "General Regression tests for known issues",
       options: [{ name: "selector_separator_newline", value: "false" }],
