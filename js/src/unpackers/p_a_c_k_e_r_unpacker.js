@@ -182,14 +182,14 @@ var P_A_C_K_E_R = {
     if (match) {
       var varname = match[1];
       var strings = match[2];
-      var startpoint = match.index + match[0].length;
+      // Remove only the table, and keep the code on both sides of it.
+      source = source.slice(0, match.index) + source.slice(match.index + match[0].length);
       var lookup = strings.split('","');
       var variable;
       for (var index = 0; index < lookup.length; index++) {
         variable = varname + '[' + index + ']';
         source = source.split(variable).join('"' + lookup[index] + '"');
       }
-      return source.substr(startpoint);
     }
     return source;
   },
