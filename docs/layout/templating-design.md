@@ -1,7 +1,8 @@
 # Templating tags in the layout engine
 
-A design, tested with throwaway prototypes. [Step 1 of the plan](#plan) is built, in the
-HTML trial only: sections that nest, for Handlebars and Django. Nothing else is.
+A design, tested with throwaway prototypes. Two parts of [the plan](#plan) are built, in
+the HTML trial only, for Handlebars and Django: sections that nest, and
+[optional wrappers](#optional-wrappers). Nothing else is.
 [The layout notes](../../js/src/layout/README.md) explain boundary, wrap point, wrap and block.
 
 ## Recommendation
@@ -89,6 +90,9 @@ How the HTML parser finds frames:
    branches that each open a `<div>` open *one* element. A missing `else` does nothing.
 4. An element whose closing tag may be left out, such as `<li>`, ends with its branch.
 
+The HTML trial builds the simplest frame, the optional wrapper. There, the body also ends
+with an empty token, which lines up the last section with the first.
+
 **JavaScript and CSS** do not get frames. A section stays ordinary tokens if its two tags
 are in different blocks, as today. If a section has several branches, and one of them has
 unmatched brackets, keep the source from there to where the brackets match again.
@@ -102,7 +106,7 @@ Each input ran through the prototype and through js-beautify at `b72e7e27`, with
 |--|-------|-------|-------------|
 | H1 | Django `for` around `if`/`else` | right, but no indent for sections | indented |
 | H2 | each branch opens the `<div>` | everything after is one level too deep | right |
-| H3 | optional wrapper | Handlebars: tidy, but the content has no indent. Django: `{% endif %}` a level inside `<div>` | right |
+| H3 | optional wrapper | Handlebars: tidy, but the content has no indent. Django, ERB, PHP: the content is indented, but the tags of the sections do not line up | right |
 | H4 | row split inside a loop | tags and rows mixed | readable; `for` loses an indent |
 | H5 | `item{{#if many}}s{{/if}}.` | unchanged | unchanged |
 | H6 | the same at width 40 | valid, ugly | the same |
@@ -296,6 +300,41 @@ parser with a few changes, and the trial CSS adapter with placeholders.
 - `indent: 0` for sections turns this off. H1 then gives exactly today's output.
   `indent_handlebars: false` can map to it.
 
+## Optional wrappers
+
+An element whose start and end tag are each alone in a section. The content indents, in
+every language, and the last section lines up with the first:
+
+```html
+{% if url %}<a href="{{ url }}">{% endif %}
+    {{ title }}
+{% if url %}</a>{% endif %}
+```
+
+`indent_optional_wrappers: false` leaves out the indent. Only the HTML trial has that
+option. The two sections stay on one line, or on three, as in the source.
+
+**Why indent?** The current beautifier does for Django, ERB and PHP, and not for
+Handlebars. What people write does not decide it. In a sample of public templates on
+GitHub from December 2026, with one wrapper from each project:
+
+| Language | Projects | Content level with the `if` | Indented | Further out |
+|----------|----------|-----------------------------|----------|-------------|
+| Django, Jinja, Liquid, Twig | 207 | 113 | 86 | 8 |
+| PHP | 71 | 37 | 34 | 0 |
+| ERB | 57 | 24 | 31 | 2 |
+| Handlebars | 28 | 15 | 12 | 1 |
+| All | 363 | 189 (52%) | 163 (45%) | 11 (3%) |
+
+The first section was on one line in 314 of them (87%). The searches were for `<div>` and
+`<a>` only, and GitHub chose which results to return.
+
+**Whitespace** beside the two sections counts as in text, even for a `<div>`. Without the
+wrapper, the page has no block element there to hide a new space.
+
+**Not covered**, and laid out as before: a wrapper with an `{% else %}`, with two elements in
+one section, or with its end tag outside a section.
+
 ## Wraps and spaces
 
 The adapter marks these on tokens, as it does now for inline elements.
@@ -386,7 +425,7 @@ I ran the HTML inputs through the first three. The rest is from documentation.
 sections left on their line, newlines kept inside a tag.
 
 **Do not match:** today adds a space in `class="foo"{{/if}}`, and its own tests call that
-partial support. Nor today's output for H2, H3 and H21.
+partial support. Nor today's output for H2 and H21, or where H3 puts the section tags.
 
 **Bugs found today**, apart from this work: with default options, js-beautify breaks
 `{{ y }}` inside a `<script>` or `<style>` of an HTML page, into nested braces. A
@@ -398,8 +437,9 @@ style, since the CSS beautifier has no support for tags at all.
 1. **Sections that nest, in the HTML trial.** Built. The tag reader for Handlebars and Django,
    and the helper. Crossing sections stay as they were. Useful alone: 630 of the 646 real
    templates need nothing more.
-2. **Frames in HTML,** with random tests for lost text and changed whitespace. First settle the
-   setting for optional wrappers, below.
+2. **Frames in HTML,** with random tests for lost text and changed whitespace. Optional
+   wrappers of one element are built. Still to do: branches that each open an element, several
+   elements in one section, and sections that close one element and open the next.
 3. **JavaScript:** statements, properties and items; then kept source. Fix the runs that
    were not stable first.
 4. **CSS:** tags in the tokenizer, not placeholders.
@@ -413,7 +453,7 @@ Made:
 | Question | Decision |
 |----------|----------|
 | Indent sections by default? | Yes, for each language where that is reliable. Handlebars and Django pair their tags by name, and are. ERB and PHP have to show it first. |
-| After an optional wrapper, does the content indent (H3)? | A setting. The default is the output of today, with no indent. To be looked at again. |
+| After an optional wrapper, does the content indent (H3)? | Yes, in every language, with a setting to turn it off. Built. |
 | What does the first step cover? | Only sections that nest, in the HTML trial. |
 
 Open:

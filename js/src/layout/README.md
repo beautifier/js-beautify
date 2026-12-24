@@ -356,7 +356,8 @@ outer one, like any other comments.
 Their tags have to be allowed between any two tokens of the other languages, and
 inside one, as in `class="a {{b}}"`. [The design](../../../docs/layout/templating-design.md)
 makes a tag a token, and a section that nests a block. The HTML trial does that for
-Handlebars and Django. Sections that cross elements, as above, are not built.
+Handlebars and Django, and for an element that is optional as a whole. Other sections that
+cross elements, as above, are not built.
 
 **Needed in this engine later:** settings for each language where they are now
 shared by the whole tree (`width`, `maxBlankLines`, `wrapOrder`), and block kinds
@@ -365,5 +366,5 @@ that cannot clash, since CSS and JavaScript both have a "block".
 ## Not built yet
 
 - Columns (above)
-- Templating sections that cross elements, and templating outside the HTML trial
+- Most templating sections that cross elements, and templating outside the HTML trial
 - Settings for each language in one tree (above)
