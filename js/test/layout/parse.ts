@@ -12,7 +12,7 @@ export function parse(source: string, keepIndent = false): Block {
   function token(role?: Token['role']): Token {
     if (i >= texts.length) throw new Error('Unexpected end of input');
     const result = scanned[i++];
-    return { ...result, role, spaceBefore: i > 1 && !';:'.includes(result.text) };
+    return { ...result, role, spaceBefore: i > 1 && !';:'.includes(result.text) ? 'prefer' : 'avoid' };
   }
 
   function wrap(kind: string, children: Node[]): Node {
@@ -44,7 +44,7 @@ export function parse(source: string, keepIndent = false): Block {
     const children: Node[] = [texts[i] in brackets ? bracket() : token()];
     while (texts[i] === '(' || texts[i] === '[') {
       const next = bracket();
-      (next.children[0] as Token).spaceBefore = false;
+      (next.children[0] as Token).spaceBefore = 'avoid';
       children.push(next);
     }
     return wrap('term', children);

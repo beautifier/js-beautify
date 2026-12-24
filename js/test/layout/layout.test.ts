@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LaidOutBlock, layout } from '../../src/layout/index.ts';
-import type { Block, BlockStyle, Rule, Settings, Token } from '../../src/layout/index.ts';
+import type { Block, BlockStyle, Rule, Settings, Space, Token } from '../../src/layout/index.ts';
 import { parse } from './parse.ts';
 
 function style(indent: number, afterOpen: Rule, beforeSeparator: Rule, afterSeparator: Rule, beforeClose: Rule): BlockStyle {
@@ -120,6 +120,27 @@ test('a required space beats style', () => {
   const chain = (root.children[0] as Block).children[2] as Block;
   (chain.children[1] as Token).spaceBefore = 'require';
   assert.equal(format(root, operatorSettings('never', 'never', 80)), 'x = 1 .a;');
+});
+
+test('a style can override the space a token prefers or avoids, but not one it requires', () => {
+  const spaces = (space?: Space) => (['avoid', 'prefer', 'require', undefined] as const).map(spaceBefore => {
+    const root: Block = { kind: 'root', children: [{ text: 'a' }, { text: 'b', spaceBefore }] };
+    return format(root, { ...settings({}), styles: space ? { root: { space: { between: space } } } : {} });
+  });
+  assert.deepEqual(spaces('fromToken'), ['ab', 'a b', 'a b', 'ab']);
+  assert.deepEqual(spaces(), ['ab', 'a b', 'a b', 'ab']); // no style
+  assert.deepEqual(spaces('never'), ['ab', 'ab', 'a b', 'ab']);
+  assert.deepEqual(spaces('always'), ['a b', 'a b', 'a b', 'a b']);
+});
+
+test('a comment has a space straight after an opener only if it requires one or the style adds it', () => {
+  const comment = (space: Space, spaceBefore?: 'require') => format({
+    kind: 'call',
+    children: [{ text: '(', role: 'open' }, { text: 'a', commentsBefore: [{ text: '/* c */', spaceBefore }] }],
+  }, settings({ space: { afterOpen: space } }));
+  assert.equal(comment('never'), '(/* c */ a');
+  assert.equal(comment('never', 'require'), '( /* c */ a');
+  assert.equal(comment('always'), '( /* c */ a');
 });
 
 test('outermost does not wrap unrelated code to shorten a line', () => {

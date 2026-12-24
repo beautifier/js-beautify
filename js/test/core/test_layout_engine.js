@@ -5,6 +5,7 @@ const assert = require('assert');
 const { js } = require('../../src/index');
 const { parse_source } = require('../../src/javascript/layout_beautifier');
 const { Options } = require('../../src/javascript/options');
+const { make_token } = require('../../src/layout/nodes');
 
 // Cases that the generated tests do not cover. Those run with this engine too:
 // see node-layout-engine-tests.js.
@@ -167,6 +168,102 @@ describe('layout engine', function() {
   it('keeps a comment before preserved code', () => {
     const preserved = '/* c */\n/* beautify preserve:start */\n  x  =  1;\n/* beautify preserve:end */';
     check(`a;\n${preserved}\nb`, `a;\n${preserved}\nb`);
+  });
+
+  describe('beautify directives', () => {
+    const both = '/* beautify ignore:start preserve:start */\n  {{(;\n /* beautify ignore:end */\n  b  =  1;';
+    const ignored = '/* beautify ignore:start */\n  b,,,{ 1;\n}  ';
+    // Formatting the result again must not change it.
+    const check_twice = (source, expected, options) => {
+      check(source, expected, options);
+      check(expected, expected, options);
+    };
+
+    it('preserve code if the same comment starts to ignore it', () => {
+      const closed = both + '\n /* beautify preserve:end */';
+      check_twice(`a  =  1;\n ${closed}\n  c  =  1;`, `a = 1;\n${closed}\nc = 1;`);
+      check_twice(`if (a) {\n${closed}\nc  =  1;\n}`, `if (a) {\n    ${closed}\n    c = 1;\n}`);
+      check_twice(`if (a) {\n${both}\n}`, `if (a) {\n    ${both}\n}`);
+    });
+
+    it('keep the newline after preserved code in brackets', () => {
+      const rows = '/* beautify preserve:start */\n1,  0,\n0,  1,\n/* beautify preserve:end */';
+      for (const next of ['4, 5', '-4, 5', '[4], [5]', '{}']) {
+        check_twice(`x = [\n${rows}\n${next}\n]`, `x = [\n    ${rows}\n    ${next.replace('], ', '],\n    ')}\n]`);
+      }
+      check_twice(`f(\n${rows}\n${rows}\n)`, `f(\n    ${rows}\n    ${rows}\n)`);
+      check_twice(`f(\n${rows} + 1)`, `f(\n    ${rows} + 1)`);
+      check_twice(`f(\n${rows}\n? a : b)`, `f(\n    ${rows} ?\n    a : b)`);
+      check(`f(${rows}\n`, `f(${rows}`);
+    });
+
+    it('indent the start of ignored code that never ends like the code around it', () => {
+      check_twice(`if (a) {\nb;\n${ignored}`, `if (a) {\n    b;\n    ${ignored}`);
+      check_twice(`if (a) {\n${ignored}`, `if (a) {\n\t${ignored}`, { indent_with_tabs: true });
+      check_twice(`f(function() {\nx = {\n${ignored}`, `f(function() {\n    x = {\n        ${ignored}`);
+    });
+
+    it('keep the end of ignored code that never ends', () => {
+      check_twice(ignored, ignored);
+      check_twice(ignored + '\n', ignored + '\n', { end_with_newline: true });
+      const preserved = '/* beautify preserve:start */\n' + ignored;
+      check_twice(preserved + '\n\n', preserved + '\n', { end_with_newline: true });
+      check_twice(ignored.replace(/\n/g, '\r\n'), ignored.replace(/\n/g, '\r\n'), { eol: 'auto' });
+    });
+  });
+
+  it('indents comments in brackets that are never closed', () => {
+    check('if (a) {\nb; // c\n// d\n\n/* e */', 'if (a) {\n    b; // c\n    // d\n\n    /* e */');
+    check('x = {\na: 1,\n// d', 'x = {\n    a: 1,\n    // d');
+    check('x = {\na:\n// d', 'x = {\n    a:\n    // d');
+    check('f(a\n// c\n// d', 'f(a\n    // c\n    // d', { preserve_newlines: false });
+    check('switch (a) {\ncase 1:\nb;\n// c', 'switch (a) {\n    case 1:\n        b;\n    // c');
+  });
+
+  it('does not take the wrong bracket for the end of the input', () => {
+    check('f({\n// c\n)', 'f({\n    // c\n)');
+    check('x = `${[a\n// c\n', 'x = `${[a\n// c\n');
+  });
+
+  // The type checker does not see the parsers.
+  describe('spaceBefore', () => {
+    const tokens_of = node => node.children ? node.children.flatMap(tokens_of) : [node];
+    const tokens = source => tokens_of(parse_source(source, new Options()));
+    const words = source => tokens(source).map(token => [token.text, token.spaceBefore]);
+
+    it('is a word on every token', () => {
+      assert.strictEqual(make_token('a', 0).spaceBefore, 'prefer');
+      assert.strictEqual(make_token('a', 0, true).spaceBefore, 'prefer');
+      assert.strictEqual(make_token('a', 0, false).spaceBefore, 'avoid');
+      assert.deepStrictEqual(words('a.b = `c${d}`;'), [
+        ['a', 'prefer'],
+        ['.', 'avoid'],
+        ['b', 'prefer'],
+        ['=', 'prefer'],
+        ['`', 'prefer'],
+        ['c', 'avoid'],
+        ['${', 'avoid'],
+        ['d', 'avoid'],
+        ['}', 'avoid'],
+        ['`', 'avoid'],
+        [';', 'avoid'],
+        ['', 'avoid']
+      ]);
+    });
+
+    it('is required before a dot after a number, except in a template, which keeps its own', () => {
+      assert.deepStrictEqual(words('1 .a').slice(0, 2), [
+        ['1', 'prefer'],
+        ['.', 'require']
+      ]);
+      check('1 .a', '1 .a');
+      check('`${1 .a}`', '`${1 .a}`');
+    });
+
+    it('is required or left out on a comment', () => {
+      assert.strictEqual(tokens('f(/* c */ a)')[2].commentsBefore[0].spaceBefore, 'require');
+      check('f(/* c */ a)', 'f( /* c */ a)');
+    });
   });
 
   it('accepts code that is cut off', () => {

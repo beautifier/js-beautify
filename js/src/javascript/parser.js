@@ -8,7 +8,7 @@
 
 'use strict';
 
-const { make_block, make_token } = require('../layout/nodes');
+const { make_block, make_token, space_word } = require('../layout/nodes');
 const { TOKEN } = require('./tokenizer');
 const { Expression } = require('./parser_expression');
 const {
@@ -123,7 +123,7 @@ class Parser {
       text: token.text,
       role,
       kind,
-      spaceBefore: space_before,
+      spaceBefore: space_word(space_before),
       newlinesBefore: token.newlines + swallowed,
       commentsBefore: comments,
       wrapBefore: wrap_before,
@@ -232,6 +232,8 @@ class Parser {
     }
     if (this.at_text('}')) {
       cases.push(this.take(true, undefined, 'close'));
+    } else {
+      this.take_unclosed_comments(cases);
     }
     children.push(make_block(this.options.jslint_happy ? 'flatBlock' : 'block', cases));
     return make_block('clause', children);
@@ -255,7 +257,7 @@ class Parser {
       children.push(this.statement());
     }
     if (runs_on && !this.at_closer()) {
-      this.take_case_comments(children);
+      this.take_own_line_comments(children);
     }
     return make_block(has_block ? 'caseWithBlock' : 'case', children);
   }
@@ -272,13 +274,25 @@ class Parser {
     return make_block('caseLabel', label);
   }
 
+  // Comments at the end of the input belong to the innermost brackets that were
+  // never closed. In a template string they are part of its text instead.
+  take_unclosed_comments(children) {
+    if (this.current.type === TOKEN.EOF && !this.in_template) {
+      this.take_own_line_comments(children);
+    }
+  }
+
   // Comments like `// fallthrough` go with the statements before them, not with
   // the next case.
-  take_case_comments(children) {
+  take_own_line_comments(children) {
     const { comments, swallowed } = convert_comments(this.current, false);
     const own_line = comments ? comments.findIndex(comment => comment.newlinesBefore > 0) : -1;
     if (own_line >= 0) {
-      children.push(...comments_as_tokens(comments, own_line));
+      const tokens = comments_as_tokens(comments, own_line);
+      tokens.forEach(token => {
+        token.wrapBefore = 'require';
+      });
+      children.push(...tokens);
       this.current.comments_before = null;
       this.current.newlines += swallowed;
     }
@@ -483,6 +497,8 @@ class Parser {
     if (this.at_text('}')) {
       this.current.ends_operand = is_object;
       this.close_brace(children);
+    } else {
+      this.take_unclosed_comments(children);
     }
     return make_block(inline ? inline_kinds[kind] : kind, children, wrap_before);
   }
@@ -526,6 +542,8 @@ class Parser {
     }
     if (this.current.type === TOKEN.END_EXPR) {
       children.push(this.take(true, undefined, 'close'));
+    } else {
+      this.take_unclosed_comments(children);
     }
     this.in_array = was_in_array;
     return make_block(kind, children, wrap_before);

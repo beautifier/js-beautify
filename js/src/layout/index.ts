@@ -14,8 +14,9 @@ export interface Token extends Wrappable {
   text: string;
   role?: 'open' | 'separator' | 'close'; // what this token does in its block
   kind?: string; // for separators: selects an entry in BlockStyle.separators
-  // Used where the style says 'fromToken'. 'require' beats any style.
-  spaceBefore?: boolean | 'require';
+  // 'avoid' (the default) and 'prefer' are used where the style says 'fromToken', or
+  // where there is no style. 'require' beats any style.
+  spaceBefore?: 'avoid' | 'prefer' | 'require';
   newlinesBefore?: number; // in the source, since the last token or comment
   commentsBefore?: Comment[]; // everything since the previous token
   sourceIndent?: string;
@@ -26,7 +27,7 @@ export interface Comment {
   newlinesBefore?: number; // 0 means it trails whatever came before it
   toEndOfLine?: boolean; // like `//`: a newline must follow
   alignLines?: boolean; // indent further lines of the text with the first
-  spaceBefore?: boolean; // even straight after an opener, if on the same line
+  spaceBefore?: 'require'; // even straight after an opener, if on the same line
   sourceIndent?: string; // see Token
 }
 
@@ -512,7 +513,7 @@ function acrossSeparator(siblings: Node[], i: number): number {
 }
 
 function spaceText({ space }: BoundaryStyle, { spaceBefore }: Token): string {
-  const hasSpace = spaceBefore === 'require' || space === 'always' || (space === 'fromToken' && spaceBefore);
+  const hasSpace = spaceBefore === 'require' || space === 'always' || (space === 'fromToken' && spaceBefore === 'prefer');
   return hasSpace ? ' ' : '';
 }
 
@@ -878,7 +879,7 @@ function writeNewlines(boundary: Boundary, piece: Comment | Token, isFirst: bool
 function spacing(boundary: Boundary, comments: Comment[], i: number): string {
   if (i === comments.length) return spaceAfterComments(boundary);
   const { toEndOfLine, spaceBefore } = comments[i];
-  return i === 0 && boundary.afterOpen && !toEndOfLine && !spaceBefore ? boundary.space : ' ';
+  return i === 0 && boundary.afterOpen && !toEndOfLine && spaceBefore !== 'require' ? boundary.space : ' ';
 }
 
 function spaceAfterComments(boundary: Boundary): string {

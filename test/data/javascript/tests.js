@@ -315,6 +315,91 @@ exports.test_data = {
       tests: [{
         comment: 'Issue #2141: unescape_strings must not unescape \\\\u2028/\\\\u2029, which would put a raw line terminator inside the string',
         unchanged: 'i.exports = "\\\\t\\\\n\\\\x0B\\\\f\\\\r \\\\u2028\\\\u2029"'
+      }, {
+        comment: 'characters above U+FFFF, including one that ends in the code of a quote',
+        fragment: true,
+        input: 'x = "\\\\u{1F600}\\\\u{1D4AA}\\\\u{10022}\\\\u{10FFFF}";',
+        output: "x = \"' + unicode_char(0x1F600) + '' + unicode_char(0x1D4AA) + '' + unicode_char(0x10022) + '' + unicode_char(0x10FFFF) + '\";"
+      }, {
+        comment: 'a surrogate pair is one character',
+        fragment: true,
+        input: 'x = "\\\\uD83D\\\\uDE00\\\\ud800\\\\udc00\\\\uDBFF\\\\uDFFF";',
+        output: "x = \"' + unicode_char(0x1F600) + '' + unicode_char(0x10000) + '' + unicode_char(0x10FFFF) + '\";"
+      }, {
+        comment: 'half of a surrogate pair is not a character, and cannot be written to a file',
+        fragment: true,
+        input: 'x = "\\\\x41\\\\uD83D \\\\uDE00\\\\uD83D\\\\x42\\\\u{D83D}\\\\uD7FF\\\\uE000";',
+        output: "x = \"A\\\\uD83D \\\\uDE00\\\\uD83DB\\\\u{D83D}' + unicode_char(0xD7FF) + '' + unicode_char(0xE000) + '\";"
+      }, {
+        comment: 'the first and last halves, and two halves of the same kind',
+        fragment: true,
+        input: 'x = "\\\\x41\\\\uDC00\\\\uDC00\\\\uDFFF\\\\uDBFF\\\\uDBFF\\\\uD800";',
+        output: 'x = "A\\\\uDC00\\\\uDC00\\\\uDFFF\\\\uDBFF\\\\uDBFF\\\\uD800";'
+      }, {
+        comment: 'an uppercase U does not start an escape',
+        fragment: true,
+        input: 'x = "\\\\x41\\\\uD83D\\\\UDE00";',
+        output: 'x = "A\\\\uD83D\\\\UDE00";'
+      }]
+    }, {
+      name: "Objects on separate lines of an array",
+      description: "The line break between the objects is preserved",
+      tests: [{
+        input: [
+          'a = [',
+          '    { b: 1 },',
+          '    { b: 2 }',
+          '];'
+        ],
+        output: [
+          'a = [{',
+          '        b: 1',
+          '    },',
+          '    {',
+          '        b: 2',
+          '    }',
+          '];'
+        ]
+      }, {
+        comment: "empty objects",
+        input: [
+          'a = [',
+          '    {},',
+          '    {}',
+          '];'
+        ],
+        output: [
+          'a = [{},',
+          '    {}',
+          '];'
+        ]
+      }, {
+        comment: "objects on the same line stay together",
+        input: 'a = [{ b: 1 }, { b: 2 }];',
+        output: [
+          'a = [{',
+          '    b: 1',
+          '}, {',
+          '    b: 2',
+          '}];'
+        ]
+      }]
+    }, {
+      name: "Block comments without stars",
+      description: "",
+      options: [
+        { name: "indent_with_tabs", value: "true" }
+      ],
+      tests: [{
+        comment: "a line that has only the indentation is indented again",
+        fragment: true,
+        input: '{\n    /*\n    a\n    \n    b */\n}',
+        output: '{\n\t/*\n\ta\n\t\n\tb */\n}'
+      }, {
+        comment: "a line with less than the indentation keeps the whole comment as it is",
+        fragment: true,
+        input: '{\n    /*\n    a\n  \n    b */\n}',
+        output: '{\n\t/*\n    a\n  \n    b */\n}'
       }]
     }, {
       name: "Line and paragraph separators in strings",
