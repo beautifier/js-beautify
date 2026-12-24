@@ -2862,6 +2862,34 @@ exports.test_data = {
         }
       ]
     }, {
+      name: "Yield an object with expanded braces",
+      description: "A line break after yield would end the statement",
+      options: [
+        { name: "brace_style", value: "'expand'" }
+      ],
+      tests: [{
+          unchanged: [
+            'function* f()',
+            '{',
+            '    yield {',
+            '        a: 1,',
+            '        b: 2',
+            '    };',
+            '}'
+          ]
+        },
+        {
+          unchanged: [
+            'function* f()',
+            '{',
+            '    const x = yield {',
+            '        a: 1',
+            '    };',
+            '}'
+          ]
+        }
+      ]
+    }, {
       name: "Async / await tests",
       description: "ES7 async / await tests",
       tests: [
