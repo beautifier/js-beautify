@@ -107,6 +107,11 @@ OutputLine.prototype.is_empty = function() {
   return this.__items.length === 0;
 };
 
+// true if the line holds nothing but indentation preserved from the input
+OutputLine.prototype.is_preserved_indent = function() {
+  return this.__indent_count === -1 && this.__items.length === 1;
+};
+
 OutputLine.prototype.last = function() {
   if (!this.is_empty()) {
     return this.__items[this.__items.length - 1];
@@ -403,7 +408,7 @@ Output.prototype.ensure_empty_line_above = function(starts_with, ends_with) {
     if (potentialEmptyLine.is_empty() || potentialEmptyLine.item(-1) === '{') {
       // already separated, or first item in a block: no empty line needed
       break;
-    } else if (potentialEmptyLine.item(0).indexOf(starts_with) !== 0 &&
+    } else if (!starts_with.test(potentialEmptyLine.item(0)) &&
       potentialEmptyLine.item(-1) !== ends_with) {
       this.__lines.splice(index + 1, 0, new OutputLine(this));
       this.previous_line = this.__lines[this.__lines.length - 2];

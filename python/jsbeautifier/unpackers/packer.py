@@ -189,6 +189,7 @@ def _replacestrings(source):
             return '"%s"' % lookup[index]
         return reference.group(0)
 
-    startpoint = end + len('"];')
+    # Remove only the table, and keep the code on both sides of it.
+    source = source[: match.start()] + source[end + len('"];') :]
     reference = r"%s\[(0|[1-9][0-9]{0,8})\]" % varname
-    return re.sub(reference, replace, source)[startpoint:]
+    return re.sub(reference, replace, source)
