@@ -158,6 +158,11 @@ describe('layout engine', function() {
     check('x = [{ a: [\n  1,\n    2] }]', 'x = [{\n    a: [\n  1,\n    2]\n}]', { keep_array_indentation: true });
   });
 
+  it('keeps a comment before preserved code', () => {
+    const preserved = '/* c */\n/* beautify preserve:start */\n  x  =  1;\n/* beautify preserve:end */';
+    check(`a;\n${preserved}\nb`, `a;\n${preserved}\nb`);
+  });
+
   it('accepts code that is cut off', () => {
     check('if (a)', 'if (a)');
     check('do', 'do');
