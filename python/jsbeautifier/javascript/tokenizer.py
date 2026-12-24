@@ -230,7 +230,7 @@ class Tokenizer(BaseTokenizer):
 
         # first, because text can look like anything
         token = token or self._read_string(c, open_token, whitespace)
-        token = token or self._read_non_javascript(c)
+        token = token or self._read_non_javascript(c, previous_token)
         token = token or self._read_pair(
             c, self._input.peek(1)
         )  # Issue #2062 hack for record type '#{'
@@ -442,7 +442,7 @@ class Tokenizer(BaseTokenizer):
 
         return None
 
-    def _read_non_javascript(self, c):
+    def _read_non_javascript(self, c, previous_token):
         resulting_string = ""
 
         if c == "#":
@@ -491,7 +491,7 @@ class Tokenizer(BaseTokenizer):
 
             self._input.back()
 
-        elif c == "<" and self._is_first_token():
+        elif c == "<":
             if self._patterns.html_comment_start.read():
                 c = "<!--"
                 while self._input.hasNext() and not self._input.testChar(
@@ -503,12 +503,23 @@ class Tokenizer(BaseTokenizer):
                 return self._create_token(TOKEN.COMMENT, c)
 
         elif (
-            c == "-" and self.in_html_comment and self._patterns.html_comment_end.read()
+            c == "-"
+            and self.in_html_comment
+            and not self._is_after_operand(previous_token)
+            and self._patterns.html_comment_end.read()
         ):
             self.in_html_comment = False
             return self._create_token(TOKEN.COMMENT, "-->")
 
         return None
+
+    # `n-->0` is a decrement and a comparison, not the end of an html comment
+    def _is_after_operand(self, previous_token):
+        return not self._patterns.whitespace.newline_count and previous_token.type in [
+            TOKEN.WORD,
+            TOKEN.RESERVED,
+            TOKEN.END_EXPR,
+        ]
 
     def _read_punctuation(self):
         token = None
