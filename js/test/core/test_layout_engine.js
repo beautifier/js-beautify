@@ -60,6 +60,41 @@ describe('layout engine', function() {
     });
   });
 
+  it('starts a statement at "!" or "~" on a new line', () => {
+    check('a\n!b', 'a\n!b');
+    check('a\n~b', 'a\n~b');
+    check('a\n/* c */!b', 'a\n/* c */ !b');
+    check('return\n/* c */ b', 'return\n/* c */ b');
+    check('a = b\n!function() {}()', 'a = b\n! function() {}()', { preserve_newlines: false });
+    check('a &&\n!b', 'a &&\n    !b');
+  });
+
+  it('puts a comment that is alone in braces on its own line', () => {
+    check('if (x) {/* c */}', 'if (x) {\n    /* c */\n}');
+    check('if (x) {\n\n// c\n\n}', 'if (x) {\n\n    // c\n\n}');
+    check('x = {/* c */};', 'x = {\n    /* c */\n};', { preserve_newlines: false });
+    check('if (x) { // c\n}', 'if (x) { // c\n}');
+    check('if (x) { // c\n/* d */}', 'if (x) { // c\n    /* d */\n}');
+    check('if (x) {/* c */}', 'if (x) { /* c */ }', { brace_style: 'collapse,preserve-inline' });
+  });
+
+  it('starts a property on a new line if the comma is missing', () => {
+    check('x = {\na: 1\nb: 2 }', 'x = {\n    a: 1\n    b: 2\n}');
+    check('x = {a: 1\nin b}', 'x = {\n    a: 1 in b\n}', { preserve_newlines: false });
+    check('x = {get\nb() {}}', 'x = {\n    get b() {}\n}', { preserve_newlines: false });
+  });
+
+  it('keeps QML declarations on one line', () => {
+    check('property var x', 'property var x');
+    check('property\nvar x', 'property\nvar x');
+    check('a.property var x', 'a.property\nvar x');
+  });
+
+  it('does not take a line separator in a string for the line ending', () => {
+    check('a = "\u2028";\nb', 'a = "\u2028";\nb', { eol: 'auto' });
+    check('a;\r\nb', 'a;\r\nb', { eol: 'auto' });
+  });
+
   it('keeps blank lines before an expanded brace', () => {
     check('a;\n\n{ b; }', 'a;\n\n{\n    b;\n}', { brace_style: 'expand' });
   });

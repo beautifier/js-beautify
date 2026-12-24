@@ -221,6 +221,35 @@
         },
         "input": "test(\n/*Argument 1*/ {\n    'Value1': '1'\n},\n/*Argument 2\n */ {\n    'Value2': '2'\n});",
         "output": "test(\n    /*Argument 1*/ {\n        'Value1': '1'\n    },\n    /*Argument 2\n     */ {\n        'Value2': '2'\n    });"
+      },
+      {
+        "options": {},
+        "input": "var a = true\n/* note */!a",
+        "output": "var a = true\n/* note */ !a"
+      },
+      {
+        "options": {},
+        "input": "a\n/* note */!b",
+        "output": "a\n/* note */ !b"
+      },
+      {
+        "options": {
+          "preserve_newlines": false
+        },
+        "input": "var a = true\n/* note */!a",
+        "output": "var a = true\n/* note */ !a"
+      },
+      {
+        "options": {
+          "preserve_newlines": false
+        },
+        "input": "a\n/* note */!b",
+        "output": "a\n/* note */ !b"
+      },
+      {
+        "options": {},
+        "input": "property /* comment */ var x",
+        "output": "property /* comment */ var x"
       }
     ]
   },
@@ -459,6 +488,468 @@
         },
         "input": "'foo''bar''baz'",
         "output": "'foo' 'bar' 'baz'"
+      },
+      {
+        "options": {},
+        "input": "a᠎=᠎b;",
+        "output": "a ᠎ = ᠎ b;"
+      },
+      {
+        "options": {
+          "preserve_newlines": false,
+          "wrap_line_length": 40
+        },
+        "input": "function f() { return aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa - -b--c }",
+        "output": "function f() {\n    return aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -\n        -b-- c\n}"
+      },
+      {
+        "options": {
+          "operator_position": "before-newline",
+          "wrap_line_length": 40
+        },
+        "input": "function f() { return aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa - -b--c }",
+        "output": "function f() {\n    return aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -\n        -b-- c\n}"
+      },
+      {
+        "options": {
+          "operator_position": "after-newline",
+          "wrap_line_length": 40
+        },
+        "input": "function f() { return aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa - -b--c }",
+        "output": "function f() {\n    return aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n        - -b-- c\n}"
+      },
+      {
+        "options": {
+          "operator_position": "preserve-newline",
+          "wrap_line_length": 40
+        },
+        "input": "function f() { return aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa - -b--c }",
+        "output": "function f() {\n    return aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n        - -b-- c\n}"
+      }
+    ]
+  },
+  {
+    "kind": "intended",
+    "reason": "A postfix `++` has no space before it.",
+    "cases": [
+      {
+        "options": {},
+        "input": "f(x)++/2/c",
+        "output": "f(x)++ / 2 / c"
+      }
+    ]
+  },
+  {
+    "kind": "intended",
+    "reason": "A line that is too long breaks after `=`, `(` or `[` before it breaks further in, and a sign stays with its operand.",
+    "cases": [
+      {
+        "options": {
+          "preserve_newlines": false,
+          "wrap_line_length": 40
+        },
+        "input": "x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa && !bbbbbbbbbbb;",
+        "output": "x =\n    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa &&\n    !bbbbbbbbbbb;"
+      },
+      {
+        "options": {
+          "preserve_newlines": false,
+          "wrap_line_length": 40
+        },
+        "input": "x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + ~bbbbbbbbbbb + +ccccccccccc;",
+        "output": "x =\n    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n    ~bbbbbbbbbbb + +ccccccccccc;"
+      },
+      {
+        "options": {
+          "preserve_newlines": false,
+          "wrap_line_length": 40
+        },
+        "input": "x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + ++bbbbbbbbbbb + --ccccccccccc;",
+        "output": "x =\n    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n    ++bbbbbbbbbbb + --ccccccccccc;"
+      },
+      {
+        "options": {
+          "preserve_newlines": false,
+          "wrap_line_length": 40
+        },
+        "input": "x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + bbbbbbbbbbb++ + ccccccccccc--;",
+        "output": "x =\n    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n    bbbbbbbbbbb++ + ccccccccccc--;"
+      },
+      {
+        "options": {
+          "preserve_newlines": false,
+          "wrap_line_length": 40
+        },
+        "input": "x = [aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, -bbbbbbbbbbbbbbbb, !ccccccccccccc, ~dddddddddddddddd];",
+        "output": "x = [\n    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,\n    -bbbbbbbbbbbbbbbb, !ccccccccccccc,\n    ~dddddddddddddddd\n];"
+      },
+      {
+        "options": {
+          "preserve_newlines": false,
+          "wrap_line_length": 40
+        },
+        "input": "foo(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, -bbbbbbbbbbbbbbbb, +ccccccccccccc, !dddddddddddddd);",
+        "output": "foo(\n    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,\n    -bbbbbbbbbbbbbbbb, +ccccccccccccc,\n    !dddddddddddddd);"
+      },
+      {
+        "options": {
+          "preserve_newlines": false,
+          "wrap_line_length": 40
+        },
+        "input": "x = [!!aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, - -bbbbbbbbbbbbbbbb, + +ccccccccccc, ~~dddddddddddddd];",
+        "output": "x = [\n    !!aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,\n    - -bbbbbbbbbbbbbbbb, + +ccccccccccc,\n    ~~dddddddddddddd\n];"
+      },
+      {
+        "options": {
+          "preserve_newlines": false,
+          "wrap_line_length": 40
+        },
+        "input": "x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + - -bbbbbbbbbbbbbbbb;",
+        "output": "x =\n    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n    - -bbbbbbbbbbbbbbbb;"
+      },
+      {
+        "options": {
+          "preserve_newlines": false,
+          "wrap_line_length": 40
+        },
+        "input": "x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + !!bbbbbbbbbbbbbbbb;",
+        "output": "x =\n    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n    !!bbbbbbbbbbbbbbbb;"
+      },
+      {
+        "options": {
+          "operator_position": "before-newline",
+          "wrap_line_length": 40
+        },
+        "input": "x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa && !bbbbbbbbbbb;",
+        "output": "x =\n    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa &&\n    !bbbbbbbbbbb;"
+      },
+      {
+        "options": {
+          "operator_position": "before-newline",
+          "wrap_line_length": 40
+        },
+        "input": "x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + ~bbbbbbbbbbb + +ccccccccccc;",
+        "output": "x =\n    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n    ~bbbbbbbbbbb + +ccccccccccc;"
+      },
+      {
+        "options": {
+          "operator_position": "before-newline",
+          "wrap_line_length": 40
+        },
+        "input": "x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + ++bbbbbbbbbbb + --ccccccccccc;",
+        "output": "x =\n    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n    ++bbbbbbbbbbb + --ccccccccccc;"
+      },
+      {
+        "options": {
+          "operator_position": "before-newline",
+          "wrap_line_length": 40
+        },
+        "input": "x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + bbbbbbbbbbb++ + ccccccccccc--;",
+        "output": "x =\n    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n    bbbbbbbbbbb++ + ccccccccccc--;"
+      },
+      {
+        "options": {
+          "operator_position": "before-newline",
+          "wrap_line_length": 40
+        },
+        "input": "x = [aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, -bbbbbbbbbbbbbbbb, !ccccccccccccc, ~dddddddddddddddd];",
+        "output": "x = [\n    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,\n    -bbbbbbbbbbbbbbbb, !ccccccccccccc,\n    ~dddddddddddddddd\n];"
+      },
+      {
+        "options": {
+          "operator_position": "before-newline",
+          "wrap_line_length": 40
+        },
+        "input": "foo(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, -bbbbbbbbbbbbbbbb, +ccccccccccccc, !dddddddddddddd);",
+        "output": "foo(\n    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,\n    -bbbbbbbbbbbbbbbb, +ccccccccccccc,\n    !dddddddddddddd);"
+      },
+      {
+        "options": {
+          "operator_position": "before-newline",
+          "wrap_line_length": 40
+        },
+        "input": "x = [!!aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, - -bbbbbbbbbbbbbbbb, + +ccccccccccc, ~~dddddddddddddd];",
+        "output": "x = [\n    !!aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,\n    - -bbbbbbbbbbbbbbbb, + +ccccccccccc,\n    ~~dddddddddddddd\n];"
+      },
+      {
+        "options": {
+          "operator_position": "before-newline",
+          "wrap_line_length": 40
+        },
+        "input": "x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + - -bbbbbbbbbbbbbbbb;",
+        "output": "x =\n    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n    - -bbbbbbbbbbbbbbbb;"
+      },
+      {
+        "options": {
+          "operator_position": "before-newline",
+          "wrap_line_length": 40
+        },
+        "input": "x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + !!bbbbbbbbbbbbbbbb;",
+        "output": "x =\n    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n    !!bbbbbbbbbbbbbbbb;"
+      },
+      {
+        "options": {
+          "operator_position": "before-newline",
+          "wrap_line_length": 40
+        },
+        "input": "x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n-bbbbbbbbbbb;",
+        "output": "x =\n    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n    -bbbbbbbbbbb;"
+      },
+      {
+        "options": {
+          "operator_position": "before-newline",
+          "wrap_line_length": 40
+        },
+        "input": "x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n+ -bbbbbbbbbbb;",
+        "output": "x =\n    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n    -bbbbbbbbbbb;"
+      },
+      {
+        "options": {
+          "operator_position": "before-newline",
+          "wrap_line_length": 40
+        },
+        "input": "x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + -\nbbbbbbbbbbb;",
+        "output": "x =\n    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n    -bbbbbbbbbbb;"
+      },
+      {
+        "options": {
+          "operator_position": "before-newline",
+          "wrap_line_length": 40
+        },
+        "input": "x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa &&\n!bbbbbbbbbbb;",
+        "output": "x =\n    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa &&\n    !bbbbbbbbbbb;"
+      },
+      {
+        "options": {
+          "operator_position": "before-newline",
+          "wrap_line_length": 40
+        },
+        "input": "x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa && !\nbbbbbbbbbbb;",
+        "output": "x =\n    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa &&\n    !bbbbbbbbbbb;"
+      },
+      {
+        "options": {
+          "operator_position": "after-newline",
+          "wrap_line_length": 40
+        },
+        "input": "x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa && !bbbbbbbbbbb;",
+        "output": "x =\n    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    && !bbbbbbbbbbb;"
+      },
+      {
+        "options": {
+          "operator_position": "after-newline",
+          "wrap_line_length": 40
+        },
+        "input": "x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + ~bbbbbbbbbbb + +ccccccccccc;",
+        "output": "x =\n    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    + ~bbbbbbbbbbb + +ccccccccccc;"
+      },
+      {
+        "options": {
+          "operator_position": "after-newline",
+          "wrap_line_length": 40
+        },
+        "input": "x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + ++bbbbbbbbbbb + --ccccccccccc;",
+        "output": "x =\n    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    + ++bbbbbbbbbbb + --ccccccccccc;"
+      },
+      {
+        "options": {
+          "operator_position": "after-newline",
+          "wrap_line_length": 40
+        },
+        "input": "x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + bbbbbbbbbbb++ + ccccccccccc--;",
+        "output": "x =\n    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    + bbbbbbbbbbb++ + ccccccccccc--;"
+      },
+      {
+        "options": {
+          "operator_position": "after-newline",
+          "wrap_line_length": 40
+        },
+        "input": "x = [aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, -bbbbbbbbbbbbbbbb, !ccccccccccccc, ~dddddddddddddddd];",
+        "output": "x = [\n    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,\n    -bbbbbbbbbbbbbbbb, !ccccccccccccc,\n    ~dddddddddddddddd\n];"
+      },
+      {
+        "options": {
+          "operator_position": "after-newline",
+          "wrap_line_length": 40
+        },
+        "input": "foo(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, -bbbbbbbbbbbbbbbb, +ccccccccccccc, !dddddddddddddd);",
+        "output": "foo(\n    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,\n    -bbbbbbbbbbbbbbbb, +ccccccccccccc,\n    !dddddddddddddd);"
+      },
+      {
+        "options": {
+          "operator_position": "after-newline",
+          "wrap_line_length": 40
+        },
+        "input": "x = [!!aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, - -bbbbbbbbbbbbbbbb, + +ccccccccccc, ~~dddddddddddddd];",
+        "output": "x = [\n    !!aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,\n    - -bbbbbbbbbbbbbbbb, + +ccccccccccc,\n    ~~dddddddddddddd\n];"
+      },
+      {
+        "options": {
+          "operator_position": "after-newline",
+          "wrap_line_length": 40
+        },
+        "input": "x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + - -bbbbbbbbbbbbbbbb;",
+        "output": "x =\n    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    + - -bbbbbbbbbbbbbbbb;"
+      },
+      {
+        "options": {
+          "operator_position": "after-newline",
+          "wrap_line_length": 40
+        },
+        "input": "x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + !!bbbbbbbbbbbbbbbb;",
+        "output": "x =\n    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    + !!bbbbbbbbbbbbbbbb;"
+      },
+      {
+        "options": {
+          "operator_position": "after-newline",
+          "wrap_line_length": 40
+        },
+        "input": "x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n-bbbbbbbbbbb;",
+        "output": "x =\n    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    + -bbbbbbbbbbb;"
+      },
+      {
+        "options": {
+          "operator_position": "after-newline",
+          "wrap_line_length": 40
+        },
+        "input": "x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n+ -bbbbbbbbbbb;",
+        "output": "x =\n    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    + -bbbbbbbbbbb;"
+      },
+      {
+        "options": {
+          "operator_position": "after-newline",
+          "wrap_line_length": 40
+        },
+        "input": "x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + -\nbbbbbbbbbbb;",
+        "output": "x =\n    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    + -bbbbbbbbbbb;"
+      },
+      {
+        "options": {
+          "operator_position": "after-newline",
+          "wrap_line_length": 40
+        },
+        "input": "x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa &&\n!bbbbbbbbbbb;",
+        "output": "x =\n    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    && !bbbbbbbbbbb;"
+      },
+      {
+        "options": {
+          "operator_position": "after-newline",
+          "wrap_line_length": 40
+        },
+        "input": "x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa && !\nbbbbbbbbbbb;",
+        "output": "x =\n    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    && !bbbbbbbbbbb;"
+      },
+      {
+        "options": {
+          "operator_position": "preserve-newline",
+          "wrap_line_length": 40
+        },
+        "input": "x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa && !bbbbbbbbbbb;",
+        "output": "x =\n    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    && !bbbbbbbbbbb;"
+      },
+      {
+        "options": {
+          "operator_position": "preserve-newline",
+          "wrap_line_length": 40
+        },
+        "input": "x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + ~bbbbbbbbbbb + +ccccccccccc;",
+        "output": "x =\n    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    + ~bbbbbbbbbbb + +ccccccccccc;"
+      },
+      {
+        "options": {
+          "operator_position": "preserve-newline",
+          "wrap_line_length": 40
+        },
+        "input": "x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + ++bbbbbbbbbbb + --ccccccccccc;",
+        "output": "x =\n    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    + ++bbbbbbbbbbb + --ccccccccccc;"
+      },
+      {
+        "options": {
+          "operator_position": "preserve-newline",
+          "wrap_line_length": 40
+        },
+        "input": "x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + bbbbbbbbbbb++ + ccccccccccc--;",
+        "output": "x =\n    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    + bbbbbbbbbbb++ + ccccccccccc--;"
+      },
+      {
+        "options": {
+          "operator_position": "preserve-newline",
+          "wrap_line_length": 40
+        },
+        "input": "x = [aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, -bbbbbbbbbbbbbbbb, !ccccccccccccc, ~dddddddddddddddd];",
+        "output": "x = [\n    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,\n    -bbbbbbbbbbbbbbbb, !ccccccccccccc,\n    ~dddddddddddddddd\n];"
+      },
+      {
+        "options": {
+          "operator_position": "preserve-newline",
+          "wrap_line_length": 40
+        },
+        "input": "foo(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, -bbbbbbbbbbbbbbbb, +ccccccccccccc, !dddddddddddddd);",
+        "output": "foo(\n    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,\n    -bbbbbbbbbbbbbbbb, +ccccccccccccc,\n    !dddddddddddddd);"
+      },
+      {
+        "options": {
+          "operator_position": "preserve-newline",
+          "wrap_line_length": 40
+        },
+        "input": "x = [!!aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, - -bbbbbbbbbbbbbbbb, + +ccccccccccc, ~~dddddddddddddd];",
+        "output": "x = [\n    !!aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,\n    - -bbbbbbbbbbbbbbbb, + +ccccccccccc,\n    ~~dddddddddddddd\n];"
+      },
+      {
+        "options": {
+          "operator_position": "preserve-newline",
+          "wrap_line_length": 40
+        },
+        "input": "x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + - -bbbbbbbbbbbbbbbb;",
+        "output": "x =\n    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    + - -bbbbbbbbbbbbbbbb;"
+      },
+      {
+        "options": {
+          "operator_position": "preserve-newline",
+          "wrap_line_length": 40
+        },
+        "input": "x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + !!bbbbbbbbbbbbbbbb;",
+        "output": "x =\n    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    + !!bbbbbbbbbbbbbbbb;"
+      },
+      {
+        "options": {
+          "operator_position": "preserve-newline",
+          "wrap_line_length": 40
+        },
+        "input": "x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n-bbbbbbbbbbb;",
+        "output": "x =\n    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    +\n    -bbbbbbbbbbb;"
+      },
+      {
+        "options": {
+          "operator_position": "preserve-newline",
+          "wrap_line_length": 40
+        },
+        "input": "x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n+ -bbbbbbbbbbb;",
+        "output": "x =\n    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    + -bbbbbbbbbbb;"
+      },
+      {
+        "options": {
+          "operator_position": "preserve-newline",
+          "wrap_line_length": 40
+        },
+        "input": "x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + -\nbbbbbbbbbbb;",
+        "output": "x =\n    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    + -bbbbbbbbbbb;"
+      },
+      {
+        "options": {
+          "operator_position": "preserve-newline",
+          "wrap_line_length": 40
+        },
+        "input": "x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa &&\n!bbbbbbbbbbb;",
+        "output": "x =\n    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    &&\n    !bbbbbbbbbbb;"
+      },
+      {
+        "options": {
+          "operator_position": "preserve-newline",
+          "wrap_line_length": 40
+        },
+        "input": "x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa && !\nbbbbbbbbbbb;",
+        "output": "x =\n    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    && !bbbbbbbbbbb;"
       }
     ]
   }

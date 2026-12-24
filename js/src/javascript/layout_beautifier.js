@@ -139,7 +139,7 @@ function beautify(source_text, raw_options) {
 
   let eol = options.eol;
   if (eol === 'auto') {
-    const first = source_text.match(/\r\n|[\n\r\u2028\u2029]/);
+    const first = source_text.match(/\r\n|[\n\r]/);
     eol = first ? first[0] : '\n';
   }
   const tree = parse_source(source_text, options);

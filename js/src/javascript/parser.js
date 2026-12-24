@@ -41,6 +41,20 @@ function source_indent(token, keep) {
   return keep && token.newlines ? token.whitespace_before : undefined;
 }
 
+// Whether a comment right before the token has a newline before it, as in
+// `a\n/* c */ b`.
+function follows_comment_line(token) {
+  const comments = token.comments_before;
+  let found = false;
+  if (comments) {
+    for (let comment = comments.next(); comment; comment = comments.next()) {
+      found = found || comment.newlines > 0;
+    }
+    comments.restart();
+  }
+  return found;
+}
+
 function convert_comments(stream, keep_indent) {
   const comments = [];
   // Unknown text counts as a comment here. For `#!` and `#include` lines, it
@@ -455,10 +469,18 @@ function parse(token_stream, options, has_preserved) {
       !(in_array && options.keep_array_indentation);
   }
 
-  // A lone newline inside `{}` is dropped, but blank lines are kept.
+  // A lone newline inside `{}` is dropped, but blank lines are kept. Comments
+  // inside it get their own lines, apart from a `//` one on the line of the `{`.
   function close_brace(children) {
     const close = take(true, undefined, 'close');
-    if (children.length === 1 && !close.commentsBefore && (close.newlinesBefore < 2 || options.max_preserve_newlines < 2)) {
+    const comments = close.commentsBefore;
+    if (children.length === 1 && comments) {
+      const start = comments.findIndex(comment => comment.newlinesBefore > 0 || !comment.toEndOfLine);
+      if (start >= 0) {
+        children.push(...comments_as_tokens(comments, start));
+        close.commentsBefore = undefined;
+      }
+    } else if (children.length === 1 && (close.newlinesBefore < 2 || options.max_preserve_newlines < 2)) {
       close.newlinesBefore = 0;
     }
     children.push(close);
@@ -580,6 +602,11 @@ function parse(token_stream, options, has_preserved) {
       }
       if (context === 'property' && previous && previous.type === TOKEN.END_BLOCK && (is_method || token.newlines) &&
         type !== TOKEN.OPERATOR && !never_continues.has(type)) {
+        break;
+      }
+      // Without a `,`, as in QML.
+      if (context === 'property' && is_operand && token.newlines && !word_operators.has(text) &&
+        (type === TOKEN.WORD || type === TOKEN.RESERVED)) {
         break;
       }
 
@@ -714,25 +741,28 @@ function parse(token_stream, options, has_preserved) {
     if (at_word('else') || (tokens[position + 1].text === ':' && at_word('default'))) {
       return true;
     }
+    const on_new_line = token.newlines > 0 || follows_comment_line(token);
     if (previous.type === TOKEN.END_BLOCK) {
       if (token.text === 'from') {
         return false;
       }
       if (has_body) {
-        return token.type !== TOKEN.START_EXPR || token.newlines > 0;
+        return token.type !== TOKEN.START_EXPR || on_new_line;
       }
     }
     if (previous.type === TOKEN.RESERVED && restricted.has(previous.text)) {
-      return token.newlines > 0;
+      return on_new_line;
     }
     if (is_operand && token.type === TOKEN.RESERVED && line_starters.has(token.text) && previous.text !== 'declare') {
-      return true;
+      const before = tokens[position - 2];
+      const is_qml = previous.text === 'property' && !(before && before.type === TOKEN.DOT); // `property var x`
+      return !is_qml || on_new_line;
     }
-    if (!is_operand || (!token.newlines && previous.type !== TOKEN.END_BLOCK)) {
+    if (!is_operand || (!on_new_line && previous.type !== TOKEN.END_BLOCK)) {
       return false;
     }
     if (never_continues.has(token.type)) {
-      return token.text === '++' || token.text === '--';
+      return token.text === '++' || token.text === '--' || token.text === '!' || token.text === '~';
     }
     return !word_operators.has(token.text) && token.type !== TOKEN.START_BLOCK;
   }
