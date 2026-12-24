@@ -39,9 +39,7 @@ function create_settings(options, first_indent = '') {
   const separators = {
     comma,
     // A function gets its own line once the list has another newline.
-    functionComma: options.comma_first ?
-      { before: { ...comma.before, alsoIfBroken: true }, after: comma.after } :
-      { before: comma.before, after: { ...comma.after, alsoIfBroken: true } },
+    functionComma: options.comma_first ? { before: { ...comma.before, alsoIfBroken: true }, after: comma.after } : { before: comma.before, after: { ...comma.after, alsoIfBroken: true } },
     declaration,
     declarationWord: { after: fill(' ') },
     semicolon: { before: never(), after: never(' ') },
@@ -66,9 +64,7 @@ function create_settings(options, first_indent = '') {
   };
   const empty = { ...never(), preserve };
   // With keep_array_indentation, arrays only break where the source does.
-  const array = options.keep_array_indentation ?
-    { ...list, afterOpen: { ...list.afterOpen, preserve: true }, beforeClose: { ...never(inside), preserve: true } } :
-    { ...list, beforeClose: { break: 'ifBroken', flat: inside, preserve: preserve && 'ifBroken' } };
+  const array = options.keep_array_indentation ? { ...list, afterOpen: { ...list.afterOpen, preserve: true }, beforeClose: { ...never(inside), preserve: true } } : { ...list, beforeClose: { break: 'ifBroken', flat: inside, preserve: preserve && 'ifBroken' } };
   const beforeOverrides = options.brace_style === 'expand';
   const block = { empty, before, beforeOverrides, afterOpen: always(''), between: always(), beforeClose: always('') };
   const unless_multiline = { break: 'ifMultiline', flat: ' ' };
@@ -154,5 +150,5 @@ function beautify(source_text, raw_options) {
 
 module.exports.beautify = beautify;
 module.exports.parse_source = parse_source;
-module.exports.create_settings= create_settings;
+module.exports.create_settings = create_settings;
 module.exports.check_supported = check_supported;
