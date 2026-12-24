@@ -534,7 +534,10 @@ class Beautifier:
             and not (
                 current_token.text == "--"
                 or current_token.text == "++"
-                or (current_token.text == "!" and has_newline_before(current_token))
+                or (
+                    current_token.text in ["!", "~"]
+                    and has_newline_before(current_token)
+                )
             )
             and self._last_last_text != "function"
             and current_token.type != TOKEN.WORD
@@ -1448,7 +1451,7 @@ class Beautifier:
             # The conditional starts the statement if appropriate.
             pass
         elif (
-            current_token.text == "!"
+            current_token.text in ["!", "~"]
             and has_newline_before(current_token)
             and not self.is_expression(self._flags.mode)
             and not self.is_array(self._flags.mode)
@@ -1601,9 +1604,7 @@ class Beautifier:
             # if there is a newline between -- or ++ and anything else we
             # should preserve it.
             if current_token.newlines and (
-                current_token.text == "--"
-                or current_token.text == "++"
-                or current_token.text == "~"
+                current_token.text == "--" or current_token.text == "++"
             ):
                 new_line_needed = (
                     reserved_array(self._flags.last_token, _special_word_set)
