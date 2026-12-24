@@ -6,7 +6,7 @@ PYTHON=$(SCRIPT_DIR)/python-dev python
 NODE=$(SCRIPT_DIR)/node
 NPM=$(SCRIPT_DIR)/npm
 
-all: depends generate-tests js beautify py package jstest pytest perf
+all: depends generate-tests js beautify py compare package jstest pytest perf
 
 help:
 	@echo "make <action>"
@@ -17,6 +17,7 @@ help:
 	@echo "    alltest   - test both implementations, js and python"
 	@echo "    pytest    - test python implementation"
 	@echo "    jstest    - test javascript implementation"
+	@echo "    compare   - check that js and python format the same files the same way"
 	@echo "    uitest    - test the web page in a browser (playwright)"
 
 ci: all git-status-clear
@@ -50,6 +51,11 @@ pytest: depends py python/dist/*
 		./jsbeautifier/tests/shell-test.sh
 
 alltest: jstest pytest
+
+# Formats the files in node_modules with both implementations
+compare: depends
+	@echo Comparing javascript and python output...
+	$(SCRIPT_DIR)/python-dev python test/compare-js-and-python.py
 
 # Browser tests for the web page (index.html). Requires a Playwright browser:
 #   npx playwright install chromium
@@ -173,5 +179,5 @@ clean:
 	git clean -xfd
 #######################################################
 
-.PHONY: all beautify clean depends generate-tests git-status-clear help serve uitest update
+.PHONY: all beautify clean compare depends generate-tests git-status-clear help serve uitest update
 
