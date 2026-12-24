@@ -1,7 +1,7 @@
 # Gap rules
 
-`wrap` says when a gap becomes a newline. `space` says whether it prints a space when
-it does not.
+`wrap` says when a gap becomes a newline. `space` says whether a space is printed at
+that gap when it is not wrapped.
 
 ## Rules for the gap after a comma
 
