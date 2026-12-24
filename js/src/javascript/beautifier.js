@@ -548,6 +548,22 @@ Beautifier.prototype.start_of_statement = function(current_token) {
   return false;
 };
 
+// Directly inside a class body, "name(" starts a method unless it is a decorator
+// or part of a field's value or a computed name:
+// class A { @dec() a = b(); c = new D(); [e()]() {} }
+Beautifier.prototype.is_call_in_class_body = function(previous_token, token_before_previous) {
+  if (this._flags.last_token.text.charAt(0) === '@') {
+    return true;
+  }
+  if (previous_token.text === '*') {
+    // class A { *a() {} static *b() {} c = d * e() }
+    return !(in_array(token_before_previous.type, [TOKEN.START_BLOCK, TOKEN.END_BLOCK, TOKEN.SEMICOLON]) ||
+      in_array(token_before_previous.text, ['static', 'async']));
+  }
+  return in_array(previous_token.type, [TOKEN.OPERATOR, TOKEN.EQUALS, TOKEN.DOT, TOKEN.START_EXPR]) ||
+    in_array(previous_token.text, ['new', 'await', 'typeof', 'void', 'delete', 'instanceof', 'extends']);
+};
+
 Beautifier.prototype.handle_start_expr = function(current_token) {
   // The conditional starts the statement if appropriate.
   if (!this.start_of_statement(current_token)) {
@@ -634,7 +650,8 @@ Beautifier.prototype.handle_start_expr = function(current_token) {
             (peek_back_two.text === '*' && (peek_back_three.text === '{' || peek_back_three.text === ','))) {
             this._output.space_before_token = true;
           }
-        } else if (this._flags.parent && this._flags.parent.class_start_block) {
+        } else if (this._flags.parent && this._flags.parent.class_start_block &&
+          !this.is_call_in_class_body(peek_back_two, peek_back_three)) {
           this._output.space_before_token = true;
         }
       }

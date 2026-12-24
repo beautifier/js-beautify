@@ -3933,6 +3933,45 @@ exports.test_data = {
           ]
         },
         {
+          comment: "Issue #2043 - calls in class fields, decorators and computed names are not methods",
+          input: [
+            'class blah {',
+            '    *x() {}',
+            '    @dec() a = b();',
+            '    @c.d(1) save() {}',
+            '    @dec load() {}',
+            '    e = new F(1);',
+            '    g = () => h(1);',
+            '    i = j.k(1) * l(2) + m(3);',
+            '    n = typeof o(1) ? !p(2) : void q(3);',
+            '    r = s instanceof t(1);',
+            '    [u(1)]() {}',
+            '    static async v() {}',
+            '    static *w() {}',
+            '    y = z(1)',
+            '    last() {}',
+            '}'
+          ],
+          output: [
+            'class blah {',
+            '    * x{{nf}}() {}',
+            '    @dec() a = b();',
+            '    @c.d(1) save{{nf}}() {}',
+            '    @dec load{{nf}}() {}',
+            '    e = new F(1);',
+            '    g = () => h(1);',
+            '    i = j.k(1) * l(2) + m(3);',
+            '    n = typeof o(1) ? !p(2) : void q(3);',
+            '    r = s instanceof t(1);',
+            '    [u(1)]() {}',
+            '    static async v{{nf}}() {}',
+            '    static * w{{nf}}() {}',
+            '    y = z(1)',
+            '    last{{nf}}() {}',
+            '}'
+          ]
+        },
+        {
           comment: "Issue #1622 - class/extends as a property",
           input: [
             'var a.class = {',

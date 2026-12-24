@@ -547,6 +547,34 @@ class Beautifier:
         else:
             return False
 
+    # Directly inside a class body, "name(" starts a method unless it is a decorator
+    # or part of a field's value or a computed name:
+    # class A { @dec() a = b(); c = new D(); [e()]() {} }
+    def is_call_in_class_body(self, previous_token, token_before_previous):
+        if self._flags.last_token.text.startswith("@"):
+            return True
+        if previous_token.text == "*":
+            # class A { *a() {} static *b() {} c = d * e() }
+            return not (
+                token_before_previous.type
+                in [TOKEN.START_BLOCK, TOKEN.END_BLOCK, TOKEN.SEMICOLON]
+                or token_before_previous.text in ["static", "async"]
+            )
+        return previous_token.type in [
+            TOKEN.OPERATOR,
+            TOKEN.EQUALS,
+            TOKEN.DOT,
+            TOKEN.START_EXPR,
+        ] or previous_token.text in [
+            "new",
+            "await",
+            "typeof",
+            "void",
+            "delete",
+            "instanceof",
+            "extends",
+        ]
+
     def handle_start_expr(self, current_token):
         if self.start_of_statement(current_token):
             # The conditional starts the statement if appropriate.
@@ -653,7 +681,13 @@ class Beautifier:
                             )
                         ):
                             self._output.space_before_token = True
-                    elif self._flags.parent and self._flags.parent.class_start_block:
+                    elif (
+                        self._flags.parent
+                        and self._flags.parent.class_start_block
+                        and not self.is_call_in_class_body(
+                            peek_back_two, peek_back_three
+                        )
+                    ):
                         self._output.space_before_token = True
             else:
                 # Support preserving wrapped arrow function expressions
