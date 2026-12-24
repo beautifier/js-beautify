@@ -133,6 +133,71 @@ describe('html layout', function() {
     });
   });
 
+  describe('optional wrappers', () => {
+    const languages = {
+      django: ['{% if a %}', '{% endif %}'],
+      handlebars: ['{{#if a}}', '{{/if}}']
+    };
+    for (const [language, [start, end]] of Object.entries(languages)) {
+      const flat = `<main>\n${start}<div class="w">${end}\n<p>one</p>\n<p>two</p>\n${start}</div>${end}\n<p>after</p>\n</main>`;
+
+      it(`indent their content in ${language}, and line up their edges`, () => {
+        check(flat, `<main>\n    ${start}<div class="w">${end}\n        <p>one</p>\n        <p>two</p>\n    ${start}</div>${end}\n    <p>after</p>\n</main>`);
+      });
+
+      it(`do not indent it in ${language} if the option is off`, () => {
+        check(flat, `<main>\n    ${start}<div class="w">${end}\n    <p>one</p>\n    <p>two</p>\n    ${start}</div>${end}\n    <p>after</p>\n</main>`, { indent_optional_wrappers: false });
+      });
+    }
+
+    it('keep edges that have a line for each tag', () => {
+      check('{% if a %}\n<div>\n{% endif %}\n<p>x</p>\n{% if a %}\n</div>\n{% endif %}\n<p>y</p>',
+        '{% if a %}\n    <div>\n{% endif %}\n    <p>x</p>\n{% if a %}\n    </div>\n{% endif %}\n<p>y</p>');
+    });
+
+    it('can be inline elements', () => {
+      check('<h1>\n{% if a %}<a href="{{ b }}">{% endif %}\n{{ c }}\n{% if a %}</a>{% endif %}\n</h1>',
+        '<h1>\n    {% if a %}<a href="{{ b }}">{% endif %}\n        {{ c }}\n    {% if a %}</a>{% endif %}\n</h1>');
+      check('<p>x {% if a %}<b>{% endif %}c{% if a %}</b>{% endif %}, d</p>', '<p>x {% if a %}<b>{% endif %}c{% if a %}</b>{% endif %}, d</p>');
+      check('<p>{% if a %}<b>{% endif %} c {% if a %}</b>{% endif %}</p>', '<p>{% if a %}<b>{% endif %} c {% if a %}</b>{% endif %}</p>');
+    });
+
+    it('have their content on its own lines if it has block elements, or is too long', () => {
+      check('{% if a %}<div>{% endif %}<p>x</p>{% if a %}</div>{% endif %}', '{% if a %}<div>{% endif %}\n    <p>x</p>\n{% if a %}</div>{% endif %}');
+      check('{% if a %}<div>{% endif %}x{% if a %}</div>{% endif %}', '{% if a %}<div>{% endif %}x{% if a %}</div>{% endif %}');
+      check('{% if a %}<div>{% endif %} some words that are too long {% if a %}</div>{% endif %}',
+        '{% if a %}<div>{% endif %}\n    some words that\n    are too long\n{% if a %}</div>{% endif %}', { wrap_line_length: 42 });
+    });
+
+    it('can hold others of the same element, and have different conditions', () => {
+      check('{% for a in b %}\n{% if c %}<div>{% endif %}\n<div>x</div>\n{% if d %}<div>{% endif %}\ny\n{% if d %}</div>{% endif %}\n{% if e %}</div>{% endif %}\n{% endfor %}',
+        '{% for a in b %}\n    {% if c %}<div>{% endif %}\n        <div>x</div>\n        {% if d %}<div>{% endif %}\n            y\n        {% if d %}</div>{% endif %}\n    {% if e %}</div>{% endif %}\n{% endfor %}');
+    });
+
+    // Without the wrapper, a new space would show, and so would a lost one.
+    it('get no space where there was none, and lose none, even if they are block elements', () => {
+      check('<p>x{% if a %}<div>{% endif %}y{% if a %}</div>{% endif %}z</p>', '<p>x{% if a %}<div>{% endif %}y{% if a %}</div>{% endif %}z</p>');
+      check('<p>x{% if a %}<div>{% endif %} y {% if a %}</div>{% endif %}z</p>', '<p>x{% if a %}<div>{% endif %} y {% if a %}</div>{% endif %}z</p>');
+      check('{% for a in b %}{% if a %}<div>{% endif %}<p>x</p>y{% if a %}</div>{% endif %}{% endfor %}',
+        '{% for a in b %}{% if a %}<div>{% endif %}\n    <p>x</p>\n    y{% if a %}</div>{% endif %}{% endfor %}');
+    });
+
+    it('can be empty', () => {
+      check('{% if a %}<div>{% endif %}{% if a %}</div>{% endif %}', '{% if a %}<div>{% endif %}{% if a %}</div>{% endif %}');
+    });
+
+    it('are not made from closing tags, or elements that end themselves or stay as they are', () => {
+      check('{% if a %}</b>{% endif %}\nx\n{% if a %}</b>{% endif %}', '{% if a %}</b>{% endif %}\nx\n{% if a %}</b>{% endif %}');
+      check('{% if a %}<b/>{% endif %}\nx\n{% if a %}</b>{% endif %}', '{% if a %}<b />{% endif %}\nx\n{% if a %}</b>{% endif %}');
+      check('{% if a %}<b>{% endif %}\nx\n{% if a %}</b>{% endif %}', '{% if a %}<b>{% endif %}\nx\n{% if a %}</b>{% endif %}', { unformatted: ['b'] });
+    });
+
+    it('need both edges, in the same element', () => {
+      check('{% if a %}<div>{% endif %}\nx\n</div>', '{% if a %}\n<div>\n    {% endif %}\n    x\n</div>');
+      check('<ul>\n{% if a %}<div>{% endif %}\nx\n</ul>\n{% if a %}</div>{% endif %}', '<ul>\n    {% if a %}<div>{% endif %}\n        x\n</ul>\n{% if a %}</div>{% endif %}');
+    });
+  });
+
   describe('tags and text', () => {
     it('never get a space where there was none', () => {
       check('<p>one<b>two</b>three <i> four </i>.</p>', '<p>one<b>two</b>three <i> four </i>.</p>');

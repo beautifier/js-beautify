@@ -32,6 +32,29 @@ function create_section_style(preserve, around_middle) {
   };
 }
 
+// The content of an optional wrapper, without the sections around it.
+function create_body_style(preserve, rule, indent) {
+  return {
+    ...indent,
+    wrap: { afterOpen: rule, between: 'fill', beforeClose: rule },
+    space: { empty: 'fromToken', afterOpen: 'fromToken', between: 'fromToken', beforeClose: 'fromToken' },
+    preserveNewlines: { empty: preserve, afterOpen: preserve, between: preserve, beforeClose: preserve },
+    wrappedBubbles: true
+  };
+}
+
+function create_frame_styles(options, preserve) {
+  // Not in Options, since only this trial has it.
+  const indent = options._get_boolean('indent_optional_wrappers', true) ? {} : { indent: 0 };
+  return {
+    'html.blockFrame': { indent: 0, wrap: { before: 'always', after: 'always' }, preserveNewlines: { before: preserve, after: preserve } },
+    'html.inlineFrame': { indent: 0, wrappedBubbles: true },
+    'html.blockBody': create_body_style(preserve, 'always', indent),
+    'html.textBody': create_body_style(preserve, 'group', indent),
+    'html.inlineBody': create_body_style(preserve, 'fill', indent)
+  };
+}
+
 function create_styles(options) {
   const preserve = options.preserve_newlines ? 'always' : 'never';
   const from_token = { between: 'fromToken' };
@@ -53,6 +76,7 @@ function create_styles(options) {
       preserveNewlines: { between: preserve, beforeClose: preserve },
       wrappedBubbles: true
     },
+    ...create_frame_styles(options, preserve),
     'html.section': create_section_style(preserve, 'never'),
     // With a block element in it, each tag has its own line.
     'html.blockSection': {

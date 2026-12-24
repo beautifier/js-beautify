@@ -7,6 +7,10 @@
 // stay as they are. A section of templating tags indents what is in it, if both its
 // tags are directly in the same element. An element without a closing tag ends at
 // the closing tag of one around it.
+//
+// An optional wrapper is an element whose start and end tag are each alone in a section:
+// `{% if a %}<div>{% endif %} ... {% if a %}</div>{% endif %}`. It becomes a frame, with
+// three children: a section, the body, and a section.
 
 'use strict';
 
@@ -34,11 +38,21 @@ function first_token(node) {
   return node.children ? first_token(node.children[0]) : node;
 }
 
-const block_kinds = new Set(['html.block', 'html.embedded', 'html.blockSection']);
+const block_kinds = new Set(['html.block', 'html.embedded', 'html.blockSection', 'html.blockFrame']);
+
+function has_block(nodes) {
+  return nodes.some(node => block_kinds.has(node.kind));
+}
 
 function make_section(children) {
-  const has_block = children.some(child => block_kinds.has(child.kind));
-  return make_block(has_block ? 'html.blockSection' : 'html.section', children);
+  return make_block(has_block(children) ? 'html.blockSection' : 'html.section', children);
+}
+
+// Whether a section starts at the first token, ends right after the tag at the second,
+// and so holds nothing else.
+function is_section_of(token, tag) {
+  const after = tag.closed && tag.closed.next;
+  return !!token.tag && !!token.tag.closer && !!after && after.tag === token.tag.closer;
 }
 
 // `div` for both `<div` and `</div`. Nothing for templating tags.
@@ -61,6 +75,7 @@ class Parser {
     this.token_stream = token_stream;
     this.options = options;
     this.languages = languages;
+    this.frame_ends = new Set(); // where the last section of each open frame starts
     this.current = token_stream.next();
   }
 
@@ -103,14 +118,76 @@ class Parser {
   content(open_names, is_block) {
     const nodes = [];
     let beside_block = is_block; // whether the last thing was a block's edge
-    while (!this.at_end() && !this.at_closing_tag_of(open_names)) {
+    while (!this.at_end() && !this.at_closing_tag_of(open_names) && !this.frame_ends.has(this.current)) {
       const token = this.current;
+      const frame_end = this.end_of_frame(token);
       const is_block_element = this.starts_block_element(token);
       const space = has_space(token) && !(is_block && !nodes.length);
-      nodes.push(this.node(space, wrap_before(token, beside_block || is_block_element), open_names));
+      const allowed = wrap_before(token, beside_block || is_block_element);
+      nodes.push(frame_end ? this.frame(frame_end, space, allowed, open_names) : this.node(space, allowed, open_names));
       beside_block = is_block_element;
     }
     return group_sections(nodes, make_section);
+  }
+
+  // If an optional wrapper starts at the token: where its last section starts.
+  end_of_frame(token) {
+    const open = token.next;
+    if (!open || !is_section_of(token, open) || !this.has_content(open)) {
+      return undefined;
+    }
+    const name = tag_name(open);
+    let depth = 1;
+    let previous = open;
+    for (let other = open.next; other; other = other.next) {
+      if (tag_name(other) === name) {
+        depth += is_closing_tag(other) ? -1 : 1;
+        if (!depth) {
+          return is_section_of(previous, other) ? previous : undefined;
+        }
+      }
+      previous = other;
+    }
+    return undefined;
+  }
+
+  // Whether the token starts an element with HTML in it.
+  has_content(token) {
+    const name = tag_name(token);
+    return !is_closing_tag(token) && !this.is_empty(token, name) && !this.is_raw(name);
+  }
+
+  // An optional wrapper. The body starts and ends with an empty token, so that its
+  // lines get an indent, and the sections around it do not. Whitespace on either side of
+  // those sections counts as in text, even for a block element: it shows when the page
+  // does not have the wrapper.
+  frame(end, space_before, allowed, open_names) {
+    const is_block = this.starts_block_element(this.current.next);
+    const start_section = this.frame_section(space_before, this.current.newlines, is_block);
+    this.frame_ends.add(end);
+    const content = this.content(open_names, false);
+    this.frame_ends.delete(end);
+
+    const { current } = this;
+    const body = [make_part('', false, 0, undefined, 'open'), ...content];
+    const body_kind = has_block(content) ? 'html.blockBody' : is_block ? 'html.textBody' : 'html.inlineBody';
+    const children = [start_section, make_block(body_kind, body)];
+    if (current === end) { // not if the closing tag of an outer element came first
+      body.push(make_part('', has_space(current), current.newlines, wrap_before(current, has_block(content.slice(-1))), 'close'));
+      children.push(this.frame_section(false, 0, is_block));
+    }
+    return make_block(is_block ? 'html.blockFrame' : 'html.inlineFrame', children, allowed);
+  }
+
+  // The section at either end of an optional wrapper, with a single tag in it.
+  frame_section(space_before, newlines, is_block) {
+    const open = make_part(this.advance().text, space_before, newlines, undefined, 'open');
+    const tag = this.current;
+    const space = has_space(tag);
+    const allowed = wrap_before(tag, is_block);
+    const node = is_closing_tag(tag) ? this.closing_tag(space, allowed) : this.start_tag('html.tag', space, allowed);
+    const close = this.advance();
+    return make_block('html.section', [open, node, make_part(close.text, has_space(close), close.newlines, wrap_before(close, is_block), 'close')]);
   }
 
   // An element or a piece of text.
@@ -128,11 +205,11 @@ class Parser {
   }
 
   element(space_before, allowed, open_names) {
-    const open = this.advance();
+    const open = this.current;
     const name = tag_name(open);
     const is_block = !this.is_inline(name);
     const kind = is_block ? 'html.block' : 'html.inline';
-    const tag = make_block(is_block ? 'html.blockTag' : 'html.tag', [make_part(open.text, space_before, open.newlines), ...this.rest_of_tag(open)]);
+    const tag = this.start_tag(is_block ? 'html.blockTag' : 'html.tag', space_before);
     if (this.is_empty(open, name)) {
       return make_block(kind, [tag], allowed);
     }
@@ -144,6 +221,11 @@ class Parser {
       children.push(this.closing_tag(has_space(this.current) && !is_block, wrap_before(this.current, is_block), 'close'));
     }
     return make_block(kind, children, allowed);
+  }
+
+  start_tag(kind, space_before, allowed) {
+    const open = this.advance();
+    return make_block(kind, [make_part(open.text, space_before, open.newlines), ...this.rest_of_tag(open)], allowed);
   }
 
   // Whether an element is over at the end of its first tag.
