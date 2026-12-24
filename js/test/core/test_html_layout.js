@@ -56,6 +56,83 @@ describe('html layout', function() {
     });
   });
 
+  describe('templating sections', () => {
+    it('indent what is in them', () => {
+      check('{{#if b}}<div>c</div>{{else}}<p>d</p>{{/if}}', '{{#if b}}\n    <div>c</div>\n{{else}}\n    <p>d</p>\n{{/if}}');
+      check('<ul>{% for i in x %}{% if i %}<li>{{ i }}</li>{% else %}<li>none</li>{% endif %}{% endfor %}</ul>',
+        '<ul>\n    {% for i in x %}{% if i %}\n        <li>{{ i }}</li>\n    {% else %}\n        <li>none</li>\n    {% endif %}{% endfor %}\n</ul>');
+      check('<ul>\n{% for i in x %}\n{% if i %}\n<li>{{ i }}</li>\n{% endif %}\n{% endfor %}\n</ul>',
+        '<ul>\n    {% for i in x %}\n        {% if i %}\n            <li>{{ i }}</li>\n        {% endif %}\n    {% endfor %}\n</ul>');
+    });
+
+    it('need no list of tag names', () => {
+      check('<div>\n{% load a %}\n{% cache 500 side %}\n{% include "a" %}\n{% endcache %}\n{% widget %}\n<p>x</p>\n</div>',
+        '<div>\n    {% load a %}\n    {% cache 500 side %}\n        {% include "a" %}\n    {% endcache %}\n    {% widget %}\n    <p>x</p>\n</div>');
+    });
+
+    it('stay on their line in text, and never get a space', () => {
+      check('<p>a{{#if b}}c{{/if}}d {% if e %}f{% else %}g{% endif %}.</p>', '<p>a{{#if b}}c{{/if}}d {% if e %}f{% else %}g{% endif %}.</p>');
+      check('<p>a{{b}}c {{ d }} {# e #}f</p>', '<p>a{{b}}c {{ d }} {# e #}f</p>');
+    });
+
+    it('wrap the element around them if they wrap', () => {
+      check('<p>{{#if a}}some words that are too long{{/if}}</p>',
+        '<p>\n    {{#if a}}some words\n        that are too\n        long{{/if}}\n</p>', { wrap_line_length: 24 });
+      check('<p>{{#if a}} some words that are too long {{/if}}</p>',
+        '<p>\n    {{#if a}} some words\n        that are too\n        long\n    {{/if}}\n</p>', { wrap_line_length: 24 });
+      check('<b>a {% if b %}<p>x</p>{% endif %} c</b>', '<b>a\n    {% if b %}\n        <p>x</p>\n    {% endif %}\n    c</b>');
+    });
+
+    it('can start with ^, and have it as their middle tag', () => {
+      check('{{#if a}}<p>b</p>{{^}}<p>c</p>{{/if}}', '{{#if a}}\n    <p>b</p>\n{{^}}\n    <p>c</p>\n{{/if}}');
+      check('{{^a}}<p>b</p>{{/a}}', '{{^a}}\n    <p>b</p>\n{{/a}}');
+    });
+
+    it('indent values and comments in them', () => {
+      check('{{#if a}}\n{{b}}\n{{! c }}\n{{/if}}', '{{#if a}}\n    {{b}}\n    {{! c }}\n{{/if}}');
+    });
+
+    it('are not blocks in a start tag', () => {
+      check('<div {% if b %}class="x" {% endif %} id="c">d</div>', '<div {% if b %}class="x" {% endif %} id="c">d</div>');
+    });
+
+    it('do not indent if their tags are in different elements', () => {
+      check('<div>\n{% if a %}\n</div>\n<div>\n{% endif %}\n</div>', '<div>\n    {% if a %}\n</div>\n<div>\n    {% endif %}\n</div>');
+      check('<p>{{#if a}}<b>{{/if}}c{{#if a}}</b>{{/if}}</p>', '<p>{{#if a}}<b>{{/if}}c{{#if a}}</b>{{/if}}</p>');
+    });
+
+    it('pair only with tags of the same language', () => {
+      check('{% if a %}\n{{#if b}}\n<p>c</p>\n{{else}}\n<p>d</p>\n{{/if}}\n{% endif %}',
+        '{% if a %}\n    {{#if b}}\n        <p>c</p>\n    {{else}}\n        <p>d</p>\n    {{/if}}\n{% endif %}');
+      check('{% if a %}\n{{#if b}}\n{% endif %}\n{{/if}}', '{% if a %}\n    {{#if b}}\n{% endif %}\n{{/if}}');
+    });
+
+    it('keep the text of tags that are not HTML, or to be translated', () => {
+      const kept = '{% verbatim %}\n  {{#if}}  <p>\n{% if %}  \n  {% endverbatim %}';
+      check(`<div>\n${kept}\n<p>x</p></div>`, `<div>\n    ${kept}\n    <p>x</p>\n</div>`);
+      check('<p>{% blocktranslate %} a  b\n\n{% plural %}  c {% endblocktranslate %}</p>', '<p>{% blocktranslate %} a  b\n\n{% plural %}  c {% endblocktranslate %}</p>');
+      check('{% comment %}\n<p>x</p>', '{% comment %}\n<p>x</p>');
+    });
+
+    it('are not looked for in preformatted text, or if their language is off', () => {
+      check('<pre>{% if a %}\n  b{% endif %}</pre>', '<pre>{% if a %}\n  b{% endif %}</pre>');
+      for (const [start, end] of [
+          ['<style>', '</style>'],
+          ['<script type="text/template">', '</script>'],
+          ['<TEXTAREA>', '</TEXTAREA>']
+        ]) {
+        check(`${start}{% if a %}<!-- ${end}<p>b</p><!-- c -->`, `${start}{% if a %}<!-- ${end}\n<p>b</p>\n<!-- c -->`);
+      }
+      check('<pre />{% if a %}<p>x</p>{% endif %}', '<pre />\n{% if a %}\n    <p>x</p>\n{% endif %}');
+      check('<p>a > {% if a %}x{% endif %}</p>', '<p>a > {% if a %}x{% endif %}</p>');
+      check('<p>{{ a  b }}</p>', '<p>{{ a b }}</p>', { indent_handlebars: false, templating: ['php'] });
+      check('{{#if a}}\n<p>b</p>\n{{/if}}', '{{#if a}}\n    <p>b</p>\n{{/if}}', { templating: ['handlebars'] });
+      check('{% if a %}\n<p>b</p>\n{% endif %}', '{% if a %}\n<p>b</p>\n{% endif %}', { templating: ['php'] });
+      check('{{#if a}}\n<p>b</p>\n{{/if}}', '{{#if a}}\n<p>b</p>\n{{/if}}', { indent_handlebars: false });
+      check('{{ a }}{% if b %}\n<p>c{{ d }}</p>\n{% endif %}', '{{ a }}{% if b %}\n    <p>c{{ d }}</p>\n{% endif %}', { indent_handlebars: false, templating: ['django'] });
+    });
+  });
+
   describe('tags and text', () => {
     it('never get a space where there was none', () => {
       check('<p>one<b>two</b>three <i> four </i>.</p>', '<p>one<b>two</b>three <i> four </i>.</p>');
@@ -80,11 +157,6 @@ describe('html layout', function() {
     it('are on more lines if an inline element in them is', () => {
       check('<p>a <b>one <div>x</div> two</b> c</p>',
         '<p>\n    a <b>one\n        <div>x</div>\n        two</b> c\n</p>');
-    });
-
-    it('keep templating tags, without indenting them', () => {
-      check('<p>a{{#if b}}c{{/if}}d</p>', '<p>a{{#if b}}c{{/if}}d</p>');
-      check('{{#if b}}<div>c</div>{{/if}}', '{{#if b}}\n<div>c</div>\n{{/if}}');
     });
 
     it('end an element that closes itself', () => {

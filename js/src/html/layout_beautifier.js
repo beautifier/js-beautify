@@ -7,14 +7,35 @@
 
 const { layout } = require('../layout');
 const { Options } = require('./options');
-const { Tokenizer } = require('./tokenizer');
+const { Tokenizer } = require('./layout_tokenizer');
 const { parse } = require('./layout_parser');
 const javascript = require('../javascript/layout_beautifier');
 const { Options: JavascriptOptions } = require('../javascript/options');
 
+// Sections of templating tags. A middle tag, such as `{{else}}`, lines up with the
+// tags around the section.
+function create_section_style(preserve, around_middle) {
+  return {
+    wrap: { between: 'fill' },
+    space: { empty: 'fromToken', afterOpen: 'fromToken', between: 'fromToken', beforeClose: 'fromToken' },
+    preserveNewlines: { empty: preserve, afterOpen: preserve, between: preserve, beforeClose: preserve },
+    alsoIfWrapped: { beforeClose: true },
+    wrappedBubbles: true,
+    separators: {
+      'section.middle': {
+        wrap: { before: around_middle, after: around_middle },
+        space: { before: 'fromToken', after: 'fromToken' },
+        preserveNewlines: { before: preserve, after: preserve },
+        indentWrapped: { before: 'never' }
+      }
+    }
+  };
+}
+
 function create_styles(options) {
   const preserve = options.preserve_newlines ? 'always' : 'never';
   const from_token = { between: 'fromToken' };
+  const block_section = create_section_style(preserve, 'always');
   return {
     root: { wrap: { between: 'fill' }, space: from_token, preserveNewlines: { between: preserve } },
     'html.tag': { wrap: { between: 'fill' }, space: from_token },
@@ -31,6 +52,13 @@ function create_styles(options) {
       space: { between: 'fromToken', beforeClose: 'fromToken' },
       preserveNewlines: { between: preserve, beforeClose: preserve },
       wrappedBubbles: true
+    },
+    'html.section': create_section_style(preserve, 'never'),
+    // With a block element in it, each tag has its own line.
+    'html.blockSection': {
+      ...block_section,
+      wrap: { before: 'always', after: 'always', afterOpen: 'always', between: 'fill', beforeClose: 'always' },
+      preserveNewlines: { ...block_section.preserveNewlines, before: preserve, after: preserve }
     },
     'html.embedded': {
       wrap: { before: 'always', after: 'always', between: 'always', beforeClose: 'always' },

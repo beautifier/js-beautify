@@ -4,12 +4,14 @@
 // several languages in one tree: a script becomes part of the tree of its page.
 //
 // It covers tags, attributes, text and scripts. Styles and preformatted text
-// stay as they are. Templating tags are kept, but they are not indented. An
-// element without a closing tag ends at the closing tag of one around it.
+// stay as they are. A section of templating tags indents what is in it, if both its
+// tags are directly in the same element. An element without a closing tag ends at
+// the closing tag of one around it.
 
 'use strict';
 
 const { make_block, make_token } = require('../layout/nodes');
+const { group_sections } = require('../layout/sections');
 const { TOKEN } = require('./tokenizer');
 const { get_custom_beautifier_name } = require('./beautifier');
 
@@ -30,6 +32,13 @@ function whitespace(token) {
 
 function first_token(node) {
   return node.children ? first_token(node.children[0]) : node;
+}
+
+const block_kinds = new Set(['html.block', 'html.embedded', 'html.blockSection']);
+
+function make_section(children) {
+  const has_block = children.some(child => block_kinds.has(child.kind));
+  return make_block(has_block ? 'html.blockSection' : 'html.section', children);
 }
 
 // `div` for both `<div` and `</div`. Nothing for templating tags.
@@ -101,7 +110,7 @@ class Parser {
       nodes.push(this.node(space, wrap_before(token, beside_block || is_block_element), open_names));
       beside_block = is_block_element;
     }
-    return nodes;
+    return group_sections(nodes, make_section);
   }
 
   // An element or a piece of text.
@@ -112,8 +121,10 @@ class Parser {
     if (this.current.type === TOKEN.TAG_OPEN) {
       return this.element(space_before, allowed, open_names);
     }
-    const { text, newlines } = this.advance();
-    return make_part(text, space_before, newlines, allowed);
+    const { text, newlines, tag } = this.advance();
+    const part = make_part(text, space_before, newlines, allowed);
+    part.tag = tag;
+    return part;
   }
 
   element(space_before, allowed, open_names) {
