@@ -348,7 +348,7 @@ class Output:
                 # already separated, or first item in a block: no empty line needed
                 break
             elif (
-                not potentialEmptyLine.item(0).startswith(starts_with)
+                not starts_with.match(potentialEmptyLine.item(0))
                 and potentialEmptyLine.item(-1) != ends_with
             ):
                 self.__lines.insert(index + 1, OutputLine(self))
