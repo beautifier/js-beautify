@@ -1,0 +1,275 @@
+# Layout engine
+
+Decides line breaks, indentation and spacing for source code in any language. A
+language supplies a tree of blocks and tokens; the user supplies settings.
+
+    file -> tokenizer -> parser -> [ layout(tree, settings) ] -> text
+
+It is experimental. JavaScript uses it with the undocumented `layout_engine`
+option, and `../html/layout_beautifier.js` is a trial for HTML. Nothing in this
+folder depends on a language, or on the rest of js-beautify.
+
+- `index.ts` is the engine. The build compiles it to `index.js`, which git
+  ignores: run `make js` after changing it.
+- `nodes.js` makes blocks and tokens for the parsers.
+- The tests are in `js/test/layout`: `node --test js/test/layout/*.test.ts`.
+
+## Core idea: three kinds of input, kept separate
+
+js-beautify's token handlers mix these together:
+
+| Kind       | Example                                    | Supplied by     |
+|------------|--------------------------------------------|-----------------|
+| Facts      | "this is a list with items and separators" | language adapter |
+| Constraints| "no newline after `return`"                | language adapter |
+| Style      | "break after `{`, indent 2"                | user settings   |
+
+## Model: every token boundary is a possible break
+
+Fully broken, `add(one, multiply(two, three, four), five);` is:
+
+    add(
+      one
+      ,
+      multiply(
+        two
+        ,
+        three
+        ,
+        four
+      )
+      ,
+      five
+    );
+
+The tree has one recursive type: a block holds blocks and tokens. There are no line
+objects. What a line-based printer calls a line is a block (or part of one) whose
+`isMultiline` is false. Lists, binary expressions and method chains are all blocks;
+the last two just have no opener or closer.
+
+The tree says which boundaries may break. Settings choose which ones do.
+
+**Tree properties** (from the language adapter; always beat style)
+
+- Token or block `breakBefore` / `breakAfter`: `allow`, `forbid`, or `require`
+- Block `breakInside`: `allow` or `forbid`; `forbid` covers nested blocks
+- Token or comment `sourceIndent`: if it starts a line, that line keeps exactly this
+  indentation from the source, for code that is lined up by hand
+- Token `role`: `open`, `separator`, or `close`; decides which gap rule applies
+
+**Settings**
+
+- `width`
+- `breakOrder`: `outermost`, or `lastFit` (js-beautify's order)
+  - In `outermost`, a gap past the width limit is only chosen over an earlier one
+    if its block contains the earlier one's block.
+- `maxBlankLines`
+- `indentBlankLines`: write the block's indent on blank lines too
+- For each block kind: `indent`, `indentMode` (`nested`, `shared` or `merged`), and a rule for each gap:
+  `afterOpen`, `beforeSeparator`, `afterSeparator`, `beforeClose`, and `between`
+  (neighbours with no separator, such as statements)
+- `minSeparators`: with fewer, a block does not break at its separators
+
+| Rule       | Newline when                            |
+|------------|-----------------------------------------|
+| `never`    | never                                   |
+| `always`   | always                                  |
+| `fill`     | needed to fit, one gap at a time        |
+| `group`    | needed to fit, with the block's other `group` gaps |
+| `ifBroken` | some other gap in this block broke      |
+| `ifMultiline` | any gap in this block, or in a block inside it, broke |
+
+Each gap also has `flat`: the text used when it does not break (`''` or `' '`).
+
+A gap with `indent: false` breaks without indenting. With `indent: 'ifIndented'` it
+adds no indent either, but follows one that another break in the block adds, such
+as `{` on its own line. It does indent if there are comments in the gap.
+Otherwise it does not count as a break for the block's `ifBroken` and
+`alsoIfBroken` gaps, or for `breaksParent`: the brace has its own line in any
+case, which does not mean that the block had to wrap.
+
+A block's `before` and `after` styles apply to the gaps around it, where the
+parent has no rule of its own. With `beforeOverrides`, `before` applies even if
+the parent has one, unless that rule is `always`: the gap breaks in any case, so
+it keeps the parent's other settings, such as its indent. With `breaksParent`, a break in the block counts as one in
+its parent. A token's
+`spaceBefore: 'require'` keeps a space that the code needs, as in `1 .toFixed()`.
+
+Each gap can also have `preserve`: break where the source did, and keep blank
+lines up to `maxBlankLines`. If one `group` gap breaks for any reason, including
+`preserve`, the block's other `group` gaps break too. So `group` + `preserve`
+means "one line, unless the source was not". `preserve: 'ifBroken'` keeps the
+source's newline only if another gap in the block breaks, as for a `)` on its own
+line. `alsoIfBroken` breaks a gap when any other gap in the block does, whatever
+its rule is.
+
+`empty` is the gap inside a block that holds nothing, such as `()`.
+
+`indentText` replaces the spaces of each indent, for tabs. `baseIndent` goes before
+every line that is not blank, and counts toward the width.
+
+`blankLines` is the least number of blank lines at a gap that breaks, such as one
+between CSS rules.
+
+`alwaysIndent` makes a block add its indent even if none of its own gaps break.
+js-beautify does this inside `if (...)`, to set that code apart from the body.
+
+`onlyIfNextFits` is for gaps like the one after `=`: when a line is too long, skip
+this gap if what follows would not fit on a line of its own either, unless there
+is nothing else to break. Without it, `outermost` moves a long call to the line
+after `=` and then has to break the call as well.
+
+**Comments** are attached to the token that follows them, and sit in the gap
+before it.
+
+- A comment alone on its line keeps its own line, unless the tree forbids it.
+- Otherwise it stays with its neighbour: `a, // about a` or `/* about b */ b`.
+- `toEndOfLine` comments always get a newline after them, even over `forbid`.
+  Trailing ones do not count toward the width.
+
+**Unrecognized text** is a token with any text in it, including newlines. It is
+written out unchanged.
+
+The types are in [index.ts](index.ts).
+
+## Where js-beautify's special cases go
+
+| js-beautify                                 | Here                             |
+|---------------------------------------------|----------------------------------|
+| `print_newline`                             | `always`                         |
+| `set_wrap_point`                            | `fill`                           |
+| `allow_wrap_or_preserved_newline`           | `fill` + `preserve`              |
+| `multiline_frame` before `]`                | `ifBroken`                       |
+| `brace_preserve_inline` lookahead           | `group` + `preserve`             |
+| `operator_position`                         | `beforeSeparator` / `afterSeparator` |
+| `comma_first` (pops the printed comma)      | `beforeSeparator` / `afterSeparator` |
+| `remove_redundant_indentation` (after the fact) | a block adds its indent only if one of its own gaps broke |
+| `newline_restricted_tokens`                 | `breakAfter: 'forbid'` on the token |
+| HTML `wrap_attributes` force / aligned      | `always` + `indent` or a column  |
+| `raw` output, unknown tokens                | `Verbatim`                       |
+
+These mappings come from reading the code. `always`, `fill`, comma-first,
+block indent, operators and dots have tests; the rest are untested.
+
+## Performance
+
+`js/test/node-layout-engine-compare.js time` times both JavaScript engines on the
+benchmark files. After a break, `fit` only measures again from the line where the
+owning block starts, and stops once later gaps cannot change the choice. So time
+grows with file size, not with file size times the number of wraps.
+
+Every token boundary is a possible break in the input tree. But once settings are
+applied, most can never break. The engine joins the text across those, and keeps a
+record (`Gap`) only for the rest: about 42% of boundaries in js-beautify's benchmark
+files at width 80, and 8-12% with no width limit. A boundary is joined if the tree
+forbids a break or the rule is `never` (or `fill`, with no width limit), nothing
+such as `require` or `preserve` forces one, and there are no comments. This depends
+on the settings, so joined text cannot be reused with different ones.
+
+Ideas for later:
+
+- **Reuse work between edits.** Lay out only the statements that changed, for
+  format-on-save and range formatting.
+- **Reuse the tree across settings**, for a live preview of style options.
+- **Smaller blocks.** Building the tree and collecting its garbage is now the largest
+  cost, and grows on large files.
+
+Blocks remember their indent until a break changes one. The second fitting pass,
+which keeps repeated formatting stable, is skipped if it could not change anything.
+
+Tokenizing stays outside the engine.
+
+## Compared with other engines
+
+Checked against each project's docs or source in December 2026.
+
+| Engine        | Input                              | Where style lives        | Which break first   |
+|---------------|------------------------------------|--------------------------|---------------------|
+| Prettier      | `Doc` commands (`group`, `fill`)   | code that builds the doc | outermost group     |
+| dprint-core   | print items, signals, conditions   | code that builds the items | last possible newline |
+| Topiary       | tree-sitter tree + query file      | the query file           | none; follows the input |
+| clang-format  | C-family and similar source        | settings                 | lowest penalty      |
+| this one      | tree of blocks and tokens          | settings                 | a setting           |
+
+## Decided
+
+- Match a chosen subset of js-beautify's wrapping tests, not its exact output.
+- TypeScript, no runtime dependencies.
+- Break order is a setting, not fixed in the engine.
+- Blocks own indent. A line's indent is the sum of its enclosing blocks' indents;
+  a block that never breaks adds nothing. Lines store no indent of their own.
+- Tokens and blocks carry properties saying how they may be laid out.
+
+## To do: columns
+
+Not built. This replaces the earlier idea of an `align` setting.
+
+A block can define named columns, and any block or token inside it, at any depth,
+can align to one. Two kinds are needed:
+
+- **Set by position:** the column is wherever a given token lands. Arguments
+  under the first argument, or HTML attributes under the first attribute.
+- **Set by the widest row:** the column is far enough right for every row that
+  uses it. Values after `:` in an object, or trailing comments.
+
+```js
+foo(alpha,          a = {
+    beta,               b:      1, // one
+    gamma);             longer: 2, // two
+                    };
+```
+
+To work out: padding uses up width, so it affects which gaps break, and a break
+can move a column. Widest-row columns also need a limit, so that one long row
+does not push every other row far to the right.
+
+## Several languages in one file
+
+Being tried in the HTML and JavaScript parsers, outside this engine, which only
+sees blocks and tokens, so a script is a block inside the tree for the page, and
+the whole file is laid out once.
+
+**One stack of languages.** Each entry is a tokenizer and its parser together. A
+tokenizer can depend on what its parser knows, such as whether a `/` starts a
+regular expression, so two separate stacks would have to be kept in step.
+
+    html  (tokenizer + parser)
+      javascript  (tokenizer + parser)      <script> ... </script>
+        template string                     `... ${ ... } ...`
+
+**Who ends the inner language** varies:
+
+- **The outer one**, as with `<script>`: `</script>` ends it, even in the middle
+  of a string. The outer tokenizer finds the end first, so the inner language can
+  run on that part of the text alone.
+- **The inner one**, as with `${`: only reading the code finds the matching `}`.
+  These need one shared position in the source, and a parser that asks for one
+  token at a time.
+
+The JavaScript parser does the second kind for template strings. The parser
+tells the tokenizer what it knows before the next token is read: `{} / 2` in a
+`${ }` is a division, because the parser knows that `{}` is an object there. The
+code in a `${ }` is part of the tree, but prints as it was. Its
+blocks have kinds of their own, with no style, so later a setting can lay them
+out.
+
+Comments left over at the end of the inner language go to the next token of the
+outer one, like any other comments.
+
+**Templating languages do not nest**, so they are not entries in the stack:
+
+    {% if wide %}<div class="wide">{% else %}<div>{% endif %}
+      text
+    </div>
+
+Their tags have to be allowed between any two tokens of the other languages, and
+inside one, as in `class="a {{b}}"`. Not designed yet.
+
+**Needed in this engine later:** settings for each language where they are now
+shared by the whole tree (`width`, `maxBlankLines`, `breakOrder`), and block kinds
+that cannot clash, since CSS and JavaScript both have a "block".
+
+## Not built yet
+
+- Columns (above)
+- A starting indent for the whole output, for code embedded in another file

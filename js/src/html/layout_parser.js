@@ -1,6 +1,6 @@
 /*jshint esversion: 11, node: true */
 
-// Builds a tree of blocks and tokens from HTML, for core/layout.js. A trial of
+// Builds a tree of blocks and tokens from HTML, for layout/index.ts. A trial of
 // several languages in one tree: a script becomes part of the tree of its page.
 //
 // It covers tags, attributes, text and scripts. Styles and preformatted text
@@ -9,7 +9,7 @@
 
 'use strict';
 
-const { make_block, make_token } = require('../core/layout_nodes');
+const { make_block, make_token } = require('../layout/nodes');
 const { TOKEN } = require('./tokenizer');
 const { get_custom_beautifier_name } = require('./beautifier');
 

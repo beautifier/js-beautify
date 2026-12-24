@@ -28,6 +28,7 @@ js: generate-tests js/lib/*.js
 	@echo Testing node beautify functionality...
 	./node_modules/.bin/mocha --recursive js/test && \
 		./js/test/node-src-index-tests.js && \
+		$(NODE) --test js/test/layout/*.test.ts && \
 		$(NODE) js/test/node-layout-engine-tests.js
 
 py: generate-tests $(BUILD_DIR)/python

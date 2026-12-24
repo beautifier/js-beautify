@@ -5,7 +5,7 @@
 
 'use strict';
 
-const { layout } = require('../core/layout');
+const { layout } = require('../layout');
 const { Options } = require('./options');
 const { Tokenizer } = require('./tokenizer');
 const { parse } = require('./layout_parser');

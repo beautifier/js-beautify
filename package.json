@@ -89,6 +89,7 @@
     "requirejs": "^2.3.8",
     "serve": "^14.2.8",
     "strip-ansi": "^8.0.0",
+    "typescript": "^5.9.3",
     "webpack": "^5.114.1",
     "webpack-cli": "^7.3.3"
   }

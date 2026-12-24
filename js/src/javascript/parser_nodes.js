@@ -7,7 +7,7 @@
 
 const { Token } = require('../core/token');
 const { TokenStream } = require('../core/tokenstream');
-const { make_token } = require('../core/layout_nodes');
+const { make_token } = require('../layout/nodes');
 const { TOKEN } = require('./tokenizer');
 
 const no_comments = { comments: undefined, swallowed: 0 };

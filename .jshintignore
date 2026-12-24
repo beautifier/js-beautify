@@ -1,6 +1,7 @@
 dist/**
 js/bin/**
 js/lib/**
+js/src/layout/index.js
 js/test/resources/**
 node_modules/**
 python/**
@@ -9,6 +10,5 @@ tools/**
 test/resources/*
 web/lib/**
 build/**
-js/src/core/layout.js
 
 web/google-analytics.js

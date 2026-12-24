@@ -1,6 +1,6 @@
 /*jshint esversion: 11, node: true */
 
-// Makes the blocks and tokens that layout.js takes. They always get the same
+// Makes the blocks and tokens that index.ts takes. They always get the same
 // properties in the same order, which keeps them fast to read.
 
 'use strict';

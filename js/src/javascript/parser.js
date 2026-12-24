@@ -1,6 +1,6 @@
 /*jshint esversion: 11, node: true */
 
-// Builds a tree of blocks and tokens from JavaScript, for core/layout.js.
+// Builds a tree of blocks and tokens from JavaScript, for layout/index.ts.
 //
 // This is a loose structural parser, not a full one: it accepts broken and
 // incomplete code, and every token and comment ends up in the tree.
@@ -8,7 +8,7 @@
 
 'use strict';
 
-const { make_block, make_token } = require('../core/layout_nodes');
+const { make_block, make_token } = require('../layout/nodes');
 const { TOKEN } = require('./tokenizer');
 const { Expression } = require('./parser_expression');
 const {

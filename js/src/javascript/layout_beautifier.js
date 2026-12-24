@@ -1,11 +1,11 @@
 /*jshint esversion: 11, node: true */
 
 // An alternative to beautifier.js: tokenize, parse to a tree, then let
-// core/layout.js decide where lines break. Experimental; see index.js.
+// layout/index.ts decide where lines break. Experimental; see index.js.
 
 'use strict';
 
-const { layout } = require('../core/layout');
+const { layout } = require('../layout');
 const { Options } = require('./options');
 const { Tokenizer } = require('./tokenizer');
 const { parse } = require('./parser');
