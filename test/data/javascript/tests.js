@@ -342,6 +342,66 @@ exports.test_data = {
         output: 'x = "A\\\\uD83D\\\\UDE00";'
       }]
     }, {
+      name: "Objects on separate lines of an array",
+      description: "The line break between the objects is preserved",
+      tests: [{
+        input: [
+          'a = [',
+          '    { b: 1 },',
+          '    { b: 2 }',
+          '];'
+        ],
+        output: [
+          'a = [{',
+          '        b: 1',
+          '    },',
+          '    {',
+          '        b: 2',
+          '    }',
+          '];'
+        ]
+      }, {
+        comment: "empty objects",
+        input: [
+          'a = [',
+          '    {},',
+          '    {}',
+          '];'
+        ],
+        output: [
+          'a = [{},',
+          '    {}',
+          '];'
+        ]
+      }, {
+        comment: "objects on the same line stay together",
+        input: 'a = [{ b: 1 }, { b: 2 }];',
+        output: [
+          'a = [{',
+          '    b: 1',
+          '}, {',
+          '    b: 2',
+          '}];'
+        ]
+      }]
+    }, {
+      name: "Block comments without stars",
+      description: "",
+      options: [
+        { name: "indent_with_tabs", value: "true" }
+      ],
+      tests: [{
+        comment: "a line that has only the indentation is indented again",
+        fragment: true,
+        input: '{\n    /*\n    a\n    \n    b */\n}',
+        output: '{\n\t/*\n\ta\n\t\n\tb */\n}'
+      }, {
+        comment: "a line with less than the indentation keeps the whole comment as it is",
+        fragment: true,
+        input: '{\n    /*\n    a\n  \n    b */\n}',
+        output: '{\n\t/*\n    a\n  \n    b */\n}'
+      }]
+    }, {
       name: "Line and paragraph separators in strings",
       description: "Since ES2019, U+2028 and U+2029 may appear unescaped in string literals. They are part of the string value, not line breaks, and not the file's line ending",
       tests: [{
