@@ -169,6 +169,22 @@ describe('layout engine', function() {
     check(`a;\n${preserved}\nb`, `a;\n${preserved}\nb`);
   });
 
+  describe('beautify directives', () => {
+    const both = '/* beautify ignore:start preserve:start */\n  {{(;\n /* beautify ignore:end */\n  b  =  1;';
+    // Formatting the result again must not change it.
+    const check_twice = (source, expected, options) => {
+      check(source, expected, options);
+      check(expected, expected, options);
+    };
+
+    it('preserve code if the same comment starts to ignore it', () => {
+      const closed = both + '\n /* beautify preserve:end */';
+      check_twice(`a  =  1;\n ${closed}\n  c  =  1;`, `a = 1;\n${closed}\nc = 1;`);
+      check_twice(`if (a) {\n${closed}\nc  =  1;\n}`, `if (a) {\n    ${closed}\n    c = 1;\n}`);
+      check_twice(`if (a) {\n${both}\n}`, `if (a) {\n    ${both}\n}`);
+    });
+  });
+
   it('accepts code that is cut off', () => {
     check('if (a)', 'if (a)');
     check('do', 'do');

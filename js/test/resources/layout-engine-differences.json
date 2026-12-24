@@ -431,22 +431,12 @@
   },
   {
     "kind": "gap",
-    "reason": "beautify directives: overlapping preserve and ignore regions, and an ignore region that is never closed.",
+    "reason": "beautify directives: an ignore region that is never closed, inside braces.",
     "cases": [
       {
         "options": {},
         "input": "{\n    var a =  1;\n    /* beautify ignore:start */\n       var a,,,{ 1;\n    /*beautify ignore:end*/\n    foo = bar;\n}",
         "output": "{\n    var a = 1;\n/* beautify ignore:start */\n       var a,,,{ 1;\n    /*beautify ignore:end*/\n    foo = bar;\n}"
-      },
-      {
-        "options": {},
-        "input": "var a = {\n/* beautify ignore:start preserve:start */\n    one   :  {\n /* beautify ignore:end */\n    two   :  2,\n  /* beautify ignore:start */\n    three :  {\n/* beautify ignore:end */\n    ten   : 10\n   // This is all preserved\n};",
-        "output": "var a = {\n    /* beautify ignore:start preserve:start */\n    one   :  {\n /* beautify ignore:end */\n    two: 2,\n    /* beautify ignore:start */\n    three :  {\n/* beautify ignore:end */\n    ten: 10\n    // This is all preserved\n};"
-      },
-      {
-        "options": {},
-        "input": "var a = {\n/* beautify ignore:start preserve:start */\n    one   :  {\n /* beautify ignore:end */\n    two   :  2,\n  /* beautify ignore:start */\n    three :  {\n/* beautify ignore:end */\n    ten   : 10,\n/* beautify preserve:end */\n     eleven: 11\n};",
-        "output": "var a = {\n    /* beautify ignore:start preserve:start */\n    one   :  {\n /* beautify ignore:end */\n    two: 2,\n    /* beautify ignore:start */\n    three :  {\n/* beautify ignore:end */\n    ten: 10,\n    /* beautify preserve:end */\n    eleven: 11\n};"
       }
     ]
   },
