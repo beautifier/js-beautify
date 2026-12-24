@@ -60,7 +60,7 @@ class Expression {
     this.assigned = false; // since the last comma
     this.is_class = false; // the next `{` starts the body of a class
     this.needs_body = false; // after `function` or `class`, until the `{`
-    this.is_method = false; // after `name() {}` in an object
+    this.is_method = false; // after `name() {}`, if in an object
   }
 
   read() {
@@ -268,7 +268,7 @@ class Expression {
     const kind = !this.is_class && this.is_object() ? 'object' : 'block';
     const break_before = this.break_before_brace();
     this.needs_body = false;
-    this.is_method = this.context === 'property' && this.last === ')';
+    this.is_method = this.last === ')';
     this.push(this.parser.brace(kind, break_before, this.is_class), true);
     this.is_class = false;
   }
@@ -313,8 +313,8 @@ class Expression {
       return true;
     }
     const count = this.nodes.length;
-    if (this.last === '*') { // `function*(`
-      return count > 1 && this.nodes[count - 1].breakBefore === 'forbid';
+    if (this.last === '*') { // `*[a]() {}` and `function*(`
+      return count === 1 || this.nodes[count - 1].breakBefore === 'forbid';
     }
     return text === '(' && count === 1 && this.names_method();
   }

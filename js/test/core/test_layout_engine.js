@@ -106,6 +106,64 @@ describe('layout engine', function() {
     check('if (x) {/* c */}', 'if (x) { /* c */ }', { brace_style: 'collapse,preserve-inline' });
   });
 
+  it('keeps the lines of a comment in braces that would stay on one line', () => {
+    const inline = { brace_style: 'collapse,preserve-inline' };
+    check('if (x) { /* a\n * b\n */ }', 'if (x) {\n    /* a\n     * b\n     */\n}', inline);
+    check('if (x) { /* a\n * b\n */ y; }', 'if (x) {\n    /* a\n     * b\n     */ y;\n}', inline);
+    check('if (x) { /* a */ y; }', 'if (x) { /* a */ y; }', inline);
+  });
+
+  it('has no space after the "*" of a generator with a computed name', () => {
+    check('class A { *[b]() {} }', 'class A {\n    *[b]() {}\n}');
+    check('x = { *[b]() {} }', 'x = {\n    *[b]() {}\n}');
+    check('yield* [a]', 'yield*[a]');
+    check('a * [b]', 'a * [b]');
+  });
+
+  it('ends a statement before a bracket only where it cannot continue', () => {
+    check('let a\n[b] = c', 'let a\n[b] = c');
+    check('let a = b\n[c]', 'let a = b[c]');
+    check('a = b\n[c]', 'a = b[c]');
+    check('a = b()\n{ c }', 'a = b()\n{\n    c\n}');
+    check('a = function()\n{ c }', 'a = function() {\n    c\n}');
+  });
+
+  it('tells apart the uses of ":" and "{"', () => {
+    check('switch (a) { case b ? c : d: e }', 'switch (a) {\n    case b ? c : d:\n        e\n}');
+    check('{ a: for (;;) b }', '{\n    a: for (;;) b\n}');
+    check('a: { b }', 'a:\n{\n    b\n}', { brace_style: 'expand' });
+    check('x = { a: { b: 1 } }', 'x = {\n    a:\n    {\n        b: 1\n    }\n}', { brace_style: 'expand' });
+    check('x = { a: { b: 1 } }', 'x = { a: { b: 1 } }', { brace_style: 'expand,preserve-inline' });
+  });
+
+  it('reads words such as "get", "in" and "do" by where they are', () => {
+    check('x = { get a() {}, get: 1, get() {}, in() {} }', 'x = {\n    get a() {},\n    get: 1,\n    get() {},\n    in() {}\n}');
+    check('get(a)', 'get(a)');
+    check('do(); x', 'do();\nx');
+  });
+
+  it('gives a function a new line, a blank line or an indent by where it is', () => {
+    check('a;function f() {}', 'a;\n\nfunction f() {}');
+    check('a, function() {}', 'a,\n    function() {}');
+    check('a, b, function() {}', 'a, b\n    , function() {}', { comma_first: true });
+    check('!function() {\na}()', '! function() {\n    a\n}()');
+  });
+
+  it('keeps blank lines in empty braces if they may be kept', () => {
+    check('x = {\n\n}', 'x = {\n\n}');
+    check('x = {\n\n}', 'x = {}', { max_preserve_newlines: 1 });
+  });
+
+  it('indents an array in an object in an array as in the source', () => {
+    check('x = [{ a: [\n  1,\n    2] }]', 'x = [{\n    a: [\n  1,\n    2]\n}]', { keep_array_indentation: true });
+  });
+
+  it('accepts code that is cut off', () => {
+    check('if (a)', 'if (a)');
+    check('do', 'do');
+    check('{b', '{\n    b', { brace_style: 'collapse,preserve-inline' });
+  });
+
   it('starts a property on a new line if the comma is missing', () => {
     check('x = {\na: 1\nb: 2 }', 'x = {\n    a: 1\n    b: 2\n}');
     check('x = {a: 1\nin b}', 'x = {\n    a: 1 in b\n}', { preserve_newlines: false });

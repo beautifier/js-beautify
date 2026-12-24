@@ -13,6 +13,7 @@ const { Expression } = require('./parser_expression');
 const {
   comments_as_tokens,
   convert_comments,
+  follows_newline,
   is_word,
   make_block,
   make_source_token,
@@ -417,7 +418,7 @@ class Parser {
     let depth = 0;
     let offset = 0;
     for (let token = this.current; token; token = this.peek(offset)) {
-      if (offset > 0 && token.newlines) {
+      if (offset > 0 && follows_newline(token)) {
         return false;
       }
       if (token.type === TOKEN.START_BLOCK) {

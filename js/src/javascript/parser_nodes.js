@@ -54,6 +54,11 @@ function is_on_new_line(token) {
   return token.newlines > 0 || comments_of(token).some(comment => comment.newlines > 0);
 }
 
+// Whether there is a newline before the token, even within a comment.
+function follows_newline(token) {
+  return is_on_new_line(token) || comments_of(token).some(comment => comment.text.includes('\n'));
+}
+
 // The text of a comment without the indentation that its lines share, or
 // undefined if they do not line up.
 function aligned_text(text, indent) {
@@ -166,6 +171,7 @@ function merge_preserved(tokens) {
 module.exports = {
   comments_as_tokens,
   convert_comments,
+  follows_newline,
   is_on_new_line,
   is_word,
   make_block,
