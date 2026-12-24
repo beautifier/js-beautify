@@ -2974,6 +2974,37 @@ exports.test_data = {
           output: "async function() {\n    var w = await (async function() {\n        return await foo();\n    })();\n}"
         },
         {
+          comment: "async methods named like a statement keyword",
+          unchanged: [
+            'class A {',
+            '    async finally() {}',
+            '    static async catch() {',
+            '        return 1;',
+            '    }',
+            '    async if() {}',
+            '    async while() {}',
+            '}'
+          ]
+        },
+        {
+          unchanged: [
+            'a = {',
+            '    async do() {},',
+            '    async else() {},',
+            '    async for() {',
+            '        return 1;',
+            '    }',
+            '}'
+          ]
+        },
+        {
+          comment: "async as a variable name",
+          unchanged: [
+            'a = async',
+            'if (b) c()'
+          ]
+        },
+        {
           comment: "Regression test #1228",
           unchanged: 'const module = await import("...")'
         },

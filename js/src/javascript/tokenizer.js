@@ -105,6 +105,10 @@ var punct_pattern = new RegExp(punct);
 // words which should always start on new line.
 var line_starters = 'continue,try,throw,return,var,let,const,if,switch,case,default,for,while,break,function,import,export'.split(',');
 var reserved_words = line_starters.concat(['do', 'in', 'of', 'else', 'get', 'set', 'new', 'catch', 'finally', 'typeof', 'yield', 'async', 'await', 'from', 'as', 'class', 'extends']);
+// `async if` on one line can only be a method with that name: { async if() {} }
+var async_method_names = line_starters.concat(['do', 'else', 'catch', 'finally']).filter(function(word) {
+  return word !== 'function';
+});
 var reserved_word_pattern = new RegExp('^(?:' + reserved_words.join('|') + ')$');
 
 // var template_pattern = /(?:(?:<\?php|<\?=)[\s\S]*?\?>)|(?:<%[\s\S]*?%>)/g;
@@ -196,7 +200,9 @@ Tokenizer.prototype._read_word = function(previous_token) {
   if (resulting_string !== '') {
     resulting_string = resulting_string.replace(acorn.allLineBreaks, '\n');
     if (!(previous_token.type === TOKEN.DOT ||
-        (previous_token.type === TOKEN.RESERVED && (previous_token.text === 'set' || previous_token.text === 'get'))) &&
+        (previous_token.type === TOKEN.RESERVED && (previous_token.text === 'set' || previous_token.text === 'get')) ||
+        (previous_token.type === TOKEN.RESERVED && previous_token.text === 'async' &&
+          !this._patterns.whitespace.newline_count && in_array(resulting_string, async_method_names))) &&
       reserved_word_pattern.test(resulting_string)) {
       if ((resulting_string === 'in' || resulting_string === 'of') &&
         in_array(previous_token.type, [TOKEN.WORD, TOKEN.STRING, TOKEN.END_TEMPLATE_STRING])) { // hack for 'in' and 'of' operators

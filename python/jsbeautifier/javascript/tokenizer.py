@@ -127,6 +127,11 @@ reserved_words = line_starters | frozenset(
     ]
 )
 
+# `async if` on one line can only be a method with that name: { async if() {} }
+async_method_names = (
+    line_starters | frozenset(["do", "else", "catch", "finally"])
+) - frozenset(["function"])
+
 reserved_word_pattern = re.compile(r"^(?:" + "|".join(reserved_words) + r")$")
 
 directives_core = Directives(r"/\*", r"\*/")
@@ -293,6 +298,12 @@ class Tokenizer(BaseTokenizer):
                 or (
                     previous_token.type == TOKEN.RESERVED
                     and (previous_token.text == "set" or previous_token.text == "get")
+                )
+                or (
+                    previous_token.type == TOKEN.RESERVED
+                    and previous_token.text == "async"
+                    and not self._patterns.whitespace.newline_count
+                    and resulting_string in async_method_names
                 )
             ) and reserved_word_pattern.match(resulting_string):
                 if (
