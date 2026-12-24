@@ -28,6 +28,13 @@ class TestUrlencode(unittest.TestCase):
         encoded("var%20a+=+b")
         encoded("var%20a=b")
         encoded("var%20%21%22")
+        encoded("%61%3D%62%3B")
+        encoded("var%20a=b\n")
+        # Issue #1379: modulo operators are not escapes
+        unencoded("x=a%b+c%d+e%f+g%h;")
+        unencoded("a=x%2;b=y%2")
+        unencoded("a=x%24+y%60+z%17;")
+        unencoded("var\na=x%24+1,\nb=y%60;")
 
     def test_unpack(self):
         """Test unpack function."""
@@ -40,6 +47,7 @@ class TestUrlencode(unittest.TestCase):
         equals("var a = b", "var a = b")
         equals("var%20a=b", "var a=b")
         equals("var%20a+=+b", "var a = b")
+        equals("x=a%b+c%d+e%f+g%h;", "x=a%b+c%d+e%f+g%h;")
 
 
 if __name__ == "__main__":

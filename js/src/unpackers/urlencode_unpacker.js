@@ -50,13 +50,14 @@ if (isNode) {
 
 var Urlencoded = {
   detect: function(str) {
-    // the fact that script doesn't contain any space, but has %20 instead
+    // the fact that script doesn't contain any whitespace, but has %20 instead
     // should be sufficient check for now.
-    if (str.indexOf(' ') === -1) {
-      if (str.indexOf('%2') !== -1) return true;
-      if (str.replace(/[^%]+/g, '').length > 3) return true;
-    }
-    return false;
+    if (/\s/.test(str.trim())) return false;
+    // %10 to %1F would be control characters, so this is a modulo like "a%17"
+    if (/%1[0-9a-f]/i.test(str)) return false;
+    if (/%2[0-9a-f]/i.test(str)) return true;
+    var escapes = str.match(/%(u[0-9a-f]{4}|[0-9a-f]{2})/gi) || [];
+    return escapes.length > 3;
   },
 
   unpack: function(str) {
@@ -81,6 +82,13 @@ var Urlencoded = {
     t.expect('var%20a+=+b', true);
     t.expect('var%20a=b', true);
     t.expect('var%20%21%22', true);
+    t.expect('%61%3D%62%3B', true);
+    t.expect('var%20a=b\n', true);
+    // Issue #1379: modulo operators are not escapes
+    t.expect('x=a%b+c%d+e%f+g%h;', false);
+    t.expect('a=x%2;b=y%2', false);
+    t.expect('a=x%24+y%60+z%17;', false);
+    t.expect('var\na=x%24+1,\nb=y%60;', false);
     t.expect('javascript:(function(){var%20whatever={init:function(){alert(%22a%22+%22b%22)}};whatever.init()})();', true);
     t.test_function(Urlencoded.unpack, 'Urlencoded.unpack');
 
@@ -93,6 +101,7 @@ var Urlencoded = {
     t.expect('var%20a=b', 'var a=b');
     t.expect('var%20a=b+1', 'var a=b+1');
     t.expect('var%20a=b%2b1', 'var a=b+1');
+    t.expect('a=x%24+y%60+z%17;', 'a=x%24+y%60+z%17;');
     return t;
   }
 

@@ -6949,6 +6949,16 @@ exports.test_data = {
         { input: 'if (a) b()\nelse\n~c', output: 'if (a) b()\nelse\n    ~c' },
 
         {
+          comment: 'Issue #1379: Modulo operators are not URL escapes',
+          input: 'x=a%b+c%d+e%f+g%h;',
+          output: 'x = a % b + c % d + e % f + g % h;'
+        },
+        {
+          input: 'var\nh=t%24+1,\nm=t%60+1,\ns=t%17+1,\nn=t%36;',
+          output: 'var\n    h = t % 24 + 1,\n    m = t % 60 + 1,\n    s = t % 17 + 1,\n    n = t % 36;'
+        },
+
+        {
           comment: 'Issue #2128 - NPE in python implementation',
           fragment: true,
           unchanged: [
