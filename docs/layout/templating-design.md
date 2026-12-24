@@ -1,6 +1,7 @@
 # Templating tags in the layout engine
 
-A design, tested with throwaway prototypes. Nothing here is built.
+A design, tested with throwaway prototypes. [Step 1 of the plan](#plan) is built, in the
+HTML trial only: sections that nest, for Handlebars and Django. Nothing else is.
 [The layout notes](../../js/src/layout/README.md) explain boundary, wrap point, wrap and block.
 
 ## Recommendation
@@ -313,7 +314,7 @@ The adapter marks these on tokens, as it does now for inline elements.
 
 A tag does not pass on what is beside it: in `a{% if b %}<p>` the first boundary may not
 wrap. Whitespace also counts in `{% blocktranslate %}`, where it is part of the
-translation's key. Keep that content as it is. The prototype does not do this.
+translation's key. Step 1 keeps that content as it is. The prototype did not.
 
 Not worked out: PHP drops a newline straight after `?>`, so a wrap there can differ from
 a space. I expect it to matter only in inline text.
@@ -323,14 +324,15 @@ a space. I expect it to matter only in inline text.
 **The engine: nothing.** `indentWrapped: 'never'`, `separators`, `wrappedBubbles`,
 `forbid` and empty tokens were enough.
 
-**One helper, `js/src/layout/sections.js`,** about 50 lines, beside `nodes.js`. It knows
+**One helper, `js/src/layout/sections.js`,** about 75 lines, beside `nodes.js`. It knows
 `open`, `middle` and `close`, and no language: `pair_tags(tags)` finds partners, and
-`group_sections(children)` folds siblings into blocks.
+`group_sections(children, make_section)` folds siblings into blocks.
 
-**One tag reader, in `js/src/core`.** Given a position and the `templating` option, it
-returns a tag's text, kind and name. It is not an entry in the stack of languages: every
-tokenizer on the stack asks it first, except inside strings. `templatablepattern.js` has
-the delimiters already, but does not say what a tag does.
+**One tag reader, `js/src/core/template_tags.js`.** Given the text of a tag, it returns the
+kind and name. Finding where a tag ends is still up to each tokenizer: the HTML trial does it in
+`js/src/html/layout_tokenizer.js`, which leaves the tokenizer of the current beautifier as
+it is. When JavaScript needs tags too, move that part into `js/src/core`, so that
+every tokenizer on the stack asks it first, except inside strings.
 
 **Tokenizers** return a tag as a token, and stop a word at a section tag. Today
 `{% if a %}x` is one word in HTML, and `{{#if a}}b` one name in JavaScript.
@@ -393,27 +395,37 @@ style, since the CSS beautifier has no support for tags at all.
 
 ## Plan
 
-1. **Sections that nest, in the HTML trial.** The tag reader for Handlebars and Django, and
-   the helper. Crossing sections stay as today. Useful alone: 630 of the 646 real templates
-   need nothing more.
-2. **Frames in HTML,** with random tests for lost text and changed whitespace.
+1. **Sections that nest, in the HTML trial.** Built. The tag reader for Handlebars and Django,
+   and the helper. Crossing sections stay as they were. Useful alone: 630 of the 646 real
+   templates need nothing more.
+2. **Frames in HTML,** with random tests for lost text and changed whitespace. First settle the
+   setting for optional wrappers, below.
 3. **JavaScript:** statements, properties and items; then kept source. Fix the runs that
    were not stable first.
 4. **CSS:** tags in the tokenizer, not placeholders.
-5. **ERB, PHP, Smarty, Angular,** and the options.
+5. **ERB, PHP, Smarty, Angular,** and the options. For ERB and PHP, first measure on real
+   templates how often the rules misread a tag.
 
-## Decisions for you
+## Decisions
 
-| Question | My answer |
-|----------|-----------|
-| Indent Django, ERB and PHP sections by default? Today only Handlebars and Angular indent. | Yes. The layout engine is opt-in, and `indent: 0` gives the old output. |
+Made:
+
+| Question | Decision |
+|----------|----------|
+| Indent sections by default? | Yes, for each language where that is reliable. Handlebars and Django pair their tags by name, and are. ERB and PHP have to show it first. |
+| After an optional wrapper, does the content indent (H3)? | A setting. The default is the output of today, with no indent. To be looked at again. |
+| What does the first step cover? | Only sections that nest, in the HTML trial. |
+
+Open:
+
+| Question | Proposal |
+|----------|----------|
 | Is H4 good enough, with the loop at the row's indent? | Yes. Anything better needs special cases. |
-| After an optional wrapper, does the content indent (H3)? | Yes, as if the wrapper were there. This changes today's Handlebars output, which is like djLint's. |
 | Keep the source when JavaScript branches have unmatched brackets? | Yes. Today the rest of the file goes wrong. |
 | Give JavaScript and CSS frames too? | No. |
-| Does the helper go in the layout folder? | Yes. It knows no language, and other adapters need it. |
+| Does the helper go in the layout folder? | Yes, and step 1 put it there. It knows no language, and other adapters need it. |
 | Are tags on in scripts and styles of a page by default? | Yes, with the page's `templating`. |
-| Keep the content of `blocktranslate` as it is? | Yes, along with `verbatim`, `raw` and `comment`. |
+| Keep the content of `blocktranslate` as it is? | Yes, along with `verbatim`, `raw` and `comment`. Step 1 does. |
 
 ## Not tested
 
