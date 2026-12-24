@@ -2,6 +2,8 @@
 'use strict';
 
 const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
 const { js } = require('../../src/index');
 const { parse_source } = require('../../src/javascript/layout_beautifier');
 const { Options } = require('../../src/javascript/options');
@@ -265,6 +267,47 @@ describe('layout engine', function() {
     });
   });
 
+  describe('braces that stay on one line', () => {
+    const inline = width => ({ brace_style: 'collapse,preserve-inline', wrap_line_length: width });
+    const expand = { brace_style: 'expand,preserve-inline' };
+
+    it('wrap like any others if what is in them wraps', () => {
+      check_twice('define(exports, "Name", { enumerable: true, get: function() { return errors.Name; } });',
+        'define(exports, "Name", {\n    enumerable: true,\n    get: function() { return errors.Name; }\n});', inline(60));
+      check_twice('x = function() { return some.long(name) + other };',
+        'x = function() {\n    return some.long(name) +\n        other\n};', inline(28));
+      check_twice('function f() { if (a) for (;;) { b } }', 'function f() {\n    if (a)\n        for (;;) { b }\n}', inline(0));
+    });
+
+    it('wrap if they are too long, and nothing else can wrap', () => {
+      check_twice('const config = { name: "example", version: "1.0.0" };',
+        'const config = {\n    name: "example",\n    version: "1.0.0"\n};', inline(40));
+      check_twice('x = function() { return aaaaaaaaaaaaaaaaaaaa };', 'x = function() {\n    return aaaaaaaaaaaaaaaaaaaa\n};', inline(30));
+      check_twice('x = [{ x: 1, y: 2 }, { x: 3, y: 4 }, { x: 5, y: 6 }];',
+        'x = [{ x: 1, y: 2 },\n    { x: 3, y: 4 },\n    { x: 5, y: 6 }\n];', inline(30));
+    });
+
+    it('include empty ones, unless they keep a blank line', () => {
+      check_twice('function f() {\n}', 'function f() {}', expand);
+      check_twice('if (a)\n{\n}\nelse\n{\n}', 'if (a) {}\nelse {}', expand);
+      check_twice('if (a) {\n\n}', 'if (a)\n{\n\n}', expand);
+      check_twice('if (a) {\n\n}', 'if (a)\n{\n\n}', Object.assign({ max_preserve_newlines: 2 }, expand));
+      check_twice('if (a) {\n\n}', 'if (a) {}', Object.assign({ max_preserve_newlines: 1 }, expand));
+      check_twice('if (a) {\n\n}', 'if (a) {}', Object.assign({ preserve_newlines: false }, expand));
+      check_twice('if (a) {\n// c\n}', 'if (a)\n{\n    // c\n}', expand);
+    });
+
+    it('keep else, catch and finally on the line', () => {
+      for (const code of ['if (a) { b } else { c }', 'if (a) b; else c', 'try { b } catch (e) { c } finally { d }']) {
+        const line = `function f() { ${code} }`;
+        check_twice(line, line, expand);
+      }
+      check_twice('if (a) { b } else { c }', 'if (a) { b }\nelse { c }', expand);
+      check_twice('function f() { if (a) { b } else { c } }\nif (a) { b } else { c }',
+        'function f() { if (a) { b } else { c } }\nif (a) { b }\nelse { c }', expand);
+    });
+  });
+
   it('lines up the names in import and export', () => {
     const narrow = { wrap_line_length: 30 };
     for (const start of ['export', 'import', 'export type', 'import x,']) {
@@ -274,6 +317,25 @@ describe('layout engine', function() {
     // Code in braces still indents when it wraps.
     check_twice('export function f() { aaaaaaaaaaaa = bbbbbbbbbb + cccccccc; }',
       'export function f() {\n    aaaaaaaaaaaa =\n        bbbbbbbbbb + cccccccc;\n}', narrow);
+  });
+
+  describe('formatting existing code twice', () => {
+    const folders = ['../../src/core', '../../src/css', '../../src/html', '../../src/javascript', '../../../test/resources'];
+    const files = folders.flatMap(folder => fs.readdirSync(path.join(__dirname, folder))
+      .filter(name => name.endsWith('.js')).map(name => path.join(__dirname, folder, name)));
+
+    for (const brace_style of ['collapse', 'expand', 'none']) {
+      for (const wrap_line_length of [0, 40, 80]) {
+        it(`gives the same as once, with ${brace_style} and ${wrap_line_length || 'no'} width`, function() {
+          this.timeout(20000);
+          for (const file of files) {
+            const options = { layout_engine: true, brace_style: brace_style + ',preserve-inline', wrap_line_length };
+            const once = js(fs.readFileSync(file, 'utf8'), options);
+            assert.ok(js(once, options) === once, file);
+          }
+        });
+      }
+    }
   });
 
   it('accepts code that is cut off', () => {

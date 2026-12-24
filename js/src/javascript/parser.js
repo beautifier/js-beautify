@@ -49,9 +49,10 @@ function separate_shebang(comments, token) {
 }
 
 class Parser {
-  constructor(tokenizer, options, has_preserved) {
+  constructor(tokenizer, options, has_preserved, expanded) {
     this.tokenizer = tokenizer;
     this.options = options;
+    this.expanded = expanded; // positions of each `{` that does not stay on one line
     this.tokens = []; // those read so far
     this.position = 0;
     if (has_preserved) {
@@ -60,6 +61,7 @@ class Parser {
     }
     this.current = this.peek(0);
     this.last_text = '';
+    this.in_inline = false; // directly in braces that stay on one line
     this.in_array = false; // directly in one, not in a call or braces inside it
     this.in_template = false; // where the source is kept as it is
   }
@@ -340,6 +342,9 @@ class Parser {
   // Whether `else`, `catch` or `finally` goes on the line of the `}` before it.
   // Not if the `}` closes something further in, as in `if (a) for (;;) {} else`.
   wrap_after_brace(previous) {
+    if (this.in_inline) {
+      return undefined;
+    }
     const last = previous.children[previous.children.length - 1];
     let joins = false;
     if (block_kinds.has(last.kind) && !this.current.comments_before) {
@@ -423,11 +428,27 @@ class Parser {
     return offset;
   }
 
+  // Whether `{}` with nothing in it but that many newlines loses them.
+  drops_newlines(count) {
+    return count < 2 || this.options.max_preserve_newlines < 2 || !this.options.preserve_newlines;
+  }
+
+  // At a `{`: whether it will be printed as `{}`.
+  is_empty_pair() {
+    const next = this.peek(1);
+    return next.type === TOKEN.END_BLOCK && !next.comments_before && this.drops_newlines(next.newlines);
+  }
+
   // With "preserve-inline", a block with no newline in it stays on one line.
   is_inline() {
-    if (!this.options.brace_preserve_inline) {
+    if (!this.options.brace_preserve_inline || this.expanded.has(this.position)) {
       return false;
     }
+    return this.is_empty_pair() || this.is_on_one_line();
+  }
+
+  // Whether there is no newline from a `{` to its `}`.
+  is_on_one_line() {
     let depth = 0;
     let offset = 0;
     for (let token = this.current; token; token = this.peek(offset)) {
@@ -471,7 +492,7 @@ class Parser {
         children.push(...comments_as_tokens(comments, start));
         close.commentsBefore = undefined;
       }
-    } else if (children.length === 1 && (close.newlinesBefore < 2 || this.options.max_preserve_newlines < 2)) {
+    } else if (children.length === 1 && this.drops_newlines(close.newlinesBefore)) {
       close.newlinesBefore = 0;
     }
     children.push(close);
@@ -483,9 +504,11 @@ class Parser {
       wrap_before = 'forbid';
     }
     const is_object = kind === 'object';
-    const was_in_array = this.in_array;
+    const { position, in_array: was_in_array, in_inline: was_in_inline } = this;
     this.in_array = false;
+    this.in_inline = inline;
     const children = [this.open_brace(!inline && wrap_before !== 'forbid')];
+    children[0].position = position;
     while (!this.at_closer()) {
       if (is_object) {
         this.take_property(children);
@@ -494,6 +517,7 @@ class Parser {
       }
     }
     this.in_array = was_in_array;
+    this.in_inline = was_in_inline;
     if (this.at_text('}')) {
       this.current.ends_operand = is_object;
       this.close_brace(children);
@@ -617,8 +641,8 @@ class Parser {
   }
 }
 
-function parse(tokenizer, options, has_preserved) {
-  return new Parser(tokenizer, options, has_preserved).root();
+function parse(tokenizer, options, has_preserved, expanded = new Set()) {
+  return new Parser(tokenizer, options, has_preserved, expanded).root();
 }
 
 module.exports.parse = parse;

@@ -101,7 +101,8 @@ function create_brace_styles(options) {
   const inline = {
     wrap: { afterOpen: 'ifMultiline', between: 'ifMultiline', beforeClose: 'ifMultiline' },
     space: { before: 'always', afterOpen: 'always', between: 'always', beforeClose: 'always' },
-    preserveNewlines: { empty: preserve }
+    preserveNewlines: { empty: preserve },
+    alsoIfTooLong: { afterOpen: true }
   };
   return {
     block,
@@ -168,10 +169,46 @@ function create_settings(options, first_indent = '') {
   };
 }
 
-function parse_source(source_text, options) {
+function parse_source(source_text, options, expanded) {
   const tokenizer = new Tokenizer(source_text, options);
   tokenizer.start();
-  return parse(tokenizer, options, / preserve:start /.test(source_text));
+  return parse(tokenizer, options, / preserve:start /.test(source_text), expanded);
+}
+
+const inline_kinds = new Set(['inlineBlock', 'inlineObject']);
+
+// Adds the positions of braces that should stay on one line, but do not. Those inside
+// others of them may fit once the outer ones wrap, so they only count if they have more
+// text than fits in the width. Returns the length of the text in the block.
+function find_split_braces(block, width, found, is_outermost = true) {
+  const is_split = block.hasWrap && inline_kinds.has(block.kind);
+  let length = 0;
+  for (const child of block.children) {
+    length += child.children ? find_split_braces(child, width, found, is_outermost && !is_split) : child.text.length;
+  }
+  if (is_split && (is_outermost || length > width)) {
+    found.add(block.children[0].position);
+  }
+  return length;
+}
+
+// Braces that stay on one line have other rules than those that wrap. If they cannot
+// stay on one line after all, start again with them as the other kind. Otherwise
+// formatting the output again would change it.
+function layout_source(source_text, options, settings) {
+  const expanded = new Set();
+  // Without a width, the outer braces make no difference to what fits.
+  const width = options.wrap_line_length;
+  for (;;) {
+    const result = layout(parse_source(source_text, options, expanded), settings);
+    const count = expanded.size;
+    if (options.brace_preserve_inline) {
+      find_split_braces(result, width, expanded);
+    }
+    if (expanded.size === count) {
+      return result;
+    }
+  }
 }
 
 function beautify(source_text, raw_options) {
@@ -187,8 +224,7 @@ function beautify(source_text, raw_options) {
     const first = source_text.match(/\r\n|[\n\r]/);
     eol = first ? first[0] : '\n';
   }
-  const tree = parse_source(source_text, options);
-  let output = layout(tree, create_settings(options, source_text.match(/^[\t ]*/)[0])).toString();
+  let output = layout_source(source_text, options, create_settings(options, source_text.match(/^[\t ]*/)[0])).toString();
   if (options.end_with_newline) {
     output += '\n';
   }
