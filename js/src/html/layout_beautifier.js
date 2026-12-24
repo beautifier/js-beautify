@@ -91,7 +91,7 @@ function beautify(source_text, raw_options) {
   };
   const tree = parse(new Tokenizer(source, options).tokenize(), options, languages);
   const settings = {
-    width: options.wrap_line_length || Infinity,
+    width: Math.max(options.wrap_line_length, 0) || Infinity,
     indent: options.indent_size,
     indentText: options.indent_with_tabs ? options.indent_char : options.indent_char.repeat(options.indent_size),
     maxBlankLines: Math.max(options.max_preserve_newlines - 1, 0),

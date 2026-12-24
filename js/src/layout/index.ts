@@ -39,14 +39,24 @@ export interface Block extends Wrappable {
 
 export type Node = Token | Block;
 
-// Settings: what the user wants. Only applies where the tree allows it.
-export type Rule = 'never' | 'always' | 'fill' | 'group' | 'ifWrapped' | 'ifMultiline';
+// Settings: what the user wants. Only applies where the tree allows it. The words are
+// in lists so that checkSettings can use the same ones.
+const rules = ['never', 'always', 'fill', 'group', 'ifWrapped', 'ifMultiline'] as const;
+export type Rule = typeof rules[number];
 
 // What to print between two tokens if the boundary does not wrap: nothing, one space,
 // or what the token after it asks for with `spaceBefore`.
-export type Space = 'never' | 'always' | 'fromToken';
+const spaces = ['never', 'always', 'fromToken'] as const;
+export type Space = typeof spaces[number];
 
-type BoundaryName = 'before' | 'after' | 'afterOpen' | 'empty' | 'beforeSeparator' | 'afterSeparator' | 'beforeClose' | 'between';
+const preserveWords = ['never', 'always', 'ifWrapped'] as const;
+const indentWords = ['always', 'never', 'ifIndented'] as const;
+const indentModes = ['nested', 'shared', 'merged'] as const;
+const wrapOrders = ['outermost', 'lastFit'] as const;
+
+const sideNames = ['before', 'after'] as const;
+const boundaryNames = [...sideNames, 'afterOpen', 'empty', 'beforeSeparator', 'afterSeparator', 'beforeClose', 'between'] as const;
+type BoundaryName = typeof boundaryNames[number];
 
 // One property for each boundary, by name. A boundary that is left out has the default.
 interface BoundarySettings<Name extends string> {
@@ -55,14 +65,14 @@ interface BoundarySettings<Name extends string> {
   // 'always': also wrap, and keep blank lines, where the source did. Next to a
   // separator, this includes a newline on its other side, if that side never wraps.
   // 'ifWrapped' does so only if another boundary in the block wraps.
-  preserveNewlines?: Partial<Record<Name, 'never' | 'always' | 'ifWrapped'>>; // default 'never'
+  preserveNewlines?: Partial<Record<Name, typeof preserveWords[number]>>; // default 'never'
   // 'never': a line that starts here lines up with the start of the block, and
   // wrapping here does not indent the block's other lines.
   // 'ifIndented': as 'never', but it follows an indent that another wrap adds,
   // and it does indent if there are comments at the boundary. Otherwise it does not
   // count as a wrap for the block's other boundaries: it is for a brace that has its
   // own line in any case, which does not mean that the block had to wrap.
-  indentWrapped?: Partial<Record<Name, 'always' | 'never' | 'ifIndented'>>; // default 'always'
+  indentWrapped?: Partial<Record<Name, typeof indentWords[number]>>; // default 'always'
   alsoIfWrapped?: Partial<Record<Name, boolean>>; // besides the rule, wrap if another boundary in the block does
   // Besides the rule, wrap if a line is too long and has nothing else to wrap. For
   // blocks that should stay on one line if they can.
@@ -85,7 +95,7 @@ export interface BlockStyle extends BoundarySettings<BoundaryName> {
   // 'nested': add to the parent's indent, even if both open on one line.
   // 'shared': blocks that open on the same line share one indent.
   // 'merged': add an indent only if the parent block has not wrapped.
-  indentMode?: 'nested' | 'shared' | 'merged';
+  indentMode?: typeof indentModes[number];
   alwaysIndent?: boolean; // even if none of the block's own boundaries wrap
   // Use `before` for any boundary in the parent, unless its rule there is 'always', and
   // also if this block only comes first in the one after the boundary.
@@ -94,7 +104,7 @@ export interface BlockStyle extends BoundarySettings<BoundaryName> {
   // further out only if the parent has this set as well.
   wrappedBubbles?: boolean;
   // Replaces beforeSeparator and afterSeparator for some kinds of separator.
-  separators?: Record<string, BoundarySettings<'before' | 'after'>>;
+  separators?: Record<string, BoundarySettings<typeof sideNames[number]>>;
   minSeparators?: number; // with fewer, separator boundaries act as 'never'
 }
 
@@ -105,18 +115,103 @@ export interface Settings {
   baseIndent?: string; // written before every line that is not blank
   maxBlankLines: number; // kept in a row, where a boundary preserves newlines
   indentBlankLines?: boolean; // like the lines directly inside the same block
-  wrapOrder: 'outermost' | 'lastFit';
+  wrapOrder: typeof wrapOrders[number];
   // By kind of block. One that is missing never wraps, and has the spacing of its
   // tokens.
   styles: Record<string, BlockStyle>;
+}
+
+// Throws if the value is not one that the setting at that path can have.
+type Check = (value: unknown, path: string) => void;
+
+function expected(what: string, matches: (value: unknown) => boolean): Check {
+  return (value, path) => {
+    if (matches(value)) return;
+    throw new Error(`Setting ${path} must be ${what}, not ${typeof value === 'string' ? JSON.stringify(value) : value}`);
+  };
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
+const isNumber = expected('a number, 0 or more', value => typeof value === 'number' && value >= 0);
+const isBoolean = expected('true or false', value => typeof value === 'boolean');
+const isString = expected('a string', value => typeof value === 'string');
+const isAnObject = expected('an object', isObject);
+const isOneOf = (words: readonly string[]) => expected('one of ' + words.join(', '), value => words.includes(value as string));
+
+// An object with settings in it, given what finds the check for each name. As everywhere
+// here, undefined is the same as leaving the name out.
+function settingsIn(checkFor: (name: string) => Check | undefined): Check {
+  return (value, path) => {
+    isAnObject(value, path);
+    for (const [name, inner] of Object.entries(value as object)) {
+      const innerPath = path ? path + '.' + name : name;
+      const check = checkFor(name);
+      if (!check) throw new Error('Unknown setting: ' + innerPath);
+      if (inner !== undefined) check(inner, innerPath);
+    }
+  };
+}
+
+function named(checks: Record<string, Check>): Check {
+  const known = new Map(Object.entries(checks));
+  return settingsIn(name => known.get(name));
+}
+
+// For names that the language decides, such as kinds of block.
+const anyName = (check: Check) => settingsIn(() => check);
+
+function boundaryChecks(names: readonly string[]): Record<keyof BoundaryStyle, Check> {
+  const forEachName = (check: Check) => named(Object.fromEntries(names.map(name => [name, check])));
+  return {
+    wrap: forEachName(isOneOf(rules)),
+    space: forEachName(isOneOf(spaces)),
+    preserveNewlines: forEachName(isOneOf(preserveWords)),
+    indentWrapped: forEachName(isOneOf(indentWords)),
+    alsoIfWrapped: forEachName(isBoolean),
+    alsoIfTooLong: forEachName(isBoolean),
+    blankLines: forEachName(isNumber),
+    onlyIfNextFits: forEachName(isBoolean),
+  };
+}
+
+const styleChecks: Record<keyof BlockStyle, Check> = {
+  ...boundaryChecks(boundaryNames),
+  indent: isNumber,
+  indentMode: isOneOf(indentModes),
+  alwaysIndent: isBoolean,
+  beforeOverrides: isBoolean,
+  wrappedBubbles: isBoolean,
+  separators: anyName(named(boundaryChecks(sideNames))),
+  minSeparators: isNumber,
+};
+
+const settingsChecks: Record<keyof Settings, Check> = {
+  width: isNumber,
+  indent: isNumber,
+  indentText: isString,
+  baseIndent: isString,
+  maxBlankLines: isNumber,
+  indentBlankLines: isBoolean,
+  wrapOrder: isOneOf(wrapOrders),
+  styles: anyName(named(styleChecks)),
+};
+const checkNamed = named(settingsChecks);
+const required = ['width', 'indent', 'maxBlankLines', 'wrapOrder', 'styles'] as const;
+
+// Settings often come from plain JavaScript or JSON, where nothing else finds a
+// mistake in them. Past this, the engine trusts them.
+function checkSettings(settings: Settings) {
+  if (!isObject(settings)) throw new Error(`Settings must be an object, not ${settings}`);
+  checkNamed(settings, '');
+  for (const name of required) if (settings[name] === undefined) throw new Error(`Setting ${name} is missing`);
 }
 
 // The settings of one boundary, together.
 interface BoundaryStyle {
   wrap: Rule;
   space: Space;
-  preserveNewlines: 'never' | 'always' | 'ifWrapped';
-  indentWrapped: 'always' | 'never' | 'ifIndented';
+  preserveNewlines: typeof preserveWords[number];
+  indentWrapped: typeof indentWords[number];
   alsoIfWrapped: boolean;
   alsoIfTooLong: boolean;
   blankLines: number;
@@ -566,6 +661,7 @@ function indents(boundary: Boundary): boolean {
 }
 
 export function layout(root: Block, settings: Settings): LaidOutBlock {
+  checkSettings(settings);
   const leaves: Boundary[] = [];
   const result = new LaidOutBlock(root, settings, null, leaves, null);
   const owners: LaidOutBlock[] = [];

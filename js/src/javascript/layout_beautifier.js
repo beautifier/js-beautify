@@ -154,7 +154,7 @@ function create_settings(options, first_indent = '') {
   const indent_text = options.indent_with_tabs ? options.indent_char : options.indent_char.repeat(options.indent_size);
   const separators = create_separators(options);
   return {
-    width: options.wrap_line_length || Infinity,
+    width: Math.max(options.wrap_line_length, 0) || Infinity,
     indent: options.indent_size,
     indentText: indent_text,
     baseIndent: options.indent_level > 0 ? indent_text.repeat(options.indent_level) : first_indent,
