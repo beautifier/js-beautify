@@ -64,6 +64,9 @@ interface BoundarySettings<Name extends string> {
   // own line in any case, which does not mean that the block had to wrap.
   indentWrapped?: Partial<Record<Name, 'always' | 'never' | 'ifIndented'>>; // default 'always'
   alsoIfWrapped?: Partial<Record<Name, boolean>>; // besides the rule, wrap if another boundary in the block does
+  // Besides the rule, wrap if a line is too long and has nothing else to wrap. For
+  // blocks that should stay on one line if they can.
+  alsoIfTooLong?: Partial<Record<Name, boolean>>;
   blankLines?: Partial<Record<Name, number>>; // at least this many, if the boundary wraps
   // When a line is too long, skip this boundary if what follows would not fit on a
   // line of its own either, unless there is nothing else to wrap. For `=`.
@@ -115,6 +118,7 @@ interface BoundaryStyle {
   preserveNewlines: 'never' | 'always' | 'ifWrapped';
   indentWrapped: 'always' | 'never' | 'ifIndented';
   alsoIfWrapped: boolean;
+  alsoIfTooLong: boolean;
   blankLines: number;
   onlyIfNextFits: boolean;
 }
@@ -131,6 +135,7 @@ const defaults: BoundaryStyle = {
   preserveNewlines: 'never',
   indentWrapped: 'always',
   alsoIfWrapped: false,
+  alsoIfTooLong: false,
   blankLines: 0,
   onlyIfNextFits: false,
 };
@@ -438,7 +443,7 @@ export class LaidOutBlock {
 
   // 'group' counts even without a width: another boundary in the block can wrap it.
   private canFitterWrap(style: BoundaryStyle): boolean {
-    return style.wrap === 'group' || (style.wrap === 'fill' && this.settings.width !== Infinity);
+    return style.wrap === 'group' || ((style.wrap === 'fill' || style.alsoIfTooLong) && this.settings.width !== Infinity);
   }
 
   private joinSpacing(space: string, nextRole: Token['role'], next: Token) {
@@ -527,7 +532,7 @@ function followsOthers(style: BoundaryStyle, next: Token): boolean {
 }
 
 function neverWraps(style: BoundaryStyle = unstyled): boolean {
-  return style.wrap === 'never' && style.preserveNewlines === 'never' && !style.alsoIfWrapped;
+  return style.wrap === 'never' && style.preserveNewlines === 'never' && !style.alsoIfWrapped && !style.alsoIfTooLong;
 }
 
 const commentsOnly: BoundaryStyle = { ...defaults, preserveNewlines: 'always' };
@@ -537,8 +542,11 @@ const unstyledBlock: BoundaryStyles = { boundaries: {}, separators: {} };
 // Whether fitting may choose this wrap point. Other rules wrap without a choice.
 function isCandidate(boundary: Boundary): boolean {
   if (boundary.wrapped || boundary.forbidden) return false;
-  const rule = boundary.style.wrap;
-  return (rule === 'fill' || rule === 'group') && !isEndOfInput(boundary);
+  return (isChosenFreely(boundary.style) || boundary.style.alsoIfTooLong) && !isEndOfInput(boundary);
+}
+
+function isChosenFreely({ wrap }: BoundaryStyle): boolean {
+  return wrap === 'fill' || wrap === 'group';
 }
 
 function wrapBoundary(boundary: Boundary) {
@@ -580,7 +588,7 @@ function settlePreserved(leaves: Boundary[]): boolean {
     if (boundary.style.preserveNewlines === 'always') boundary.fixed = true;
     else boundary.followsWraps = true;
   }
-  return preserved.length > 0 && leaves.some(boundary => boundary.wrapped && !boundary.fixed && !onlyFollows(boundary.style.wrap));
+  return preserved.length > 0 && leaves.some(boundary => boundary.wrapped && !boundary.fixed && (!onlyFollows(boundary.style.wrap) || boundary.style.alsoIfTooLong));
 }
 
 function isNewlyPreserved({ wrapped, fixed, followsWraps, style: { preserveNewlines } }: Boundary): boolean {
@@ -732,7 +740,7 @@ class Fitter implements Sink {
   candidate(boundary: Boundary) {
     const { width, wrapOrder } = this.settings;
     const chosen = this.shallowest;
-    if (boundary.style.onlyIfNextFits && !nextFits(boundary, width)) {
+    if (isLastResort(boundary, width)) {
       this.fallback = this.fallback ?? boundary;
       return;
     }
@@ -767,6 +775,11 @@ class Fitter implements Sink {
     this.choice = (candidates.filter(c => c.column <= width).pop() ?? candidates[0]).boundary;
     this.done = true;
   }
+}
+
+// Whether to wrap the boundary only if there is nothing else to wrap.
+function isLastResort(boundary: Boundary, width: number): boolean {
+  return !isChosenFreely(boundary.style) || (boundary.style.onlyIfNextFits && !nextFits(boundary, width));
 }
 
 function indentWidth(indent: Indent, settings: Settings): number {

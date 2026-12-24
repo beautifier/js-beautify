@@ -169,6 +169,20 @@ test('onlyIfNextFits', () => {
   assert.equal(format(assign('total = aVeryLongNameThatNeverFitsAnywhere;'), s), 'total =\n    aVeryLongNameThatNeverFitsAnywhere;');
 });
 
+test('alsoIfTooLong', () => {
+  const s = settings(style(4, 'ifMultiline', 'never', 'ifMultiline', 'ifMultiline'), 30);
+  s.styles.array = style(4, 'never', 'never', 'fill', 'never');
+  const short = 'x = [{ a: 1, b: 2 }, { c: 3, d: 4 }];';
+  const long = 'x = { alpha: 1, beta: 2, gamma: 3 };';
+  assert.equal(format(parse(long), s), 'x = {alpha: 1, beta: 2, gamma: 3};');
+
+  s.styles.object.alsoIfTooLong = { afterOpen: true };
+  assert.equal(format(parse(long), s), 'x = {\n    alpha: 1,\n    beta: 2,\n    gamma: 3\n};');
+  assert.equal(format(parse(long), { ...s, width: 34 }), 'x = {alpha: 1, beta: 2, gamma: 3};');
+  // The array can wrap, so the objects stay whole.
+  assert.equal(format(parse(short), s), 'x = [{a: 1, b: 2},\n    {c: 3, d: 4}];');
+});
+
 test('preserveNewlines ifWrapped, alsoIfWrapped and empty', () => {
   const s = settings(style(4, 'fill', 'never', 'fill', 'never'), 20);
   s.styles.call.preserveNewlines = { beforeClose: 'ifWrapped' };

@@ -214,3 +214,73 @@ total = add(
     fourth
 );
 ```
+
+## Wrapping as a last resort
+
+```js source
+rows = [{ x: 1, y: 2 }, { x: 3, y: 4 }];
+```
+
+These objects stay on one line, unless something in them wraps.
+
+```json base
+{
+  "width": 28,
+  "styles": {
+    "array": {
+      "wrap": {
+        "afterSeparator": "fill"
+      },
+      "space": {
+        "afterSeparator": "always"
+      }
+    },
+    "object": {
+      "wrap": {
+        "afterOpen": "ifMultiline",
+        "afterSeparator": "ifMultiline",
+        "beforeClose": "ifMultiline"
+      },
+      "space": {
+        "afterOpen": "always",
+        "afterSeparator": "always",
+        "beforeClose": "always"
+      },
+      "alsoIfTooLong": {
+        "afterOpen": true
+      }
+    }
+  }
+}
+```
+
+`alsoIfTooLong` wraps a boundary only if a line is too long and has nothing else to wrap.
+Here the array can wrap, so the objects stay whole.
+
+```json settings
+{}
+```
+
+```js output
+rows = [{ x: 1, y: 2 },
+    { x: 3, y: 4 }];
+```
+
+At 16, wrapping the array is not enough.
+
+```json settings
+{
+  "width": 16
+}
+```
+
+```js output
+rows = [{
+        x: 1,
+        y: 2
+    },
+    {
+        x: 3,
+        y: 4
+    }];
+```

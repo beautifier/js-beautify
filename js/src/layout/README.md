@@ -176,6 +176,9 @@ this boundary if what follows would not fit on a line of its own either, unless 
 is nothing else to wrap. Without it, `outermost` moves a long call to the line
 after `=` and then has to wrap the call as well.
 
+`alsoIfTooLong` also wraps a boundary when a line is too long and has nothing else to
+wrap, whatever its rule is. It is for blocks that should stay on one line if they can.
+
 **Comments** are attached to the token that follows them, and sit at the boundary
 before it.
 

@@ -42,7 +42,7 @@ function randomSource({ random, pick }: Random): string {
 
 function randomSettings({ random, pick }: Random): Settings {
   const boundary = (space: Space) => ({
-    wrap: pick<Rule>(['never', 'always', 'fill', 'group', 'ifWrapped', 'ifMultiline']), space, preserveNewlines: pick(['always', 'never', 'never', 'ifWrapped']), alsoIfWrapped: random() < 0.1,
+    wrap: pick<Rule>(['never', 'always', 'fill', 'group', 'ifWrapped', 'ifMultiline']), space, preserveNewlines: pick(['always', 'never', 'never', 'ifWrapped']), alsoIfWrapped: random() < 0.1, alsoIfTooLong: random() < 0.1,
     indentWrapped: pick(['always', 'always', 'always', 'always', 'always', 'always', 'always', 'always', 'never', 'ifIndented']), onlyIfNextFits: random() < 0.2,
     blankLines: random() < 0.1 ? 1 : undefined,
   });
