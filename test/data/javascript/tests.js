@@ -203,6 +203,39 @@ exports.test_data = {
         unchanged: 'for (; ~x; ~y) {}'
       }]
     }, {
+      name: "Block after a value without a semicolon",
+      description: "Issue #2188",
+      matrix: [{
+        options: [{ name: "preserve_newlines", value: "true" }]
+      }, {
+        options: [{ name: "preserve_newlines", value: "false" }]
+      }],
+      tests: [{
+        input: 'test()\nfunction test(){\nlet a = [122, 234]\n{\nconsole.info(a)\n}\n}',
+        output: 'test()\n\nfunction test() {\n    let a = [122, 234]\n    {\n        console.info(a)\n    }\n}'
+      }, {
+        unchanged: 'const a = new Array(256)\n{\n    b(a)\n}\nc()'
+      }, {
+        unchanged: 'a = b.c(1)[2]\n{\n    d()\n}'
+      }, {
+        unchanged: 'var a = "b"\n{\n    c()\n}'
+      }, {
+        unchanged: 'var a = []\n/* note */\n{\n    b()\n}'
+      }, {
+        comment: 'The block belongs to the statement before it',
+        input: 'if (a = [1])\n{\nb()\n}',
+        output: 'if (a = [1]) {\n    b()\n}'
+      }, {
+        input: 'a = function(b)\n{\nc()\n}',
+        output: 'a = function(b) {\n    c()\n}'
+      }, {
+        input: 'a = class extends b[0]\n{\nc() {}\n}',
+        output: 'a = class extends b[0] {\n    c() {}\n}'
+      }, {
+        input: 'class a {\nb = 1\nc(d)\n{\ne()\n}\n}',
+        output: 'class a {\n    b = 1\n    c(d) {\n        e()\n    }\n}'
+      }]
+    }, {
       name: "Bitwise not inside arrays without preserved newlines",
       options: [{ name: "preserve_newlines", value: "false" }],
       tests: [{
