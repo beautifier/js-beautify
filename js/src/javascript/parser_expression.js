@@ -1,0 +1,400 @@
+/*jshint esversion: 11, node: true */
+
+// Reads one expression for parser.js, which reads the brackets, braces and
+// template strings in it.
+
+'use strict';
+
+const { TOKEN, positionable_operators } = require('./tokenizer');
+const { is_on_new_line, is_word } = require('./parser_nodes');
+
+const positionable = new Set(positionable_operators);
+const prefix_operators = new Set(['!', '~', '+', '-', '++', '--', '...']);
+const starts_operand = new Set(['!', '~', '++', '--']); // on a new line
+const word_operators = new Set(['in', 'of', 'instanceof', 'as']);
+const restricted = new Set(['async', 'break', 'continue', 'return', 'throw', 'yield']);
+const line_starters = new Set(['var', 'let', 'const', 'return', 'if', 'for', 'while', 'do', 'switch', 'try', 'throw', 'break', 'continue']);
+const declarations = new Set(['var', 'let', 'const']);
+const body_words = new Set(['function', 'class', 'try', 'async', 'export']);
+const call_words = new Set(['do', 'function', 'typeof', 'super', 'import']);
+const value_words = new Set(['this', 'null', 'true', 'false', 'super']);
+const name_words = new Set(['get', 'set', 'as', 'from']); // reserved in some places only
+const before_star = new Set(['', 'function', 'yield', '.']);
+const generator_words = new Set(['function', 'yield']);
+const function_words = new Set(['function', 'async']);
+const before_property = new Set(['{', ',']);
+const never_continues = new Set([TOKEN.OPERATOR, TOKEN.DOT, TOKEN.COMMA, TOKEN.EQUALS, TOKEN.START_EXPR]);
+
+// Whether the token can go on with an operand on the line above.
+function continues_operand(token) {
+  if (never_continues.has(token.type)) {
+    return !starts_operand.has(token.text);
+  }
+  return word_operators.has(token.text) || token.type === TOKEN.START_BLOCK;
+}
+
+// A flat run of operands and operators. The whole run gets one indent, whatever
+// the precedence, so there is nothing to gain from nesting.
+//
+// The context is 'statement', 'member' (of a class), 'property' (of an object),
+// 'case', or 'item' (in brackets, of the given kind).
+class Expression {
+  constructor(parser, context, list_kind) {
+    this.parser = parser;
+    this.context = context;
+    this.list_kind = list_kind;
+    this.start = parser.position;
+    const first = parser.current.text;
+    this.is_statement = context === 'statement' || context === 'member';
+    this.is_declaration = this.is_statement && declarations.has(first);
+    this.has_body = context === 'member' || body_words.has(first);
+
+    this.nodes = [];
+    this.previous = undefined; // the last token read, and its text
+    this.last = '';
+    this.after_restricted = false; // `previous` is one of those words
+    this.is_operand = false; // whether `previous` ends an operand
+    this.glued = false; // no space after `previous`
+    this.label_end = -1; // where a `:` that is not part of `?:` ended
+    this.ternary_depth = 0;
+    this.assigned = false; // since the last comma
+    this.is_class = false; // the next `{` starts the body of a class
+    this.needs_body = false; // after `function` or `class`, until the `{`
+    this.is_method = false; // after `name() {}` in an object
+  }
+
+  read() {
+    const parser = this.parser;
+    while (!parser.at_closer() && !this.ends_before(parser.current)) {
+      this.add(parser.current);
+      this.previous = parser.tokens[parser.position - 1];
+      this.last = this.previous.text;
+      this.after_restricted = this.previous.type === TOKEN.RESERVED && restricted.has(this.last);
+    }
+    return this.nodes;
+  }
+
+  // Where it ends
+
+  ends_before(token) {
+    switch (token.type) {
+      case TOKEN.SEMICOLON:
+        return true;
+      case TOKEN.COMMA:
+        return !this.is_statement || this.ends_without_separator(token);
+      case TOKEN.OPERATOR:
+        return this.ends_case(token) || this.ends_without_separator(token);
+    }
+    return this.ends_without_separator(token);
+  }
+
+  // At the `:` of `case a:`.
+  ends_case(token) {
+    return this.context === 'case' && token.text === ':' && this.ternary_depth === 0 && this.nodes.length > 0;
+  }
+
+  ends_without_separator(token) {
+    if (!this.previous || !(this.is_statement || this.context === 'property')) {
+      return false;
+    }
+    if (token.type === TOKEN.UNKNOWN || this.previous.type === TOKEN.UNKNOWN) {
+      return true;
+    }
+    return this.is_statement ? this.ends_statement(token) || this.ends_at_bracket(token) : this.ends_property(token);
+  }
+
+  ends_property(token) {
+    const { type, newlines } = token;
+    if (this.previous.type === TOKEN.END_BLOCK && (this.is_method || newlines) && !never_continues.has(type)) {
+      return true;
+    }
+    // Without a `,`, as in QML.
+    return this.is_operand && newlines > 0 && is_word(token) && !word_operators.has(token.text);
+  }
+
+  // Semicolons are optional, so a newline may end a statement.
+  ends_statement(token) {
+    if (this.parser.at_word('else') || this.parser.at_default_label()) {
+      return true;
+    }
+    const on_new_line = is_on_new_line(token);
+    if (this.after_restricted) {
+      return on_new_line;
+    }
+    if (this.previous.type === TOKEN.END_BLOCK) {
+      return this.ends_after_brace(token, on_new_line);
+    }
+    if (this.starts_statement(token)) {
+      return on_new_line || !this.is_qml_property();
+    }
+    return this.is_operand && on_new_line && !continues_operand(token);
+  }
+
+  ends_after_brace(token, on_new_line) {
+    if (token.text === 'from') {
+      return false;
+    }
+    if (this.has_body) {
+      return token.type !== TOKEN.START_EXPR || on_new_line;
+    }
+    return !continues_operand(token);
+  }
+
+  starts_statement(token) {
+    return this.is_operand && token.type === TOKEN.RESERVED && line_starters.has(token.text) && this.last !== 'declare';
+  }
+
+  // `property var x`
+  is_qml_property() {
+    const before = this.parser.tokens[this.parser.position - 2];
+    return this.last === 'property' && !(before && before.type === TOKEN.DOT);
+  }
+
+  // Without a `;`, in `let a\n[b] = c` and `a = b()\n{ ... }`.
+  ends_at_bracket(token) {
+    if (!token.newlines || !this.is_operand || this.has_body) {
+      return false;
+    }
+    if (token.text === '[') {
+      return this.is_declaration && !this.assigned;
+    }
+    return token.type === TOKEN.START_BLOCK && this.previous.type === TOKEN.END_EXPR && this.assigned && !this.needs_body;
+  }
+
+  // What it holds
+
+  push(node, is_operand, glued = false) {
+    this.nodes.push(node);
+    this.is_operand = is_operand;
+    this.glued = glued;
+  }
+
+  add(token) {
+    switch (token.type) {
+      case TOKEN.COMMA:
+        return this.add_comma();
+      case TOKEN.EQUALS:
+        return this.add_equals();
+      case TOKEN.DOT:
+        return this.add_dot();
+      case TOKEN.OPERATOR:
+        return this.add_operator(token);
+      case TOKEN.START_BLOCK:
+        return this.add_braces();
+      case TOKEN.START_EXPR:
+        return this.add_brackets(token);
+    }
+    return this.add_operand(token);
+  }
+
+  add_comma() {
+    const parser = this.parser;
+    const comma = parser.take(true, undefined, 'separator', this.is_declaration && this.assigned ? 'declaration' : 'comma');
+    if (parser.options.comma_first && parser.at_word('function')) {
+      comma.breakBefore = 'require';
+    }
+    this.push(comma, false);
+    this.assigned = false;
+  }
+
+  add_equals() {
+    const equals = this.parser.take(true, undefined, 'separator', 'assign');
+    equals.newlinesBefore = 0;
+    this.push(equals, false);
+    this.assigned = true;
+  }
+
+  add_dot() {
+    // `1 .toFixed()` needs its space: `1.` is a complete number.
+    const spaced = /^\d+$/.test(this.last) && 'require';
+    this.push(this.parser.take(spaced, undefined, 'separator', this.last === ')' ? 'callDot' : 'dot'), false);
+  }
+
+  add_operator(token) {
+    const { text } = token;
+    if (text === '::') {
+      this.push(this.parser.take(false, 'forbid'), false, true);
+    } else if (!this.is_operand && this.is_prefix(text)) {
+      this.add_prefix(text);
+    } else if (this.is_operand && (text === '++' || text === '--')) {
+      this.push(this.parser.take(false, 'forbid'), true);
+    } else if (text === ':' && this.ternary_depth === 0) {
+      this.add_colon();
+    } else {
+      this.add_infix(text);
+    }
+  }
+
+  // When no operand is before it.
+  is_prefix(text) {
+    return prefix_operators.has(text) || !this.nodes.length || (text === '*' && before_star.has(this.last));
+  }
+
+  add_prefix(text) {
+    if (text === '*' && before_star.has(this.last)) { // a generator, or `import a.*`
+      this.push(this.parser.take(!this.previous, this.previous && 'forbid'), false, this.glued);
+      return;
+    }
+    const joins = /^[-+]/.test(text) && /^[-+]/.test(this.last); // `- -a` is not `--a`
+    this.push(this.parser.take(!this.glued || joins, this.break_before()), false, prefix_operators.has(text));
+  }
+
+  add_colon() {
+    const parser = this.parser;
+    const colon = parser.take(false, 'forbid');
+    if (!parser.at_text('{') || parser.options.brace_style !== 'expand' || parser.is_inline()) {
+      colon.breakAfter = 'forbid';
+    }
+    if (this.is_statement) {
+      this.label_end = parser.position;
+    }
+    this.push(colon, false);
+  }
+
+  add_infix(text) {
+    let kind = positionable.has(text) ? 'operator' : 'otherOperator';
+    if (text === '?') {
+      this.ternary_depth++;
+    } else if (text === ':') {
+      this.ternary_depth--;
+      kind = 'operator';
+    } else if (text === '=>') {
+      kind = 'arrow';
+    }
+    this.push(this.parser.take(true, undefined, 'separator', kind), false);
+  }
+
+  add_braces() {
+    const kind = !this.is_class && this.is_object() ? 'object' : 'block';
+    const break_before = this.break_before_brace();
+    this.needs_body = false;
+    this.is_method = this.context === 'property' && this.last === ')';
+    this.push(this.parser.brace(kind, break_before, this.is_class), true);
+    this.is_class = false;
+  }
+
+  is_object() {
+    return this.parser.looks_like_object() ||
+      (!this.is_operand && this.last !== '=>' && this.label_end !== this.parser.position && this.needs_operand());
+  }
+
+  // Whether what is before it needs a value here.
+  needs_operand() {
+    return !this.previous || this.after_restricted || this.last === 'default' ||
+      this.previous.type === TOKEN.EQUALS || this.previous.type === TOKEN.OPERATOR;
+  }
+
+  // `{` stays beside these even when braces are expanded.
+  break_before_brace() {
+    if (this.after_restricted || (this.previous && this.previous.type === TOKEN.EQUALS)) {
+      return 'forbid';
+    }
+    const may_stay = this.previous ? this.last === '=>' : this.context === 'item' && !this.is_own_row();
+    return may_stay && this.parser.is_collapsed() ? 'forbid' : undefined;
+  }
+
+  // For a `{` that starts an item: whether it can get a line of its own.
+  is_own_row() {
+    const parser = this.parser;
+    return parser.tokens[this.start - 1].text === ',' && (this.list_kind === 'array' || parser.current.comments_before);
+  }
+
+  add_brackets(token) {
+    const { text } = token;
+    const follows = this.is_operand || this.is_called(text);
+    const spaced = (text === '(' && this.space_after_function()) || (!this.glued && !follows);
+    const kind = text !== '[' ? 'call' : this.is_operand ? 'index' : 'array';
+    this.push(this.parser.bracket(kind, spaced, follows ? 'forbid' : this.break_before()), true);
+  }
+
+  // Whether a bracket goes with what is before it, even if that is no operand.
+  is_called(text) {
+    if (call_words.has(this.last)) {
+      return true;
+    }
+    const count = this.nodes.length;
+    if (this.last === '*') { // `function*(`
+      return count > 1 && this.nodes[count - 1].breakBefore === 'forbid';
+    }
+    return text === '(' && count === 1 && this.names_method();
+  }
+
+  // `in() {}`
+  names_method() {
+    return (this.context === 'member' || this.context === 'property') &&
+      (word_operators.has(this.last) || this.previous.type === TOKEN.RESERVED);
+  }
+
+  // For a `(`: whether it is a function's, and gets a space.
+  space_after_function() {
+    const { tokens, position, options } = this.parser;
+    const name = tokens[position - 1];
+    const before = tokens[position - 2];
+    if (!before) {
+      return this.last === 'function' && options.space_after_anon_function;
+    }
+    if (this.is_unnamed(before)) {
+      return name.type !== TOKEN.WORD && options.space_after_anon_function;
+    }
+    return options.space_after_named_function && name.type === TOKEN.WORD &&
+      this.is_function_name(before.text === '*' && tokens[position - 3] || before);
+  }
+
+  // Whether `previous` has no name after it yet, given the token before it.
+  is_unnamed(before) {
+    return this.last === 'function' || this.last === 'typeof' || (this.last === '*' && generator_words.has(before.text));
+  }
+
+  // Given the token before the name.
+  is_function_name(before) {
+    return function_words.has(before.text) || (this.context === 'member' && !this.assigned) ||
+      (this.context === 'property' && before_property.has(before.text));
+  }
+
+  add_operand(token) {
+    const { type, text } = token;
+    if (this.is_declaration && !this.previous) {
+      this.nodes.push(this.parser.take(true, undefined, 'separator', 'declarationWord'));
+    } else {
+      this.nodes.push(this.take_operand(token));
+    }
+    if (text === 'class' && this.starts_class(type)) {
+      this.is_class = true;
+    }
+    this.needs_body = this.needs_body || text === 'function' || text === 'class';
+    this.is_operand = type !== TOKEN.RESERVED || this.is_value(text);
+    this.glued = false;
+  }
+
+  take_operand(token) {
+    const { type, text } = token;
+    const is_function = text === 'function';
+    // In `a, function() {}` outside brackets, the function gets a new line.
+    const starts_line = is_function && this.is_statement && this.last === ',' && !this.parser.options.comma_first;
+    const break_before = starts_line ? 'require' : this.break_before();
+    const spaced = (!this.glued || is_function) && !this.is_tagged(token);
+    return type === TOKEN.START_TEMPLATE_STRING ? this.parser.template(spaced, break_before) : this.parser.take(spaced, break_before);
+  }
+
+  // Whether the token is the template string of a tagged one, with no space.
+  is_tagged(token) {
+    return this.is_operand && token.text[0] === '`' && !token.newlines && !token.whitespace_before;
+  }
+
+  // For `class`, once read: whether it is a name instead.
+  starts_class(type) {
+    return type === TOKEN.RESERVED && this.last !== '.' && !this.parser.at_text(':');
+  }
+
+  // Whether a reserved word is an operand here.
+  is_value(text) {
+    return this.last === '.' || value_words.has(text) ||
+      (name_words.has(text) && (this.previous !== undefined || this.context !== 'property'));
+  }
+
+  break_before() {
+    return this.after_restricted ? 'forbid' : undefined;
+  }
+}
+
+module.exports.Expression = Expression;
