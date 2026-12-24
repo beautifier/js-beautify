@@ -527,6 +527,12 @@ function unescape_string(s, delimiter) {
       if (input_scan.peek() === 'x') {
         matched = input_scan.match(/x([0-9A-Fa-f]{2})/g);
       } else if (input_scan.peek() === 'u') {
+        // two escapes that are a surrogate pair make one character
+        matched = input_scan.match(/u([Dd][89ABab][0-9A-Fa-f]{2})\\u([Dd][C-Fc-f][0-9A-Fa-f]{2})/g);
+        if (matched) {
+          out += String.fromCharCode(parseInt(matched[1], 16), parseInt(matched[2], 16));
+          continue;
+        }
         matched = input_scan.match(/u([0-9A-Fa-f]{4})/g);
         if (!matched) {
           matched = input_scan.match(/u\{([0-9A-Fa-f]+)\}/g);
@@ -553,6 +559,9 @@ function unescape_string(s, delimiter) {
         return s;
       } else if (escaped >= 0x00 && escaped < 0x20) {
         // leave 0x00...0x1f escaped
+        out += '\\' + matched[0];
+      } else if (escaped >= 0xd800 && escaped <= 0xdfff) {
+        // leave half of a surrogate pair escaped, it cannot be written to a file
         out += '\\' + matched[0];
       } else if (escaped === 0x2028 || escaped === 0x2029) {
         // leave U+2028 LINE SEPARATOR and U+2029 PARAGRAPH SEPARATOR escaped.

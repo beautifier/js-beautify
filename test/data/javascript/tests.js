@@ -320,6 +320,26 @@ exports.test_data = {
         fragment: true,
         input: 'x = "\\\\u{1F600}\\\\u{1D4AA}\\\\u{10022}\\\\u{10FFFF}";',
         output: "x = \"' + unicode_char(0x1F600) + '' + unicode_char(0x1D4AA) + '' + unicode_char(0x10022) + '' + unicode_char(0x10FFFF) + '\";"
+      }, {
+        comment: 'a surrogate pair is one character',
+        fragment: true,
+        input: 'x = "\\\\uD83D\\\\uDE00\\\\ud800\\\\udc00\\\\uDBFF\\\\uDFFF";',
+        output: "x = \"' + unicode_char(0x1F600) + '' + unicode_char(0x10000) + '' + unicode_char(0x10FFFF) + '\";"
+      }, {
+        comment: 'half of a surrogate pair is not a character, and cannot be written to a file',
+        fragment: true,
+        input: 'x = "\\\\x41\\\\uD83D \\\\uDE00\\\\uD83D\\\\x42\\\\u{D83D}\\\\uD7FF\\\\uE000";',
+        output: "x = \"A\\\\uD83D \\\\uDE00\\\\uD83DB\\\\u{D83D}' + unicode_char(0xD7FF) + '' + unicode_char(0xE000) + '\";"
+      }, {
+        comment: 'the first and last halves, and two halves of the same kind',
+        fragment: true,
+        input: 'x = "\\\\x41\\\\uDC00\\\\uDC00\\\\uDFFF\\\\uDBFF\\\\uDBFF\\\\uD800";',
+        output: 'x = "A\\\\uDC00\\\\uDC00\\\\uDFFF\\\\uDBFF\\\\uDBFF\\\\uD800";'
+      }, {
+        comment: 'an uppercase U does not start an escape',
+        fragment: true,
+        input: 'x = "\\\\x41\\\\uD83D\\\\UDE00";',
+        output: 'x = "A\\\\uD83D\\\\UDE00";'
       }]
     }, {
       name: "Line and paragraph separators in strings",
