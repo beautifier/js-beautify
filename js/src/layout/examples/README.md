@@ -1,0 +1,48 @@
+# Layout examples
+
+Each page formats the same source with different settings. The engine writes every
+output, and a test checks them.
+
+| Page | Compares |
+|------|----------|
+| [Width and break order](width-and-break-order.md) | line widths, `outermost` and `lastFit`, breaking after `=` |
+| [Gap rules](gap-rules.md) | `never`, `always`, `fill`, `group`, `ifBroken`, `ifMultiline` |
+| [Separators and closers](separators-and-closers.md) | comma last and first, operators, method chains, where `)` goes |
+| [Indents](indents.md) | `nested`, `shared`, `merged`, `alwaysIndent`, `indent: false` |
+| [Newlines from the source](newlines.md) | `preserve`, `maxBlankLines`, `blankLines` |
+| [Comments](comments.md) | what settings do, and do not do, to comments |
+| [Rules in the tree](tree-rules.md) | `forbid` and `require`, which beat settings |
+| [js-beautify options](js-beautify-options.md) | the same ideas through js-beautify's own options |
+
+[The design notes](../README.md) explain the terms. [index.ts](../index.ts) lists every setting.
+
+## How to read an example
+
+- **Source** comes once, followed by the settings that all its variants share.
+- **Each variant** shows only the settings it changes. They merge into the shared ones.
+- **Settings left out** are `width` 80, `indent` 4, `maxBlankLines` 1 and
+  `breakOrder` `outermost`. A gap with no rule never breaks.
+
+The sources are JavaScript-like. A small test parser turns them into these blocks:
+`call`, `object`, `array`, `binary` (operators), `chain` (dots), `statement` and
+`root`.
+
+## How to change an example
+
+1. Edit the page. Leave the output as it is, or empty.
+2. Run `make js`, so that the engine and js-beautify are built.
+3. Run `UPDATE_EXAMPLES=1 node --test js/test/layout/examples.test.ts`.
+4. Read the new outputs before you commit them.
+
+`make js` fails if an output does not match its settings.
+
+The second word after the backticks says what a block is:
+
+| Word | Block |
+|------|-------|
+| `source` | the code to format; starts a new example |
+| `base` | settings that all variants share |
+| `settings` | what this variant changes |
+| `tree` | properties to set in the tree, by kind of block or text of token |
+| `options` | js-beautify options, used in place of layout settings |
+| `output` | the result, which the update writes |
