@@ -149,6 +149,7 @@ Beautifier.prototype.beautify = function() {
   this._insideNonNestedAtRule = false;
   this._insideScssMap = false;
   this._insideNonSemiColonValues = false;
+  this._insideAtRulePrelude = false; // from an "@name" to the next "{", "}" or ";"
 
   this._whitespace_handled = false;
   this._is_after_space = false;
@@ -168,13 +169,13 @@ Beautifier.prototype.beautify = function() {
   return this._output.get_code(eol);
 };
 
-// Goes through the tokens once, from the last to the first, to find two things that
+// Goes through the tokens once, from the last to the first, to find things that
 // depend on the tokens after them. Doing it backwards keeps it linear.
 //
 // name_delimited: for a variable or at-rule, whether a space or a colon comes before
 // any other punctuation.
-// block_ahead: for a colon, whether a block opens before the current declaration, block,
-// or parenthesis ends, which means the colon is part of a selector.
+// block_ahead: for a colon or comma, whether a block opens before the current declaration,
+// block, or parenthesis ends, which means the colon or comma is part of a selector.
 Beautifier.prototype.look_ahead = function() {
   var token = null;
   while (this._tokens.hasNext()) {
@@ -198,6 +199,10 @@ Beautifier.prototype.look_ahead = function() {
         token.block_ahead = block_opens && unmatched_parens === 0 &&
           !(token.next.type === TOKEN.BLOCK_OPEN && !token.next.full_whitespace_before);
         name_delimited = true;
+        break;
+      case TOKEN.COMMA:
+        token.block_ahead = block_opens && unmatched_parens === 0;
+        name_delimited = false;
         break;
       case TOKEN.BLOCK_OPEN:
       case TOKEN.BLOCK_CLOSE:
@@ -371,6 +376,7 @@ Beautifier.prototype.print_name = function(token) {
     }
     this.print_source(token, last);
     this._output.space_before_token = true;
+    this.preserve_grid_row();
   } else {
     this.print_token(token);
     this.preserve_grid_row();
@@ -389,6 +395,7 @@ Beautifier.prototype.handle_variable = function(token) {
 };
 
 Beautifier.prototype.handle_at_keyword = function(token) {
+  this._insideAtRulePrelude = true;
   var last = this.print_name(token);
   // QUIRK: the name is ignored if anything other than a space or colon follows it, so
   // "@media(" and "@font-face{" are treated as non-nested at-rules
@@ -412,6 +419,7 @@ Beautifier.prototype.handle_at_keyword = function(token) {
 
 Beautifier.prototype.handle_block_open = function(token) {
   this._bracketLevel = 0;
+  this._insideAtRulePrelude = false;
   if (this._insidePropertyValue) {
     this._insidePropertyValue = false;
     this.outdent();
@@ -433,7 +441,8 @@ Beautifier.prototype.handle_block_open = function(token) {
     var line = this._output.just_added_newline() ? this._output.previous_line : this._output.current_line;
     var line_start = line && line.item(0);
     if (line_start !== '{' && line_start !== '}') {
-      this._output.ensure_empty_line_above('/', ',');
+      // comments and the other selectors of the rule stay attached to it
+      this._output.ensure_empty_line_above(/^\/[*\/]/, ',');
     }
   }
 
@@ -468,6 +477,7 @@ Beautifier.prototype.skips_block_indent = function(block_open) {
 
 Beautifier.prototype.handle_block_close = function(token) {
   this._bracketLevel = 0;
+  this._insideAtRulePrelude = false;
   this.outdent();
   this._output.add_new_line();
   if (token.previous.type === TOKEN.BLOCK_OPEN) {
@@ -541,7 +551,9 @@ Beautifier.prototype.handle_colon = function(token) {
     // preserve space before pseudoclasses/pseudoelements, as it means "in any child"
     // QUIRK: a space counts here even if it was already skipped, and it is also kept in
     // media features such as "(max-width : 1px)" (#1737)
-    if (this._is_after_space || / $/.test(token.full_whitespace_before)) {
+    // A space after a comma is up to handle_comma
+    if (token.previous.type !== TOKEN.COMMA &&
+      (this._is_after_space || / $/.test(token.full_whitespace_before))) {
       this._output.space_before_token = true;
     }
 
@@ -570,6 +582,7 @@ Beautifier.prototype.add_space_after_string = function() {
 
 Beautifier.prototype.handle_semicolon = function(token) {
   this._bracketLevel = 0;
+  this._insideAtRulePrelude = false;
   this._insideNonSemiColonValues = false;
   if (this._parenLevel === 0) {
     if (this._insidePropertyValue) {
@@ -628,9 +641,20 @@ Beautifier.prototype.handle_paren_close = function(token) {
   }
 };
 
+// Whether the comma is between two selectors of a selector list
+Beautifier.prototype.is_selector_comma = function(token, next) {
+  return token.block_ahead && !this._insidePropertyValue &&
+    !this._insideNonNestedAtRule && !this._insideAtRulePrelude &&
+    this._parenLevel === 0 && this._bracketLevel === 0 &&
+    // the commas of a LESS guard, "when (a), (b)" or "when (a), not (b)", separate conditions
+    next.type !== TOKEN.PAREN_OPEN && next.text !== 'not';
+};
+
 Beautifier.prototype.handle_comma = function(token) {
   var next = this._tokens.peek();
   this.print_token(token);
+  // selector_separator only applies to selector lists, everything else is "default"
+  var separator = this.is_selector_comma(token, next) ? this._options.selector_separator : 'default';
   if (this._bracketLevel > 0 && !next.newlines) {
     // Inside [...] (Tailwind arbitrary values, SCSS lists) with no newline after
     // the comma: keep one space if the source had whitespace, otherwise none.
@@ -639,12 +663,15 @@ Beautifier.prototype.handle_comma = function(token) {
       this._output.space_before_token = true;
     }
   } else {
-    this.skip_whitespace(true);
-    if (this._options.selector_separator_newline && (!this._insidePropertyValue || this._insideScssMap) &&
-      this._parenLevel === 0 && !this._insideNonNestedAtRule) {
+    // "space" and "none" also remove the newlines in the source, except before a comment
+    this.skip_whitespace(separator === 'default' || separator === 'newline' ||
+      next.type === TOKEN.COMMENT || next.type === TOKEN.BLOCK_COMMENT);
+    if (separator === 'newline' || (separator === 'default' && this._options.selector_separator_newline &&
+        (!this._insidePropertyValue || this._insideScssMap) &&
+        this._parenLevel === 0 && !this._insideNonNestedAtRule)) {
       this._output.add_new_line();
     } else {
-      this._output.space_before_token = true;
+      this._output.space_before_token = separator !== 'none';
     }
   }
 };
@@ -714,7 +741,7 @@ Beautifier.prototype.handle_word = function(token) {
 
 // Grid templates have one row on each line
 Beautifier.prototype.preserve_grid_row = function() {
-  if (this._insideNonSemiColonValues && this._tokens.peek().full_whitespace_before.charAt(0) === '\n') {
+  if (this._insideNonSemiColonValues && /\n/.test(this._tokens.peek().full_whitespace_before)) {
     this._output.add_new_line();
   }
 };

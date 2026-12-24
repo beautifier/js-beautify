@@ -34,8 +34,24 @@ from ..core.output import Output
 _eol_line_break = re.compile(r"\r\n|[\r\n]")
 
 
+# A template string is several tokens until combine_template_string() is called.
+# When looking ahead, this returns its last one. Any other token is returned as it is.
+def last_token_of_string(token):
+    if token.type == TOKEN.START_TEMPLATE_STRING and token.closed is not None:
+        return token.closed
+    return token
+
+
 def default_options():
     return BeautifierOptions()
+
+
+# The text of a token, after the comments, newlines and whitespace that come before it.
+def text_with_whitespace_before(token):
+    text = ""
+    for comment in token.comments_before or []:
+        text += text_with_whitespace_before(comment)
+    return text + "\n" * token.newlines + token.whitespace_before + token.text
 
 
 def has_newline_before(token):
@@ -248,6 +264,9 @@ class Beautifier:
             self.handle_semicolon(current_token)
         elif current_token.type == TOKEN.STRING:
             self.handle_string(current_token)
+        elif current_token.type == TOKEN.START_TEMPLATE_STRING:
+            self.combine_template_string(current_token)
+            self.handle_string(current_token)
         elif current_token.type == TOKEN.EQUALS:
             self.handle_equals(current_token)
         elif current_token.type == TOKEN.OPERATOR:
@@ -409,18 +428,24 @@ class Beautifier:
             and self._output.just_added_newline()
         ):
             if self._output.previous_line.last() == ",":
-                # if the comma was already at the start of the line,
-                # pull back onto that line and reprint the indentation
                 popped = self._output.previous_line.pop()
-                if self._output.previous_line.is_empty():
+                if self._output.previous_line.is_preserved_indent():
+                    # the comma was already at the start of the line with its
+                    # original indentation, put it back and continue on that line
                     self._output.previous_line.push(popped)
                     self._output.trim(True)
-                    self._output.current_line.pop()
-                    self._output.trim()
+                else:
+                    # if the comma was already at the start of the line,
+                    # pull back onto that line and reprint the indentation
+                    if self._output.previous_line.is_empty():
+                        self._output.previous_line.push(popped)
+                        self._output.trim(True)
+                        self._output.current_line.pop()
+                        self._output.trim()
 
-                # add the comma in front of the next token
-                self.print_token_line_indentation(current_token)
-                self._output.add_token(",")
+                    # add the comma in front of the next token
+                    self.print_token_line_indentation(current_token)
+                    self._output.add_token(",")
                 self._output.space_before_token = True
 
         if s is None:
@@ -515,7 +540,10 @@ class Beautifier:
             and not (
                 current_token.text == "--"
                 or current_token.text == "++"
-                or (current_token.text == "!" and has_newline_before(current_token))
+                or (
+                    current_token.text in ["!", "~"]
+                    and has_newline_before(current_token)
+                )
             )
             and self._last_last_text != "function"
             and current_token.type != TOKEN.WORD
@@ -754,7 +782,7 @@ class Beautifier:
         # Check if this is a BlockStatement that should be treated as a
         # ObjectLiteral
         next_token = self._tokens.peek()
-        second_token = self._tokens.peek(1)
+        second_token = last_token_of_string(next_token).next
         if (
             self._flags.last_word == "switch"
             and self._flags.last_token.type == TOKEN.END_EXPR
@@ -766,7 +794,13 @@ class Beautifier:
         elif second_token is not None and (
             (
                 second_token.text in [":", ","]
-                and next_token.type in [TOKEN.STRING, TOKEN.WORD, TOKEN.RESERVED]
+                and next_token.type
+                in [
+                    TOKEN.STRING,
+                    TOKEN.START_TEMPLATE_STRING,
+                    TOKEN.WORD,
+                    TOKEN.RESERVED,
+                ]
             )
             or (
                 next_token.text in ["get", "set", "..."]
@@ -824,13 +858,11 @@ class Beautifier:
             self._options.brace_preserve_inline
         ):  # check for inline, set inline_frame if so
             # search forward for newline wanted inside this block
-            index = 0
-            check_token = None
+            check_token = current_token
             self._flags.inline_frame = True
             do_loop = True
             while do_loop:
-                index += 1
-                check_token = self._tokens.peek(index - 1)
+                check_token = last_token_of_string(check_token).next
                 if check_token.newlines:
                     self._flags.inline_frame = False
 
@@ -1250,6 +1282,23 @@ class Beautifier:
 
         self.print_token(current_token)
 
+    # Turns the first token of a template string into a STRING token for the whole template string,
+    # and moves past the others. The code inside "${}" is not formatted, it only loses any spaces at
+    # the end of a line, because tokens don't have those.
+    def combine_template_string(self, start_token):
+        end_token = start_token.closed
+        token = start_token
+        text = start_token.text
+        while token is not end_token and self._tokens.peek().type != TOKEN.EOF:
+            token = self._tokens.next()
+            text += text_with_whitespace_before(token)
+        if end_token is None:
+            # It is never closed, so it includes everything to the end of the source, also any last comments
+            text += text_with_whitespace_before(self._tokens.peek())
+            self._tokens.peek().comments_before = None
+        start_token.type = TOKEN.STRING
+        start_token.text = text
+
     def handle_string(self, current_token):
         if (
             current_token.text[0] == "`"
@@ -1373,7 +1422,13 @@ class Beautifier:
             return bool(
                 next_token
                 and not next_token.newlines
-                and next_token.type in [TOKEN.WORD, TOKEN.START_EXPR, TOKEN.STRING]
+                and next_token.type
+                in [
+                    TOKEN.WORD,
+                    TOKEN.START_EXPR,
+                    TOKEN.STRING,
+                    TOKEN.START_TEMPLATE_STRING,
+                ]
             )
         return False
 
@@ -1402,7 +1457,7 @@ class Beautifier:
             # The conditional starts the statement if appropriate.
             pass
         elif (
-            current_token.text == "!"
+            current_token.text in ["!", "~"]
             and has_newline_before(current_token)
             and not self.is_expression(self._flags.mode)
             and not self.is_array(self._flags.mode)
@@ -1555,9 +1610,7 @@ class Beautifier:
             # if there is a newline between -- or ++ and anything else we
             # should preserve it.
             if current_token.newlines and (
-                current_token.text == "--"
-                or current_token.text == "++"
-                or current_token.text == "~"
+                current_token.text == "--" or current_token.text == "++"
             ):
                 new_line_needed = (
                     reserved_array(self._flags.last_token, _special_word_set)
