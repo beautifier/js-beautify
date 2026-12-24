@@ -15,8 +15,12 @@ This style puts each call and each argument on a line of its own.
 {
   "styles": {
     "statement": {
-      "wrap": { "between": "always" },
-      "space": { "between": "fromToken" }
+      "wrap": {
+        "between": "always"
+      },
+      "space": {
+        "between": "fromToken"
+      }
     },
     "call": {
       "wrap": {
@@ -24,7 +28,9 @@ This style puts each call and each argument on a line of its own.
         "afterSeparator": "always",
         "beforeClose": "always"
       },
-      "space": { "afterSeparator": "always" }
+      "space": {
+        "afterSeparator": "always"
+      }
     }
   }
 }
@@ -49,7 +55,14 @@ return
 `wrapAfter` and `wrapBefore` keep those two gaps closed.
 
 ```json tree
-{ "return": { "wrapAfter": "forbid" }, ";": { "wrapBefore": "forbid" } }
+{
+  "return": {
+    "wrapAfter": "forbid"
+  },
+  ";": {
+    "wrapBefore": "forbid"
+  }
+}
 ```
 
 ```js output
@@ -62,7 +75,17 @@ return add(
 `wrapInside` keeps a whole block on one line, with every block inside it.
 
 ```json tree
-{ "return": { "wrapAfter": "forbid" }, ";": { "wrapBefore": "forbid" }, "call": { "wrapInside": "forbid" } }
+{
+  "return": {
+    "wrapAfter": "forbid"
+  },
+  ";": {
+    "wrapBefore": "forbid"
+  },
+  "call": {
+    "wrapInside": "forbid"
+  }
+}
 ```
 
 ```js output
@@ -78,7 +101,9 @@ start(); stop();
 No style asks for a wrap here.
 
 ```json base
-{ "styles": {} }
+{
+  "styles": {}
+}
 ```
 
 ```json tree
@@ -92,7 +117,11 @@ start(); stop();
 `require` wraps the line without one.
 
 ```json tree
-{ "stop": { "wrapBefore": "require" } }
+{
+  "stop": {
+    "wrapBefore": "require"
+  }
+}
 ```
 
 ```js output
@@ -109,7 +138,12 @@ text = 1.toFixed();
 ```json base
 {
   "styles": {
-    "chain": { "space": { "beforeSeparator": "never", "afterSeparator": "never" } }
+    "chain": {
+      "space": {
+        "beforeSeparator": "never",
+        "afterSeparator": "never"
+      }
+    }
   }
 }
 ```
@@ -126,7 +160,11 @@ text = 1.toFixed();
 ```
 
 ```json tree
-{ ".": { "spaceBefore": "require" } }
+{
+  ".": {
+    "spaceBefore": "require"
+  }
+}
 ```
 
 ```js output

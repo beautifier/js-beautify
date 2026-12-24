@@ -1,5 +1,6 @@
 // Checks that every output in docs/layout/examples is what the engine gives for
-// the source and settings above it. To rewrite the outputs instead, run:
+// the source and settings above it, and that all settings are formatted alike, with
+// one property on a line. To rewrite both instead, run:
 //
 //   UPDATE_EXAMPLES=1 node --test js/test/layout/examples.test.ts
 //
@@ -64,12 +65,12 @@ function withOutputs(doc: string): string {
     if (role === 'output') return `\`\`\`${name} output\n${format()}\n\`\`\``;
     assert.ok(Object.hasOwn(blocks, role), `unknown kind of block: ${role}`);
     blocks[role](text, name);
-    return whole;
+    return name === 'json' ? `\`\`\`json ${role}\n${JSON.stringify(JSON.parse(text), null, 2)}\n\`\`\`` : whole;
   });
 }
 
 for (const name of readdirSync(folder).filter(file => file.endsWith('.md'))) {
-  test(`example outputs are up to date: ${name}`, () => {
+  test(`example outputs and formatting are up to date: ${name}`, () => {
     const file = new URL(name, folder);
     const doc = readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
     const expected = withOutputs(doc);

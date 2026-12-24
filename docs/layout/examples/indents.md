@@ -14,8 +14,17 @@ Both the call and the object wrap.
 ```json base
 {
   "styles": {
-    "call": { "wrap": { "afterSeparator": "always" } },
-    "object": { "wrap": { "afterOpen": "always", "beforeClose": "always" } }
+    "call": {
+      "wrap": {
+        "afterSeparator": "always"
+      }
+    },
+    "object": {
+      "wrap": {
+        "afterOpen": "always",
+        "beforeClose": "always"
+      }
+    }
   }
 }
 ```
@@ -23,7 +32,13 @@ Both the call and the object wrap.
 `nested`, the default, adds one indent for each block.
 
 ```json settings
-{ "styles": { "object": { "indentMode": "nested" } } }
+{
+  "styles": {
+    "object": {
+      "indentMode": "nested"
+    }
+  }
+}
 ```
 
 ```js output
@@ -36,7 +51,13 @@ setup({
 `shared` gives blocks that open on the same line one indent between them.
 
 ```json settings
-{ "styles": { "object": { "indentMode": "shared" } } }
+{
+  "styles": {
+    "object": {
+      "indentMode": "shared"
+    }
+  }
+}
 ```
 
 ```js output
@@ -60,7 +81,12 @@ The call has no wrapped gap here, so it adds no indent.
 {
   "styles": {
     "call": {},
-    "object": { "wrap": { "afterOpen": "always", "beforeClose": "always" } }
+    "object": {
+      "wrap": {
+        "afterOpen": "always",
+        "beforeClose": "always"
+      }
+    }
   }
 }
 ```
@@ -79,7 +105,13 @@ check({
 `if (...)`, to set the condition apart from the body.
 
 ```json settings
-{ "styles": { "call": { "alwaysIndent": true } } }
+{
+  "styles": {
+    "call": {
+      "alwaysIndent": true
+    }
+  }
+}
 ```
 
 ```js output
@@ -97,10 +129,19 @@ check(first && second);
 ```json base
 {
   "styles": {
-    "call": { "wrap": { "afterOpen": "always", "beforeClose": "always" } },
+    "call": {
+      "wrap": {
+        "afterOpen": "always",
+        "beforeClose": "always"
+      }
+    },
     "binary": {
-      "wrap": { "afterSeparator": "always" },
-      "space": { "beforeSeparator": "always" }
+      "wrap": {
+        "afterSeparator": "always"
+      },
+      "space": {
+        "beforeSeparator": "always"
+      }
     }
   }
 }
@@ -109,7 +150,13 @@ check(first && second);
 `nested` indents `second` below `first`.
 
 ```json settings
-{ "styles": { "binary": { "indentMode": "nested" } } }
+{
+  "styles": {
+    "binary": {
+      "indentMode": "nested"
+    }
+  }
+}
 ```
 
 ```js output
@@ -123,7 +170,13 @@ check(
 the operands line up.
 
 ```json settings
-{ "styles": { "binary": { "indentMode": "merged" } } }
+{
+  "styles": {
+    "binary": {
+      "indentMode": "merged"
+    }
+  }
+}
 ```
 
 ```js output
@@ -145,7 +198,11 @@ list = {a: 1};
 {
   "styles": {
     "object": {
-      "wrap": { "before": "always", "afterOpen": "always", "beforeClose": "always" }
+      "wrap": {
+        "before": "always",
+        "afterOpen": "always",
+        "beforeClose": "always"
+      }
     }
   }
 }
@@ -166,7 +223,15 @@ With `indentWrapped` `never`, the line starts where the statement does. This is 
 `expand` brace style.
 
 ```json settings
-{ "styles": { "object": { "indentWrapped": { "before": "never" } } } }
+{
+  "styles": {
+    "object": {
+      "indentWrapped": {
+        "before": "never"
+      }
+    }
+  }
+}
 ```
 
 ```js output

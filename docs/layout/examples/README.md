@@ -33,8 +33,14 @@ Each property names the gaps it applies to:
 ```json
 {
   "call": {
-    "wrap": { "afterOpen": "group", "afterSeparator": "group", "beforeClose": "group" },
-    "space": { "afterSeparator": "always" }
+    "wrap": {
+      "afterOpen": "group",
+      "afterSeparator": "group",
+      "beforeClose": "group"
+    },
+    "space": {
+      "afterSeparator": "always"
+    }
   }
 }
 ```
@@ -53,12 +59,13 @@ The sources are JavaScript-like. A small test parser turns them into these block
 
 ## How to change an example
 
-1. Edit the page. Leave the output as it is, or empty.
+1. Edit the page. Leave the output as it is, or empty. The update formats the settings.
 2. Run `make js`, so that the engine and js-beautify are built.
 3. Run `UPDATE_EXAMPLES=1 node --test js/test/layout/examples.test.ts`.
-4. Read the new outputs before you commit them.
+4. Read the changes before you commit them.
 
-`make js` fails if an output does not match its settings.
+`make js` fails if an output does not match its settings, or if settings are not
+formatted with one property on a line.
 
 The second word after the backticks says what a block is:
 

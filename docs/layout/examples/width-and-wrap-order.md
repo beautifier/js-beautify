@@ -21,7 +21,9 @@ call, they all do.
         "afterSeparator": "group",
         "beforeClose": "group"
       },
-      "space": { "afterSeparator": "always" }
+      "space": {
+        "afterSeparator": "always"
+      }
     }
   }
 }
@@ -30,7 +32,9 @@ call, they all do.
 At 60 columns, everything fits.
 
 ```json settings
-{ "width": 60 }
+{
+  "width": 60
+}
 ```
 
 ```js output
@@ -40,7 +44,9 @@ total = add(one, multiply(two, three, four), five);
 At 40, the outer call wraps. The inner one fits on a line, so it stays whole.
 
 ```json settings
-{ "width": 40 }
+{
+  "width": 40
+}
 ```
 
 ```js output
@@ -54,7 +60,9 @@ total = add(
 At 20, the inner call wraps too.
 
 ```json settings
-{ "width": 20 }
+{
+  "width": 20
+}
 ```
 
 ```js output
@@ -82,8 +90,12 @@ Here only the commas may wrap, one at a time.
   "width": 35,
   "styles": {
     "call": {
-      "wrap": { "afterSeparator": "fill" },
-      "space": { "afterSeparator": "always" }
+      "wrap": {
+        "afterSeparator": "fill"
+      },
+      "space": {
+        "afterSeparator": "always"
+      }
     }
   }
 }
@@ -93,7 +105,9 @@ Here only the commas may wrap, one at a time.
 one piece.
 
 ```json settings
-{ "wrapOrder": "outermost" }
+{
+  "wrapOrder": "outermost"
+}
 ```
 
 ```js output
@@ -106,7 +120,9 @@ total = add(one,
 fills lines better, and splits `multiply(...)`. js-beautify works this way.
 
 ```json settings
-{ "wrapOrder": "lastFit" }
+{
+  "wrapOrder": "lastFit"
+}
 ```
 
 ```js output
@@ -127,8 +143,13 @@ The gap after `=` is further out than those in the call.
   "width": 30,
   "styles": {
     "statement": {
-      "wrap": { "afterSeparator": "fill" },
-      "space": { "beforeSeparator": "always", "afterSeparator": "always" }
+      "wrap": {
+        "afterSeparator": "fill"
+      },
+      "space": {
+        "beforeSeparator": "always",
+        "afterSeparator": "always"
+      }
     },
     "call": {
       "wrap": {
@@ -136,7 +157,9 @@ The gap after `=` is further out than those in the call.
         "afterSeparator": "group",
         "beforeClose": "group"
       },
-      "space": { "afterSeparator": "always" }
+      "space": {
+        "afterSeparator": "always"
+      }
     }
   }
 }
@@ -145,7 +168,11 @@ The gap after `=` is further out than those in the call.
 The tree marks `=` as a separator, which gives it rules of its own.
 
 ```json tree
-{ "=": { "role": "separator" } }
+{
+  "=": {
+    "role": "separator"
+  }
+}
 ```
 
 `outermost` wraps after `=` first. The call is still too long, so it wraps as well.
@@ -168,7 +195,15 @@ total =
 own. The call wraps, and the line after `=` stays.
 
 ```json settings
-{ "styles": { "statement": { "onlyIfNextFits": { "afterSeparator": true } } } }
+{
+  "styles": {
+    "statement": {
+      "onlyIfNextFits": {
+        "afterSeparator": true
+      }
+    }
+  }
+}
 ```
 
 ```js output

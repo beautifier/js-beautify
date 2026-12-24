@@ -76,8 +76,14 @@ Gap settings are grouped by property. Each names the gaps it applies to:
 
 ```js
 call: {
-  wrap: { afterOpen: 'group', afterSeparator: 'group', beforeClose: 'group' },
-  space: { afterSeparator: 'always' },
+  wrap: {
+    afterOpen: 'group',
+    afterSeparator: 'group',
+    beforeClose: 'group',
+  },
+  space: {
+    afterSeparator: 'always',
+  },
 }
 ```
 

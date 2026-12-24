@@ -13,7 +13,11 @@ size = {w: 1, // wide
 ```json base
 {
   "styles": {
-    "object": { "space": { "afterSeparator": "always" } }
+    "object": {
+      "space": {
+        "afterSeparator": "always"
+      }
+    }
   }
 }
 ```
@@ -22,7 +26,17 @@ With every gap wrapped, `// wide` stays at the end of its line and `/* tall */` 
 before `h`.
 
 ```json settings
-{ "styles": { "object": { "wrap": { "afterOpen": "always", "afterSeparator": "always", "beforeClose": "always" } } } }
+{
+  "styles": {
+    "object": {
+      "wrap": {
+        "afterOpen": "always",
+        "afterSeparator": "always",
+        "beforeClose": "always"
+      }
+    }
+  }
+}
 ```
 
 ```js output
@@ -36,7 +50,17 @@ With `never`, one newline remains. Without it, the rest of the line would become
 of the `//` comment.
 
 ```json settings
-{ "styles": { "object": { "wrap": { "afterOpen": "never", "afterSeparator": "never", "beforeClose": "never" } } } }
+{
+  "styles": {
+    "object": {
+      "wrap": {
+        "afterOpen": "never",
+        "afterSeparator": "never",
+        "beforeClose": "never"
+      }
+    }
+  }
+}
 ```
 
 ```js output
@@ -58,10 +82,18 @@ count, so only the second call wraps.
 {
   "width": 20,
   "styles": {
-    "root": { "wrap": { "between": "always" } },
+    "root": {
+      "wrap": {
+        "between": "always"
+      }
+    },
     "call": {
-      "wrap": { "afterSeparator": "fill" },
-      "space": { "afterSeparator": "always" }
+      "wrap": {
+        "afterSeparator": "fill"
+      },
+      "space": {
+        "afterSeparator": "always"
+      }
     }
   }
 }

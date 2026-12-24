@@ -14,7 +14,10 @@ names = items.filter(isOpen).map(toName).join(separator);
 `wrap_line_length` is the `width`. js-beautify uses `lastFit` and `fill`.
 
 ```json options
-{ "layout_engine": true, "wrap_line_length": 40 }
+{
+  "layout_engine": true,
+  "wrap_line_length": 40
+}
 ```
 
 ```js output
@@ -25,7 +28,10 @@ names = items.filter(isOpen).map(toName)
 `break_chained_methods` starts a line at every dot after the first call.
 
 ```json options
-{ "layout_engine": true, "break_chained_methods": true }
+{
+  "layout_engine": true,
+  "break_chained_methods": true
+}
 ```
 
 ```js output
@@ -43,7 +49,10 @@ if (ready) { start(); } else { wait(); }
 `brace_style` changes the gaps before `{` and after `}`.
 
 ```json options
-{ "layout_engine": true, "brace_style": "collapse" }
+{
+  "layout_engine": true,
+  "brace_style": "collapse"
+}
 ```
 
 ```js output
@@ -55,7 +64,10 @@ if (ready) {
 ```
 
 ```json options
-{ "layout_engine": true, "brace_style": "end-expand" }
+{
+  "layout_engine": true,
+  "brace_style": "end-expand"
+}
 ```
 
 ```js output
@@ -68,7 +80,10 @@ else {
 ```
 
 ```json options
-{ "layout_engine": true, "brace_style": "expand" }
+{
+  "layout_engine": true,
+  "brace_style": "expand"
+}
 ```
 
 ```js output
@@ -85,7 +100,10 @@ else
 `preserve-inline` keeps a block on one line if the source had it on one.
 
 ```json options
-{ "layout_engine": true, "brace_style": "collapse,preserve-inline" }
+{
+  "layout_engine": true,
+  "brace_style": "collapse,preserve-inline"
+}
 ```
 
 ```js output
@@ -99,7 +117,10 @@ var one = 1, two = 2;
 ```
 
 ```json options
-{ "layout_engine": true, "comma_first": false }
+{
+  "layout_engine": true,
+  "comma_first": false
+}
 ```
 
 ```js output
@@ -108,7 +129,10 @@ var one = 1,
 ```
 
 ```json options
-{ "layout_engine": true, "comma_first": true }
+{
+  "layout_engine": true,
+  "comma_first": true
+}
 ```
 
 ```js output
@@ -127,7 +151,10 @@ price = amount * rate +
 wrap.
 
 ```json options
-{ "layout_engine": true, "operator_position": "before-newline" }
+{
+  "layout_engine": true,
+  "operator_position": "before-newline"
+}
 ```
 
 ```js output
@@ -136,7 +163,10 @@ price = amount * rate +
 ```
 
 ```json options
-{ "layout_engine": true, "operator_position": "after-newline" }
+{
+  "layout_engine": true,
+  "operator_position": "after-newline"
+}
 ```
 
 ```js output
@@ -147,7 +177,10 @@ price = amount * rate
 `preserve_newlines: false` drops it.
 
 ```json options
-{ "layout_engine": true, "preserve_newlines": false }
+{
+  "layout_engine": true,
+  "preserve_newlines": false
+}
 ```
 
 ```js output
@@ -170,7 +203,9 @@ case 2:
 The current engine indents a comment before `case` with the code above it.
 
 ```json options
-{ "layout_engine": false }
+{
+  "layout_engine": false
+}
 ```
 
 ```js output
@@ -188,7 +223,9 @@ The layout engine lines it up with the `case` it describes, if the code above ca
 run on into that `case`.
 
 ```json options
-{ "layout_engine": true }
+{
+  "layout_engine": true
+}
 ```
 
 ```js output
