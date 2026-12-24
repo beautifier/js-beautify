@@ -441,7 +441,8 @@ Beautifier.prototype.handle_block_open = function(token) {
     var line = this._output.just_added_newline() ? this._output.previous_line : this._output.current_line;
     var line_start = line && line.item(0);
     if (line_start !== '{' && line_start !== '}') {
-      this._output.ensure_empty_line_above('/', ',');
+      // comments and the other selectors of the rule stay attached to it
+      this._output.ensure_empty_line_above(/^\/[*\/]/, ',');
     }
   }
 

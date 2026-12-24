@@ -408,7 +408,7 @@ Output.prototype.ensure_empty_line_above = function(starts_with, ends_with) {
     if (potentialEmptyLine.is_empty() || potentialEmptyLine.item(-1) === '{') {
       // already separated, or first item in a block: no empty line needed
       break;
-    } else if (potentialEmptyLine.item(0).indexOf(starts_with) !== 0 &&
+    } else if (!starts_with.test(potentialEmptyLine.item(0)) &&
       potentialEmptyLine.item(-1) !== ends_with) {
       this.__lines.splice(index + 1, 0, new OutputLine(this));
       this.previous_line = this.__lines[this.__lines.length - 2];

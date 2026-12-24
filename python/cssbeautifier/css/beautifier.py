@@ -419,7 +419,8 @@ class Beautifier:
             if self._output.just_added_newline():
                 line = self._output.previous_line
             if line is None or line.is_empty() or line.item(0) not in ("{", "}"):
-                self._output.ensure_empty_line_above("/", ",")
+                # comments and the other selectors of the rule stay attached to it
+                self._output.ensure_empty_line_above(re.compile(r"/[*/]"), ",")
 
         self._output.space_before_token = True
 
