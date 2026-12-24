@@ -403,6 +403,10 @@ Tokenizer.prototype._is_postfix_increment = function(operator_token) {
 };
 
 Tokenizer.prototype._allow_regexp_or_xml = function(previous_token) {
+  // Only a parser can tell the "}" of an object from the "}" of a block.
+  if (previous_token.ends_operand) {
+    return false;
+  }
   // regex and xml can only appear in specific locations during parsing
   // A postfix "++" or "--" ends an operand, so a following "<" or "/" is an operator.
   // A prefix "++" or "--" is followed by an operand, so a regex or xml literal may follow it.

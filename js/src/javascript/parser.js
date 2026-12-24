@@ -106,12 +106,30 @@ function comments_as_tokens(comments, start) {
   return result;
 }
 
-function make_token(text, newlines) {
-  return { text, role: undefined, kind: undefined, spaceBefore: true, newlinesBefore: newlines, commentsBefore: undefined, breakBefore: undefined, breakAfter: undefined, sourceIndent: undefined };
+function make_token(text, newlines, space_before = true) {
+  return { text, role: undefined, kind: undefined, spaceBefore: space_before, newlinesBefore: newlines, commentsBefore: undefined, breakBefore: undefined, breakAfter: undefined, sourceIndent: undefined };
 }
 
 function source_text(token) {
   return '\n'.repeat(token.newlines) + token.whitespace_before + token.text;
+}
+
+function source_text_with_comments(token) {
+  let text = '';
+  const comments = token.comments_before;
+  for (let comment = comments && comments.next(); comment; comment = comments.next()) {
+    text += source_text(comment);
+  }
+  return text + source_text(token);
+}
+
+// No settings name these kinds, so nothing changes how the blocks print.
+function print_as_is(node) {
+  node.breakBefore = node.breakAfter = undefined;
+  if (node.children) {
+    node.kind = 'template.' + node.kind;
+    node.children.forEach(print_as_is);
+  }
 }
 
 // Turns everything from `beautify preserve:start` to `preserve:end` into one
@@ -155,28 +173,45 @@ function to_stream(comments) {
   return stream;
 }
 
-function parse(token_stream, options, has_preserved) {
-  let tokens = [];
-  for (let token = token_stream.next(); token; token = token_stream.next()) {
-    tokens.push(token);
+function parse(tokenizer, options, has_preserved) {
+  let tokens = []; // those read so far
+  let position = 0;
+
+  // The token that many places ahead, if any. Reads no further than that, so
+  // that the tokenizer can use what is known by then: see `ends_operand`.
+  function peek(offset) {
+    while (tokens.length <= position + offset) {
+      const token = tokenizer.read_token();
+      if (!token) {
+        return undefined;
+      }
+      tokens.push(token);
+    }
+    return tokens[position + offset];
   }
+
   if (has_preserved) {
+    while (peek(tokens.length)) {} // jshint ignore:line
     tokens = merge_preserved(tokens);
   }
-  const first_comment = tokens[0].comments_before ? tokens[0].comments_before.peek().text : '';
-  let position = 0;
-  let current = tokens[0];
+  let current = peek(0);
+  const first_comment = current.comments_before ? current.comments_before.peek().text : '';
   let last_text = '';
   let in_array = false; // directly in one, not in a call or braces inside it
+  let in_template = false; // where the source is kept as it is
 
   const at_text = text => current.text === text && current.type !== TOKEN.STRING;
   const at_word = word => current.type === TOKEN.RESERVED && current.text === word;
 
   function take(space_before, break_before, role, kind) {
     const token = current;
-    current = tokens[++position];
+    position++;
+    current = peek(0);
     if (token.text) {
       last_text = token.text;
+    }
+    if (in_template) {
+      return make_token(source_text_with_comments(token), 0, false);
     }
     let newlines = token.newlines;
     const keep_indent = options.keep_array_indentation && in_array;
@@ -225,7 +260,7 @@ function parse(token_stream, options, has_preserved) {
         case 'try':
           return try_statement();
         case 'do':
-          if (tokens[position + 1].text === '(' && tokens[position + 2].text === ')') {
+          if (peek(1).text === '(' && peek(2) && peek(2).text === ')') {
             break; // a call, in broken code
           }
           return do_statement();
@@ -237,8 +272,8 @@ function parse(token_stream, options, has_preserved) {
           return switch_statement();
       }
     }
-    if (current.type === TOKEN.WORD && tokens[position + 1].text === ':' &&
-      tokens[position + 2] && tokens[position + 2].type === TOKEN.RESERVED && labelled.has(tokens[position + 2].text)) {
+    if (current.type === TOKEN.WORD && peek(1).text === ':' &&
+      peek(2) && peek(2).type === TOKEN.RESERVED && labelled.has(peek(2).text)) {
       const label = [take(true), take(false, 'forbid')];
       const labelled_statement = statement();
       labelled_statement.breakBefore = 'forbid';
@@ -250,7 +285,7 @@ function parse(token_stream, options, has_preserved) {
     let kind = 'statement';
     if (at_word('function') && !current.comments_before) {
       kind = 'functionStatement';
-    } else if (current.type === TOKEN.OPERATOR && tokens[position + 1].text === 'function') {
+    } else if (current.type === TOKEN.OPERATOR && peek(1).text === 'function') {
       kind = 'invokedFunction'; // `!function() {}()`
     }
     const children = expression('statement');
@@ -420,21 +455,42 @@ function parse(token_stream, options, has_preserved) {
   }
 
   function looks_like_object() {
-    const next = tokens[position + 1];
-    const second = tokens[position + 2];
-    if (!next || !second) {
+    const next = peek(1);
+    if (!next || is_closer(next)) {
       return false;
     }
-    const third = tokens[position + 3];
+    const last = end_of_template(1); // of the first item
+    const second = peek(last + 1);
+    if (!second) {
+      return false;
+    }
+    const third = second.text === ':' ? peek(last + 2) : undefined;
     if (second.text === ':' && third && third.type === TOKEN.RESERVED && labelled.has(third.text)) {
       return false; // `{ a: for (...) ... }`
     }
     if ((second.text === ':' || second.text === ',') &&
-      (next.type === TOKEN.STRING || next.type === TOKEN.WORD || next.type === TOKEN.RESERVED)) {
+      (next.type === TOKEN.STRING || next.type === TOKEN.START_TEMPLATE_STRING || next.type === TOKEN.WORD || next.type === TOKEN.RESERVED)) {
       return true;
     }
     return (next.text === 'get' || next.text === 'set' || next.text === '...') &&
       (second.type === TOKEN.WORD || second.type === TOKEN.RESERVED);
+  }
+
+  // If the token that many places ahead starts a template string, the place of
+  // the token that ends it. Otherwise the same place.
+  function end_of_template(offset) {
+    let depth = 0;
+    for (let token = peek(offset); token; token = peek(++offset)) {
+      if (token.type === TOKEN.START_TEMPLATE_STRING) {
+        depth++;
+      } else if (token.type === TOKEN.END_TEMPLATE_STRING) {
+        depth--;
+      }
+      if (depth <= 0) {
+        break;
+      }
+    }
+    return offset;
   }
 
   // With "preserve-inline", a block with no newline in it stays on one line.
@@ -443,15 +499,17 @@ function parse(token_stream, options, has_preserved) {
       return false;
     }
     let depth = 0;
-    for (let i = position; i < tokens.length; i++) {
-      if (i > position && tokens[i].newlines) {
+    let offset = 0;
+    for (let token = current; token; token = peek(offset)) {
+      if (offset > 0 && token.newlines) {
         return false;
       }
-      if (tokens[i].type === TOKEN.START_BLOCK) {
+      if (token.type === TOKEN.START_BLOCK) {
         depth++;
-      } else if (tokens[i].type === TOKEN.END_BLOCK && --depth === 0) {
+      } else if (token.type === TOKEN.END_BLOCK && --depth === 0) {
         return true;
       }
+      offset = end_of_template(offset) + 1;
     }
     return false;
   }
@@ -460,7 +518,7 @@ function parse(token_stream, options, has_preserved) {
   function stays_when_expanded() {
     const before = index => position >= index ? tokens[position - index].text : '';
     return before(1) === 'do' || (before(1) === ')' && before(2) === '(' && before(3) === 'function' &&
-      tokens[position + 1].text === '}' && !tokens[position + 1].comments_before);
+      peek(1).text === '}' && !peek(1).comments_before);
   }
 
   // Whether `{` stays on the line, whatever the source had.
@@ -516,6 +574,7 @@ function parse(token_stream, options, has_preserved) {
     }
     in_array = was_in_array;
     if (at_text('}')) {
+      current.ends_operand = is_object;
       close_brace(children);
     }
     if (inline) {
@@ -557,6 +616,44 @@ function parse(token_stream, options, has_preserved) {
     }
     in_array = was_in_array;
     return make_block(kind, children, break_before);
+  }
+
+  // A template string. The code inside it is in the tree like any other code,
+  // but all of it prints as it was.
+  function template(space_before, break_before) {
+    const children = [take(space_before, break_before)];
+    const was_in_template = in_template;
+    in_template = true;
+    while (current.type !== TOKEN.END_TEMPLATE_STRING && current.type !== TOKEN.EOF) {
+      if (current.type === TOKEN.START_TEMPLATE_STRING) { // in broken code
+        children.push(template());
+      } else {
+        children.push(current.text === '${' ? substitution() : take());
+      }
+    }
+    if (current.type === TOKEN.END_TEMPLATE_STRING) {
+      children.push(take());
+    } else if (!was_in_template) { // never closed, so it has everything that is left
+      children.push(make_token(source_text_with_comments(current), 0, false));
+      current.comments_before = null;
+    }
+    in_template = was_in_template;
+    if (!in_template) {
+      children.slice(1).forEach(print_as_is);
+    }
+    return make_block('template', children, break_before);
+  }
+
+  function substitution() {
+    const children = [take()];
+    while (current.type !== TOKEN.END_BLOCK && current.type !== TOKEN.EOF) {
+      const nodes = expression('item');
+      children.push(...(nodes.length ? nodes : [take()]));
+    }
+    if (current.type === TOKEN.END_BLOCK) {
+      children.push(take());
+    }
+    return make_block('substitution', children);
   }
 
   // A flat run of operands and operators. The whole run gets one indent,
@@ -700,7 +797,9 @@ function parse(token_stream, options, has_preserved) {
           // In `a, function() {}` outside brackets, the function gets a new line.
           const starts_line = is_statement && text === 'function' && last === ',' && !options.comma_first;
           const is_tagged = is_operand && text[0] === '`' && !token.newlines && !token.whitespace_before;
-          nodes.push(take(!is_tagged && (!glued || text === 'function'), starts_line ? 'require' : break_before));
+          const spaced = !is_tagged && (!glued || text === 'function');
+          const read = type === TOKEN.START_TEMPLATE_STRING ? template : take;
+          nodes.push(read(spaced, starts_line ? 'require' : break_before));
         }
         if (type === TOKEN.RESERVED && text === 'class' && last !== '.' && !at_text(':')) {
           is_class = true;
@@ -738,7 +837,7 @@ function parse(token_stream, options, has_preserved) {
 
   // Semicolons are optional, so a newline may end a statement.
   function ends_statement(token, previous, is_operand, has_body) {
-    if (at_word('else') || (tokens[position + 1].text === ':' && at_word('default'))) {
+    if (at_word('else') || (at_word('default') && peek(1).text === ':')) {
       return true;
     }
     const on_new_line = token.newlines > 0 || follows_comment_line(token);

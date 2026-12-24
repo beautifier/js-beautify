@@ -19,10 +19,9 @@ const os = require('os');
 const path = require('path');
 const beautify = require('../src/index').js;
 const { layout } = require('../src/core/layout');
-const { create_settings } = require('../src/javascript/layout_beautifier');
+const { create_settings, parse_source } = require('../src/javascript/layout_beautifier');
 const { Options } = require('../src/javascript/options');
 const { Tokenizer } = require('../src/javascript/tokenizer');
-const { parse } = require('../src/javascript/parser');
 
 const files = ['underscore.js', 'underscore-min.js', 'github-min.js'];
 const read = file => fs.readFileSync(path.join(__dirname, '../../test/resources', file), 'utf8');
@@ -116,7 +115,7 @@ function time_file(file, wrap_line_length, seconds) {
     current: () => beautify(source, raw),
     layout: () => beautify(source, with_layout(raw))
   };
-  const names = [...Object.keys(stages), 'tokenize', 'parse', 'fit', 'print'];
+  const names = [...Object.keys(stages), 'tokenize', 'tokenize and parse', 'fit', 'print'];
   const times = Object.fromEntries(names.map(name => [name, []]));
   const start = performance.now();
   for (let round = 0; performance.now() - start < seconds * 1000; round++) {
@@ -131,8 +130,8 @@ function time_file(file, wrap_line_length, seconds) {
     };
     const order = round % 2 ? ['current', 'layout'] : ['layout', 'current'];
     order.forEach(name => record(name, stages[name]));
-    const tokens = record('tokenize', tokenize);
-    const tree = record('parse', () => parse(tokens, options));
+    record('tokenize', tokenize);
+    const tree = record('tokenize and parse', () => parse_source(source, options));
     const result = record('fit', () => layout(tree, settings));
     record('print', () => result.toString());
   }

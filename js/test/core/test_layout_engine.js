@@ -3,6 +3,8 @@
 
 const assert = require('assert');
 const { js } = require('../../src/index');
+const { parse_source } = require('../../src/javascript/layout_beautifier');
+const { Options } = require('../../src/javascript/options');
 
 // Cases that the generated tests do not cover. Those run with this engine too:
 // see node-layout-engine-tests.js.
@@ -58,6 +60,32 @@ describe('layout engine', function() {
       check('switch (a) {\ncase 1:\nb();\n// c\ndefault:\nd();\n}',
         'switch (a) {\n    case 1:\n        b();\n        // c\n    default:\n        d();\n}');
     });
+  });
+
+  describe('template strings', () => {
+    // The kinds of the blocks in a tree, and the text of its tokens.
+    const outline = node => node.children ? [node.kind, ...node.children.map(outline)] : node.text;
+
+    it('are part of the tree, with the code inside them', () => {
+      const inner = ['template.template', ' `', 'c', '`'];
+      const substitution = ['template.substitution', '${', 'f', ['template.call', '(', 'b', ',', inner, ')'], '}'];
+      assert.deepStrictEqual(outline(parse_source('`a ${f(b, `c`)}`', new Options())),
+        ['root', ['statement', ['template', '`', 'a ', substitution, '`']], '']);
+    });
+
+    it('print as they were', () => {
+      check('x=`${f( a,b,()=>{ return  1 } )}  ${ {a:1} /* c */ }`;y=1', 'x = `${f( a,b,()=>{ return  1 } )}  ${ {a:1} /* c */ }`;\ny = 1');
+      check('x=`${[[1],[2]]}${ function(){ if(a) if(b) c; else d } }`', 'x = `${[[1],[2]]}${ function(){ if(a) if(b) c; else d } }`');
+      check('x=`${a // b\n  + c}`', 'x = `${a // b\n  + c}`', { brace_style: 'expand' });
+      check('f(`aaaa ${b, c} dddd`, e)', 'f(\n    `aaaa ${b, c} dddd`,\n    e)', { wrap_line_length: 10 });
+    });
+  });
+
+  it('knows that a "/" after an object divides', () => {
+    check('x={}/2;y=1/3', 'x = {} / 2;\ny = 1 / 3');
+    check('x={a:1}/2;y=1/3', 'x = {\n    a: 1\n} / 2;\ny = 1 / 3');
+    check('x=`${{} / 2}`;y=1', 'x = `${{} / 2}`;\ny = 1');
+    check('if(a){}/2;y=1/.test(b)', 'if (a) {}\n/2;y=1/.test(b)');
   });
 
   it('starts a statement at "!" or "~" on a new line', () => {

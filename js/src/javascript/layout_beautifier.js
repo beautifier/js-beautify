@@ -126,7 +126,9 @@ function create_settings(options, first_indent = '') {
 }
 
 function parse_source(source_text, options) {
-  return parse(new Tokenizer(source_text, options).tokenize(), options, /beautify preserve:start/.test(source_text));
+  const tokenizer = new Tokenizer(source_text, options);
+  tokenizer.start();
+  return parse(tokenizer, options, /beautify preserve:start/.test(source_text));
 }
 
 function beautify(source_text, raw_options) {
