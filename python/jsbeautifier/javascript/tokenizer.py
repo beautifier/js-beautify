@@ -648,6 +648,17 @@ class Tokenizer(BaseTokenizer):
             if input_scan.peek() == "x":
                 matched = input_scan.match(re.compile(r"x([0-9A-Fa-f]{2})"))
             elif input_scan.peek() == "u":
+                # two escapes that are a surrogate pair make one character
+                matched = input_scan.match(
+                    re.compile(
+                        r"u([Dd][89ABab][0-9A-Fa-f]{2})\\u([Dd][C-Fc-f][0-9A-Fa-f]{2})"
+                    )
+                )
+                if matched:
+                    high = int(matched.group(1), 16) - 0xD800
+                    low = int(matched.group(2), 16) - 0xDC00
+                    out += chr(0x10000 + high * 0x400 + low)
+                    continue
                 matched = input_scan.match(re.compile(r"u([0-9A-Fa-f]{4})"))
                 if not matched:
                     matched = input_scan.match(re.compile(r"u\{([0-9A-Fa-f]+)\}"))
@@ -670,6 +681,9 @@ class Tokenizer(BaseTokenizer):
                 return s
             elif escaped >= 0x00 and escaped < 0x20:
                 # leave 0x00...0x1f escaped
+                out += "\\" + matched.group(0)
+            elif escaped >= 0xD800 and escaped <= 0xDFFF:
+                # leave half of a surrogate pair escaped, it cannot be written to a file
                 out += "\\" + matched.group(0)
             elif escaped == 0x2028 or escaped == 0x2029:
                 # leave U+2028 LINE SEPARATOR and U+2029 PARAGRAPH SEPARATOR escaped.
