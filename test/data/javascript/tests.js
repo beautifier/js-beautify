@@ -609,6 +609,71 @@ exports.test_data = {
         }
       ]
     }, {
+      name: "Getters and setters with computed names - (#1710)",
+      description: "Ensure there is a space between get or set and the computed name",
+      tests: [{
+          comment: 'Issue #1710 - in a class',
+          input: [
+            'class Test {',
+            '    get[name]() {}',
+            '    set[name](value) {}',
+            '    get ["my name"]() {}',
+            '    set ["my name"](value) {}',
+            '    get myName() {}',
+            '    set myName(value) {}',
+            '}'
+          ],
+          output: [
+            'class Test {',
+            '    get [name]() {}',
+            '    set [name](value) {}',
+            '    get ["my name"]() {}',
+            '    set ["my name"](value) {}',
+            '    get myName() {}',
+            '    set myName(value) {}',
+            '}'
+          ]
+        },
+        {
+          comment: 'after other members and modifiers',
+          unchanged: [
+            'export default class extends foo.bar(Baz, {}) {',
+            '    a = b',
+            '    get [c]() {}',
+            '    static get [d]() {}',
+            '    e = 1;',
+            '    @f() set [g](h) {}',
+            '}'
+          ]
+        },
+        {
+          comment: 'in an object',
+          unchanged: [
+            'a = {',
+            '    get [b]() {},',
+            '    set [b](c) {}',
+            '}'
+          ]
+        },
+        {
+          comment: 'variables and properties named get or set',
+          unchanged: [
+            'class A extends b(function() {',
+            '    get[c](d);',
+            '}) {',
+            '    e = get[f];',
+            '    g = h.set[i];',
+            '    j = k + get[l];',
+            '    m() {',
+            '        get[n]();',
+            '        this.set[o]();',
+            '    }',
+            '}',
+            'set[p] = q'
+          ]
+        }
+      ]
+    }, {
       name: "End With Newline",
       description: "",
       matrix: [{

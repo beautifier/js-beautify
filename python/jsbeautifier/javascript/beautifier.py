@@ -170,6 +170,45 @@ def is_qml_property_declaration(token):
     )
 
 
+# True for the "{" of a class: class A<T> extends b(C) implements D {
+def is_start_of_class_body(token):
+    if token is None or token.text != "{":
+        return False
+
+    token = token.previous
+    while token.type in [
+        TOKEN.WORD,
+        TOKEN.RESERVED,
+        TOKEN.DOT,
+        TOKEN.COMMA,
+        TOKEN.OPERATOR,
+        TOKEN.END_EXPR,
+    ]:
+        if reserved_word(token, "class"):
+            return True
+        token = (token.opened or token).previous
+    return False
+
+
+# True for the `get` and `set` in class A { get [b]() {} static set [b](c) {} },
+# but not for a variable with that name: class A { b = get[c] }
+def is_class_accessor(token):
+    return (
+        token.text in ["get", "set"]
+        and is_start_of_class_body(token.parent)
+        and token.previous.type
+        in [
+            TOKEN.START_BLOCK,
+            TOKEN.END_BLOCK,
+            TOKEN.SEMICOLON,
+            TOKEN.WORD,
+            TOKEN.END_EXPR,
+            TOKEN.STRING,
+            TOKEN.END_TEMPLATE_STRING,
+        ]
+    )
+
+
 _special_word_set = frozenset(
     [
         "case",
@@ -589,7 +628,9 @@ class Beautifier:
                 self._flags.last_token.type == TOKEN.WORD
                 or self._flags.last_token.text == ")"
             ):
-                if reserved_array(self._flags.last_token, Tokenizer.line_starters):
+                if reserved_array(
+                    self._flags.last_token, Tokenizer.line_starters
+                ) or is_class_accessor(self._flags.last_token):
                     self._output.space_before_token = True
                 self.print_token(current_token)
                 self.set_mode(next_mode)
