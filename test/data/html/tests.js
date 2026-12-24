@@ -4333,6 +4333,232 @@ exports.test_data = {
       ]
     }]
   }, {
+    name: "Handlebars inverse shorthand",
+    description: "{{^}} is formatted like {{else}}",
+    template: "^^^ $$$",
+    tests: [{
+      comment: "{{^}} is shorthand for {{else}}",
+      input: [
+        '{{#if a}}',
+        '1',
+        '{{^}}',
+        '2',
+        '{{/if}}',
+        '<p>y</p>'
+      ],
+      output: [
+        '{{#if a}}',
+        '    1',
+        '{{^}}',
+        '    2',
+        '{{/if}}',
+        '<p>y</p>'
+      ]
+    }, {
+      input: [
+        '{{#unless a}}',
+        '1',
+        '{{^}}',
+        '2',
+        '{{/unless}}',
+        '<p>y</p>'
+      ],
+      output: [
+        '{{#unless a}}',
+        '    1',
+        '{{^}}',
+        '    2',
+        '{{/unless}}',
+        '<p>y</p>'
+      ]
+    }, {
+      input: [
+        '{{#each a}}',
+        '1',
+        '{{^}}',
+        '2',
+        '{{/each}}',
+        '<p>y</p>'
+      ],
+      output: [
+        '{{#each a}}',
+        '    1',
+        '{{^}}',
+        '    2',
+        '{{/each}}',
+        '<p>y</p>'
+      ]
+    }, {
+      comment: "in a custom block, {{^}} is indented like {{else}}",
+      input: [
+        '{{#foo a}}',
+        '1',
+        '{{^}}',
+        '2',
+        '{{/foo}}'
+      ],
+      output: [
+        '{{#foo a}}',
+        '    1',
+        '    {{^}}',
+        '        2',
+        '{{/foo}}'
+      ]
+    }, {
+      input: [
+        '{{#if a}}',
+        '1',
+        '{{~^}}',
+        '2',
+        '{{/if}}',
+        '<p>y</p>'
+      ],
+      output: [
+        '{{#if a}}',
+        '    1',
+        '{{~^}}',
+        '    2',
+        '{{/if}}',
+        '<p>y</p>'
+      ]
+    }, {
+      input: [
+        '{{#if a}}',
+        '1',
+        '{{^~}}',
+        '2',
+        '{{/if}}',
+        '<p>y</p>'
+      ],
+      output: [
+        '{{#if a}}',
+        '    1',
+        '{{^~}}',
+        '    2',
+        '{{/if}}',
+        '<p>y</p>'
+      ]
+    }, {
+      input: [
+        '{{#if a}}',
+        '1',
+        '{{~^~}}',
+        '2',
+        '{{/if}}',
+        '<p>y</p>'
+      ],
+      output: [
+        '{{#if a}}',
+        '    1',
+        '{{~^~}}',
+        '    2',
+        '{{/if}}',
+        '<p>y</p>'
+      ]
+    }, {
+      input: [
+        '{{#if a}}',
+        '1',
+        '{{^ }}',
+        '2',
+        '{{/if}}',
+        '<p>y</p>'
+      ],
+      output: [
+        '{{#if a}}',
+        '    1',
+        '{{^ }}',
+        '    2',
+        '{{/if}}',
+        '<p>y</p>'
+      ]
+    }, {
+      input: [
+        '{{#if a}}',
+        '1',
+        '{{~^ ~}}',
+        '2',
+        '{{/if}}',
+        '<p>y</p>'
+      ],
+      output: [
+        '{{#if a}}',
+        '    1',
+        '{{~^ ~}}',
+        '    2',
+        '{{/if}}',
+        '<p>y</p>'
+      ]
+    }, {
+      comment: "nested blocks",
+      input: [
+        '{{#if a}}',
+        '{{#each b}}',
+        '1',
+        '{{^}}',
+        '2',
+        '{{/each}}',
+        '{{^}}',
+        '3',
+        '{{/if}}'
+      ],
+      output: [
+        '{{#if a}}',
+        '    {{#each b}}',
+        '        1',
+        '    {{^}}',
+        '        2',
+        '    {{/each}}',
+        '{{^}}',
+        '    3',
+        '{{/if}}'
+      ]
+    }, {
+      unchanged: [
+        '{{#if a}}1{{^}}2{{/if}}',
+        '<p>y</p>'
+      ]
+    }, {
+      comment: "inside attributes",
+      unchanged: [
+        '<div class="{{#if a}}b{{^}}c{{/if}}" {{#if d}}e{{^}}f{{/if}}></div>'
+      ]
+    }, {
+      comment: "an inverse block is still a block",
+      input: [
+        '{{^foo}}',
+        '1',
+        '{{/foo}}',
+        '{{^ foo}}',
+        '2',
+        '{{/foo}}'
+      ],
+      output: [
+        '{{^foo}}',
+        '    1',
+        '{{/foo}}',
+        '{{^ foo}}',
+        '    2',
+        '{{/foo}}'
+      ]
+    }]
+  }, {
+    name: "Handlebars inverse shorthand with indent_handlebars off",
+    description: "Block tags are not indented",
+    template: "^^^ $$$",
+    options: [
+      { name: "indent_handlebars", value: "false" }
+    ],
+    tests: [{
+      unchanged: [
+        '{{#if a}}',
+        '1',
+        '{{^}}',
+        '2',
+        '{{/if}}'
+      ]
+    }]
+  }, {
     name: "Corrects Partial Behavior Involving Whitespace",
     description: "Handles partials that do not have a space before the tag",
     template: "^^^ $$$",
