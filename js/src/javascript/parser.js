@@ -8,6 +8,7 @@
 
 'use strict';
 
+const { make_block, make_token } = require('../core/layout_nodes');
 const { TOKEN } = require('./tokenizer');
 const { Expression } = require('./parser_expression');
 const {
@@ -15,9 +16,7 @@ const {
   convert_comments,
   follows_newline,
   is_word,
-  make_block,
   make_source_token,
-  make_token,
   merge_preserved,
   print_as_is,
   source_indent

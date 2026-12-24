@@ -9,15 +9,15 @@
 
 'use strict';
 
+const { make_block, make_token } = require('../core/layout_nodes');
 const { TOKEN } = require('./tokenizer');
 const { get_custom_beautifier_name } = require('./beautifier');
 
-function make_block(kind, children, break_before) {
-  return { kind, children, breakInside: undefined, breakBefore: break_before, breakAfter: undefined };
-}
-
-function make_token(text, space_before, newlines, break_before, role) {
-  return { text, role, kind: undefined, spaceBefore: space_before, newlinesBefore: newlines, commentsBefore: undefined, breakBefore: break_before, breakAfter: undefined, sourceIndent: undefined };
+function make_part(text, space_before, newlines, break_before, role) {
+  const part = make_token(text, newlines, space_before);
+  part.breakBefore = break_before;
+  part.role = role;
+  return part;
 }
 
 function has_space(token) {
@@ -32,138 +32,182 @@ function first_token(node) {
   return node.children ? first_token(node.children[0]) : node;
 }
 
-// `languages.javascript(text)` returns { nodes, comments }: the statements, and
-// the comments left over after them.
-function parse(token_stream, options, languages) {
-  let current = token_stream.next();
+// `div` for both `<div` and `</div`. Nothing for templating tags.
+function tag_name(token) {
+  return token.type === TOKEN.TAG_OPEN && token.text[0] === '<' ? token.text.replace(/^<\/?/, '').toLowerCase() : '';
+}
 
-  function advance() {
-    const token = current;
-    current = token_stream.next();
+function is_closing_tag(token) {
+  return token.type === TOKEN.TAG_OPEN && token.text.startsWith('</');
+}
+
+// Breaking a line where there was no space would add one to the page. That
+// only does no harm next to a block element.
+function break_before(token, beside_block) {
+  return beside_block || has_space(token) ? undefined : 'forbid';
+}
+
+class Parser {
+  constructor(token_stream, options, languages) {
+    this.token_stream = token_stream;
+    this.options = options;
+    this.languages = languages;
+    this.current = token_stream.next();
+  }
+
+  advance() {
+    const token = this.current;
+    this.current = this.token_stream.next();
     return token;
   }
 
-  // `div` for both `<div` and `</div`. Nothing for templating tags.
-  function tag_name(token) {
-    return token.type === TOKEN.TAG_OPEN && token.text[0] === '<' ? token.text.replace(/^<\/?/, '').toLowerCase() : '';
+  at_end() {
+    return this.current.type === TOKEN.EOF;
   }
 
-  function is_closing_tag(token) {
-    return token.type === TOKEN.TAG_OPEN && token.text.startsWith('</');
+  at_closing_tag_of(names) {
+    return is_closing_tag(this.current) && names.includes(tag_name(this.current));
+  }
+
+  root() {
+    const children = this.content([], true);
+    children.push(make_part('', false, 0, undefined, 'close')); // the end of the input
+    return make_block('root', children);
   }
 
   // Custom elements are inline unless the options say otherwise.
-  function is_inline(name) {
-    return !name || options.inline.includes(name) || (options.inline_custom_elements && name.includes('-'));
+  is_inline(name) {
+    return !name || this.options.inline.includes(name) || (this.options.inline_custom_elements && name.includes('-'));
   }
 
-  // The attributes of a tag and its `>`, after its first token.
-  function rest_of_tag(open) {
-    const parts = [];
-    let joins = false;
-    while (current !== open.closed && current.type !== TOKEN.EOF) {
-      const token = advance();
-      if (joins || token.type === TOKEN.EQUALS) {
-        parts[parts.length - 1].text += token.text;
-      } else {
-        parts.push(make_token(token.text, true, token.newlines));
-      }
-      joins = token.type === TOKEN.EQUALS;
-    }
-    if (current === open.closed) {
-      parts.push(make_token(advance().text, open.closed.text === '/>', 0, 'forbid'));
-    }
-    return parts;
+  starts_block_element(token) {
+    return token.type === TOKEN.TAG_OPEN && !is_closing_tag(token) && !this.is_inline(tag_name(token));
   }
 
-  // `</div>` as one token.
-  function closing_tag(space_before, break_before, role) {
-    const open = advance();
-    const text = [open, ...rest_of_tag(open)].map(token => token.text).join('');
-    return make_token(text, space_before, open.newlines, break_before, role);
-  }
-
-  // Breaking a line where there was no space would add one to the page. That
-  // only does no harm next to a block element.
-  function break_before(token, beside_block) {
-    return beside_block || has_space(token) ? undefined : 'forbid';
+  // Whether the text of an element stays as it is, or is in another language.
+  is_raw(name) {
+    return name === 'script' || name === 'style' ||
+      this.options.content_unformatted.includes(name) || this.options.unformatted.includes(name);
   }
 
   // Everything up to the closing tag of an element that is open.
-  function content(open_names, is_block) {
+  content(open_names, is_block) {
     const nodes = [];
     let beside_block = is_block; // whether the last thing was a block's edge
-    while (current.type !== TOKEN.EOF && !(is_closing_tag(current) && open_names.includes(tag_name(current)))) {
-      const token = current;
+    while (!this.at_end() && !this.at_closing_tag_of(open_names)) {
+      const token = this.current;
+      const is_block_element = this.starts_block_element(token);
       const space = has_space(token) && !(is_block && !nodes.length);
-      const is_block_element = token.type === TOKEN.TAG_OPEN && !is_closing_tag(token) && !is_inline(tag_name(token));
-      const allowed = break_before(token, beside_block || is_block_element);
-      if (is_closing_tag(token)) {
-        nodes.push(closing_tag(space, allowed)); // a stray one
-      } else if (token.type === TOKEN.TAG_OPEN) {
-        nodes.push(element(space, allowed, open_names));
-      } else {
-        nodes.push(make_token(advance().text, space, token.newlines, allowed));
-      }
+      nodes.push(this.node(space, break_before(token, beside_block || is_block_element), open_names));
       beside_block = is_block_element;
     }
     return nodes;
   }
 
-  function element(space_before, allowed, open_names) {
-    const open = advance();
+  // An element or a piece of text.
+  node(space_before, allowed, open_names) {
+    if (is_closing_tag(this.current)) {
+      return this.closing_tag(space_before, allowed); // a stray one
+    }
+    if (this.current.type === TOKEN.TAG_OPEN) {
+      return this.element(space_before, allowed, open_names);
+    }
+    const { text, newlines } = this.advance();
+    return make_part(text, space_before, newlines, allowed);
+  }
+
+  element(space_before, allowed, open_names) {
+    const open = this.advance();
     const name = tag_name(open);
-    const is_block = !is_inline(name);
+    const is_block = !this.is_inline(name);
     const kind = is_block ? 'html.block' : 'html.inline';
-    const tag = make_block(is_block ? 'html.blockTag' : 'html.tag',[make_token(open.text, space_before, open.newlines), ...rest_of_tag(open)]);
-    const is_empty = !name || !open.closed || open.closed.text === '/>' || options.void_elements.includes(name);
-    if (is_empty) {
+    const tag = make_block(is_block ? 'html.blockTag' : 'html.tag', [make_part(open.text, space_before, open.newlines), ...this.rest_of_tag(open)]);
+    if (this.is_empty(open, name)) {
       return make_block(kind, [tag], allowed);
     }
-    if (name === 'script' || name === 'style' || options.content_unformatted.includes(name) || options.unformatted.includes(name)) {
-      return raw_element(open, name, tag, kind, allowed);
+    if (this.is_raw(name)) {
+      return this.raw_element(open, tag, kind, allowed);
     }
-    const children = [tag, ...content([...open_names, name], is_block)];
-    if (tag_name(current) === name) {
-      const space = has_space(current) && !is_block;
-      children.push(closing_tag(space, break_before(current, is_block), 'close'));
+    const children = [tag, ...this.content([...open_names, name], is_block)];
+    if (tag_name(this.current) === name) {
+      children.push(this.closing_tag(has_space(this.current) && !is_block, break_before(this.current, is_block), 'close'));
     }
     return make_block(kind, children, allowed);
   }
 
+  // Whether an element is over at the end of its first tag.
+  is_empty(open, name) {
+    return !name || !open.closed || open.closed.text === '/>' || this.options.void_elements.includes(name);
+  }
+
+  // The attributes of a tag and its `>`, after its first token.
+  rest_of_tag(open) {
+    const parts = [];
+    let joins = false;
+    while (this.current !== open.closed && !this.at_end()) {
+      const token = this.advance();
+      const is_equals = token.type === TOKEN.EQUALS;
+      if (joins || is_equals) {
+        parts[parts.length - 1].text += token.text;
+      } else {
+        parts.push(make_part(token.text, true, token.newlines));
+      }
+      joins = is_equals;
+    }
+    if (this.current === open.closed) {
+      parts.push(make_part(this.advance().text, open.closed.text === '/>', 0, 'forbid'));
+    }
+    return parts;
+  }
+
+  // `</div>` as one token.
+  closing_tag(space_before, allowed, role) {
+    const open = this.advance();
+    const text = [open, ...this.rest_of_tag(open)].map(token => token.text).join('');
+    return make_part(text, space_before, open.newlines, allowed, role);
+  }
+
   // An element whose text is not HTML. The tokenizer finds where it ends, so
   // another language can read the text on its own.
-  function raw_element(open, name, tag, kind, allowed) {
-    const start = current;
-    let text = '';
-    while (current.type !== TOKEN.EOF && !(is_closing_tag(current) && tag_name(current) === name)) {
-      text += whitespace(current) + current.text;
-      advance();
-    }
-    const is_closed = current.type !== TOKEN.EOF;
-    const language = name === 'script' ? languages[get_custom_beautifier_name(name, open)] : undefined;
+  raw_element(open, tag, kind, allowed) {
+    const start = this.current;
+    const text = this.raw_text(tag_name(open));
     // More than one token means that there are templating tags at the start.
-    const is_code = start.next === current && !start.text.startsWith('<!');
-    if (language && text && is_closed && is_code) {
-      return embedded(language(start.text), tag, allowed);
-    }
-    if (is_closed) {
-      text += whitespace(current);
+    const is_whole = !this.at_end() && start.next === this.current;
+    const language = is_whole && this.language_of(open, start);
+    if (language) {
+      return this.embedded(language(start.text), tag, allowed);
     }
     const children = [tag];
     if (text) {
-      children.push(make_token(text, false, 0));
+      children.push(make_part(text, false, 0));
     }
-    if (is_closed) {
-      children.push(closing_tag(false, undefined, 'close'));
+    if (!this.at_end()) {
+      children.push(this.closing_tag(false, undefined, 'close'));
     }
     const block = make_block(kind, children, allowed);
     block.breakInside = 'forbid';
     return block;
   }
 
-  function embedded({ nodes, comments }, tag, allowed) {
-    const close = closing_tag(false, undefined, 'close');
+  // The source up to the closing tag, or to the end if there is none.
+  raw_text(name) {
+    let text = '';
+    while (!this.at_end() && !this.at_closing_tag_of([name])) {
+      text += whitespace(this.current) + this.current.text;
+      this.advance();
+    }
+    return this.at_end() ? text : text + whitespace(this.current);
+  }
+
+  // What reads the text of an element, if anything can.
+  language_of(open, content) {
+    const name = tag_name(open);
+    return name === 'script' && !content.text.startsWith('<!') && this.languages[get_custom_beautifier_name(name, open)];
+  }
+
+  embedded({ nodes, comments }, tag, allowed) {
+    const close = this.closing_tag(false, undefined, 'close');
     close.commentsBefore = comments;
     const children = [tag, close];
     if (nodes.length) {
@@ -176,10 +220,12 @@ function parse(token_stream, options, languages) {
     }
     return make_block('html.embedded', children, allowed);
   }
+}
 
-  const children = content([], true);
-  children.push(make_token('', false, 0, undefined, 'close')); // the end of the input
-  return make_block('root', children);
+// `languages.javascript(text)` returns { nodes, comments }: the statements, and
+// the comments left over after them.
+function parse(token_stream, options, languages) {
+  return new Parser(token_stream, options, languages).root();
 }
 
 module.exports.parse = parse;

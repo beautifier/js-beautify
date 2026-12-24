@@ -18,6 +18,10 @@ describe('html layout', function() {
         '<div>\n    <p>Hello <b>big</b> world</p>\n    <script>\n        if (a) {\n            b();\n        }\n    </script>\n</div>');
     });
 
+    it('line up their statements', () => {
+      check('<script>a;\nb;</script>', '<script>\n    a;\n    b;\n</script>');
+    });
+
     it('wrap at the width of the page', () => {
       check('<div><script>total = add(first, second, third);</script></div>',
         '<div>\n    <script>\n        total = add(first,\n            second, third);\n    </script>\n</div>', { wrap_line_length: 32 });
@@ -67,6 +71,26 @@ describe('html layout', function() {
         '<ul>\n    <li>one</li>\n    <li>two <a href="#" id=x>y</a>.</li>\n</ul>\n\n<input type="text" disabled><br />');
     });
 
+    it('keep line breaks, and as many blank lines as the options allow', () => {
+      check('one\n<b>two</b>\nthree', 'one\n<b>two</b>\nthree');
+      check('a\n\n\n\n<b>c</b>', 'a\n\n<b>c</b>', { max_preserve_newlines: 2 });
+      check('a\n\n\n\n<b>c</b>', 'a\n<b>c</b>', { max_preserve_newlines: 1 });
+    });
+
+    it('are on more lines if an inline element in them is', () => {
+      check('<p>a <b>one <div>x</div> two</b> c</p>',
+        '<p>\n    a <b>one\n        <div>x</div>\n        two</b> c\n</p>');
+    });
+
+    it('keep templating tags, without indenting them', () => {
+      check('<p>a{{#if b}}c{{/if}}d</p>', '<p>a{{#if b}}c{{/if}}d</p>');
+      check('{{#if b}}<div>c</div>{{/if}}', '{{#if b}}\n<div>c</div>\n{{/if}}');
+    });
+
+    it('end an element that closes itself', () => {
+      check('<p a="b"/>c', '<p a="b" />\nc');
+    });
+
     it('survive missing and stray closing tags', () => {
       check('<div><b>a</div>', '<div><b>a</div>');
       check('a</b> c<div', 'a</b> c\n<div');
@@ -74,6 +98,7 @@ describe('html layout', function() {
 
     it('leave preformatted text alone', () => {
       check('<div><pre>\n a\n   b </pre></div>', '<div>\n    <pre>\n a\n   b </pre>\n</div>');
+      check('<p>a<textarea>b</textarea>d</p>', '<p>a<textarea>b</textarea>d</p>');
     });
   });
 });

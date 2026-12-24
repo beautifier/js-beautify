@@ -1,25 +1,16 @@
 /*jshint esversion: 11, node: true */
 
-// Makes the tokens and blocks of the tree that parser.js builds, and the
-// comments that belong to the tokens.
+// Turns the comments and source text of the tokenizer's tokens into parts of the
+// tree that parser.js builds.
 
 'use strict';
 
 const { Token } = require('../core/token');
 const { TokenStream } = require('../core/tokenstream');
+const { make_token } = require('../core/layout_nodes');
 const { TOKEN } = require('./tokenizer');
 
 const no_comments = { comments: undefined, swallowed: 0 };
-
-// Blocks and tokens always get the same properties in the same order, which
-// keeps them fast to read.
-function make_block(kind, children, break_before) {
-  return { kind, children, breakInside: undefined, breakBefore: break_before, breakAfter: undefined };
-}
-
-function make_token(text, newlines, space_before = true) {
-  return { text, role: undefined, kind: undefined, spaceBefore: space_before, newlinesBefore: newlines, commentsBefore: undefined, breakBefore: undefined, breakAfter: undefined, sourceIndent: undefined };
-}
 
 function is_word(token) {
   return token.type === TOKEN.WORD || token.type === TOKEN.RESERVED;
@@ -174,9 +165,7 @@ module.exports = {
   follows_newline,
   is_on_new_line,
   is_word,
-  make_block,
   make_source_token,
-  make_token,
   merge_preserved,
   print_as_is,
   source_indent
