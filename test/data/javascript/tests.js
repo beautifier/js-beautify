@@ -342,6 +342,49 @@ exports.test_data = {
         output: 'x = "A\\\\uD83D\\\\UDE00";'
       }]
     }, {
+      name: "Objects on separate lines of an array",
+      description: "The line break between the objects is preserved",
+      tests: [{
+        input: [
+          'a = [',
+          '    { b: 1 },',
+          '    { b: 2 }',
+          '];'
+        ],
+        output: [
+          'a = [{',
+          '        b: 1',
+          '    },',
+          '    {',
+          '        b: 2',
+          '    }',
+          '];'
+        ]
+      }, {
+        comment: "empty objects",
+        input: [
+          'a = [',
+          '    {},',
+          '    {}',
+          '];'
+        ],
+        output: [
+          'a = [{},',
+          '    {}',
+          '];'
+        ]
+      }, {
+        comment: "objects on the same line stay together",
+        input: 'a = [{ b: 1 }, { b: 2 }];',
+        output: [
+          'a = [{',
+          '    b: 1',
+          '}, {',
+          '    b: 2',
+          '}];'
+        ]
+      }]
+    }, {
       name: "Line and paragraph separators in strings",
       description: "Since ES2019, U+2028 and U+2029 may appear unescaped in string literals. They are part of the string value, not line breaks, and not the file's line ending",
       tests: [{
