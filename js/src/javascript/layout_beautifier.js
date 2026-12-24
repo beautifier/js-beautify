@@ -125,6 +125,10 @@ function create_settings(options, first_indent = '') {
   };
 }
 
+function parse_source(source_text, options) {
+  return parse(new Tokenizer(source_text, options).tokenize(), options, /beautify preserve:start/.test(source_text));
+}
+
 function beautify(source_text, raw_options) {
   source_text = source_text || '';
   const options = new Options(raw_options);
@@ -138,7 +142,7 @@ function beautify(source_text, raw_options) {
     const first = source_text.match(/\r\n|[\n\r\u2028\u2029]/);
     eol = first ? first[0] : '\n';
   }
-  const tree = parse(new Tokenizer(source_text, options).tokenize(), options, /beautify preserve:start/.test(source_text));
+  const tree = parse_source(source_text, options);
   let output = layout(tree, create_settings(options, source_text.match(/^[\t ]*/)[0])).toString();
   if (options.end_with_newline) {
     output += '\n';
@@ -147,5 +151,6 @@ function beautify(source_text, raw_options) {
 }
 
 module.exports.beautify = beautify;
-module.exports.create_settings = create_settings;
+module.exports.parse_source = parse_source;
+module.exports.create_settings= create_settings;
 module.exports.check_supported = check_supported;

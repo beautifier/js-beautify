@@ -927,3 +927,4 @@ Beautifier.prototype._do_optional_end_element = function(parser_token) {
 };
 
 module.exports.Beautifier = Beautifier;
+module.exports.get_custom_beautifier_name = get_custom_beautifier_name;
