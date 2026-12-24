@@ -498,7 +498,7 @@ Tokenizer.prototype._read_xml = function(c, previous_token) {
   return null;
 };
 
-function unescape_string(s) {
+function unescape_string(s, delimiter) {
   // You think that a regex would work for this
   // return s.replace(/\\x([0-9a-f]{2})/gi, function(match, val) {
   //         return String.fromCharCode(parseInt(val, 16));
@@ -506,6 +506,9 @@ function unescape_string(s) {
   // However, dealing with '\xff', '\\xff', '\\\xff' makes this more fun.
   var out = '',
     escaped = 0;
+
+  // quotes and backslash, and the characters that can end the text of a template string
+  var keep_escaped = delimiter === '`' ? '"\'\\`${' : '"\'\\';
 
   var input_scan = new InputScanner(s);
   var matched = null;
@@ -524,6 +527,12 @@ function unescape_string(s) {
       if (input_scan.peek() === 'x') {
         matched = input_scan.match(/x([0-9A-Fa-f]{2})/g);
       } else if (input_scan.peek() === 'u') {
+        // two escapes that are a surrogate pair make one character
+        matched = input_scan.match(/u([Dd][89ABab][0-9A-Fa-f]{2})\\u([Dd][C-Fc-f][0-9A-Fa-f]{2})/g);
+        if (matched) {
+          out += String.fromCharCode(parseInt(matched[1], 16), parseInt(matched[2], 16));
+          continue;
+        }
         matched = input_scan.match(/u([0-9A-Fa-f]{4})/g);
         if (!matched) {
           matched = input_scan.match(/u\{([0-9A-Fa-f]+)\}/g);
@@ -551,6 +560,9 @@ function unescape_string(s) {
       } else if (escaped >= 0x00 && escaped < 0x20) {
         // leave 0x00...0x1f escaped
         out += '\\' + matched[0];
+      } else if (escaped >= 0xd800 && escaped <= 0xdfff) {
+        // leave half of a surrogate pair escaped, it cannot be written to a file
+        out += '\\' + matched[0];
       } else if (escaped === 0x2028 || escaped === 0x2029) {
         // leave U+2028 LINE SEPARATOR and U+2029 PARAGRAPH SEPARATOR escaped.
         // They are line terminators, and a raw one inside a string literal is
@@ -559,11 +571,10 @@ function unescape_string(s) {
       } else if (escaped > 0x10FFFF) {
         // If the escape sequence is out of bounds, keep the original sequence and continue conversion
         out += '\\' + matched[0];
-      } else if (escaped === 0x22 || escaped === 0x27 || escaped === 0x5c) {
-        // single-quote, apostrophe, backslash - escape these
-        out += '\\' + String.fromCharCode(escaped);
+      } else if (keep_escaped.indexOf(String.fromCodePoint(escaped)) !== -1) {
+        out += '\\' + String.fromCodePoint(escaped);
       } else {
-        out += String.fromCharCode(escaped);
+        out += String.fromCodePoint(escaped);
       }
     }
   }
@@ -608,7 +619,7 @@ Tokenizer.prototype._read_string_text = function(delimiter) {
   }
 
   if (has_char_escapes && this._options.unescape_strings) {
-    resulting_string = unescape_string(resulting_string);
+    resulting_string = unescape_string(resulting_string, delimiter);
   }
   return resulting_string.replace(all_string_line_breaks, '\n');
 };

@@ -127,8 +127,15 @@ describe('unpackers (safe static deobfuscation)', function() {
         unpk1 + ';\nfoo(bar(1));\n' + unpk2 + '\nalert(g(2));');
     });
 
-    it('ignores text before the string table when replacing strings', function() {
-      assert.strictEqual(P_A_C_K_E_R._replacestrings('xx var _a=["b"];_a[0]'), '"b"');
+    it('keeps the code before a string table when replacing strings', function() {
+      function packed(payload) {
+        return "eval(function(p,a,c,k,e){return p}('" + payload + "',62,1,''.split('|'),0,{}))";
+      }
+      assert.strictEqual(P_A_C_K_E_R.unpack(packed('x();var _s=["b","c"];d(_s[0],_s[1])')), 'x();d("b","c")');
+      // The code before the table can use it too.
+      assert.strictEqual(P_A_C_K_E_R.unpack(packed('function f(){d(_s[0])}var _s=["long","c"];f(_s[1])')), 'function f(){d("long")}f("c")');
+      // An index past the end of the table is kept as it is.
+      assert.strictEqual(P_A_C_K_E_R.unpack(packed('var _s=["b","c"];d(_s[1],_s[2])')), 'd("c",_s[2])');
     });
 
     describe('adversarial input', function() {

@@ -167,6 +167,55 @@ exports.test_data = {
         output: 'var a = [!x]'
       }]
     }, {
+      name: "Preserve statement boundaries before bitwise not",
+      description: "Issue #1896",
+      matrix: [{
+        options: [{ name: "preserve_newlines", value: "true" }]
+      }, {
+        options: [{ name: "preserve_newlines", value: "false" }]
+      }],
+      tests: [{
+        input: 'if (a) {\nvar b = c.indexOf(d)\n~b ? e() : f()\n~b ? g() : h()\nif (~i) j()\n}',
+        output: 'if (a) {\n    var b = c.indexOf(d)\n    ~b ? e() : f()\n    ~b ? g() : h()\n    if (~i) j()\n}'
+      }, {
+        unchanged: 'a\n~b'
+      }, {
+        unchanged: 'a()\n~b'
+      }, {
+        unchanged: 'a++\n~b'
+      }, {
+        input: 'var a = 1\n/* note */~b',
+        output: 'var a = 1\n/* note */\n~b'
+      }, {
+        input: 'switch (a) {\ncase 1:\n~b\n~c\n}',
+        output: 'switch (a) {\n    case 1:\n        ~b\n        ~c\n}'
+      }, {
+        input: 'function f() { return\n~x; }',
+        output: 'function f() {\n    return\n    ~x;\n}'
+      }, {
+        input: 'function f() { if (true) return\n~x; }',
+        output: 'function f() {\n    if (true) return\n    ~x;\n}'
+      }, {
+        unchanged: 'return ~x'
+      }, {
+        unchanged: 'x = ~y'
+      }, {
+        unchanged: 'for (; ~x; ~y) {}'
+      }]
+    }, {
+      name: "Bitwise not inside arrays without preserved newlines",
+      options: [{ name: "preserve_newlines", value: "false" }],
+      tests: [{
+        input: '[\n~x]',
+        output: '[~x]'
+      }, {
+        input: '[x,\n~y]',
+        output: '[x, ~y]'
+      }, {
+        input: 'var a = [\n~x]',
+        output: 'var a = [~x]'
+      }]
+    }, {
       name: "Unicode Support",
       description: "",
       tests: [{
@@ -266,6 +315,91 @@ exports.test_data = {
       tests: [{
         comment: 'Issue #2141: unescape_strings must not unescape \\\\u2028/\\\\u2029, which would put a raw line terminator inside the string',
         unchanged: 'i.exports = "\\\\t\\\\n\\\\x0B\\\\f\\\\r \\\\u2028\\\\u2029"'
+      }, {
+        comment: 'characters above U+FFFF, including one that ends in the code of a quote',
+        fragment: true,
+        input: 'x = "\\\\u{1F600}\\\\u{1D4AA}\\\\u{10022}\\\\u{10FFFF}";',
+        output: "x = \"' + unicode_char(0x1F600) + '' + unicode_char(0x1D4AA) + '' + unicode_char(0x10022) + '' + unicode_char(0x10FFFF) + '\";"
+      }, {
+        comment: 'a surrogate pair is one character',
+        fragment: true,
+        input: 'x = "\\\\uD83D\\\\uDE00\\\\ud800\\\\udc00\\\\uDBFF\\\\uDFFF";',
+        output: "x = \"' + unicode_char(0x1F600) + '' + unicode_char(0x10000) + '' + unicode_char(0x10FFFF) + '\";"
+      }, {
+        comment: 'half of a surrogate pair is not a character, and cannot be written to a file',
+        fragment: true,
+        input: 'x = "\\\\x41\\\\uD83D \\\\uDE00\\\\uD83D\\\\x42\\\\u{D83D}\\\\uD7FF\\\\uE000";',
+        output: "x = \"A\\\\uD83D \\\\uDE00\\\\uD83DB\\\\u{D83D}' + unicode_char(0xD7FF) + '' + unicode_char(0xE000) + '\";"
+      }, {
+        comment: 'the first and last halves, and two halves of the same kind',
+        fragment: true,
+        input: 'x = "\\\\x41\\\\uDC00\\\\uDC00\\\\uDFFF\\\\uDBFF\\\\uDBFF\\\\uD800";',
+        output: 'x = "A\\\\uDC00\\\\uDC00\\\\uDFFF\\\\uDBFF\\\\uDBFF\\\\uD800";'
+      }, {
+        comment: 'an uppercase U does not start an escape',
+        fragment: true,
+        input: 'x = "\\\\x41\\\\uD83D\\\\UDE00";',
+        output: 'x = "A\\\\uD83D\\\\UDE00";'
+      }]
+    }, {
+      name: "Objects on separate lines of an array",
+      description: "The line break between the objects is preserved",
+      tests: [{
+        input: [
+          'a = [',
+          '    { b: 1 },',
+          '    { b: 2 }',
+          '];'
+        ],
+        output: [
+          'a = [{',
+          '        b: 1',
+          '    },',
+          '    {',
+          '        b: 2',
+          '    }',
+          '];'
+        ]
+      }, {
+        comment: "empty objects",
+        input: [
+          'a = [',
+          '    {},',
+          '    {}',
+          '];'
+        ],
+        output: [
+          'a = [{},',
+          '    {}',
+          '];'
+        ]
+      }, {
+        comment: "objects on the same line stay together",
+        input: 'a = [{ b: 1 }, { b: 2 }];',
+        output: [
+          'a = [{',
+          '    b: 1',
+          '}, {',
+          '    b: 2',
+          '}];'
+        ]
+      }]
+    }, {
+      name: "Block comments without stars",
+      description: "",
+      options: [
+        { name: "indent_with_tabs", value: "true" }
+      ],
+      tests: [{
+        comment: "a line that has only the indentation is indented again",
+        fragment: true,
+        input: '{\n    /*\n    a\n    \n    b */\n}',
+        output: '{\n\t/*\n\ta\n\t\n\tb */\n}'
+      }, {
+        comment: "a line with less than the indentation keeps the whole comment as it is",
+        fragment: true,
+        input: '{\n    /*\n    a\n  \n    b */\n}',
+        output: '{\n\t/*\n    a\n  \n    b */\n}'
       }]
     }, {
       name: "Preserve statement boundaries before strings",
@@ -421,7 +555,10 @@ exports.test_data = {
       tests: [
         { comment: 'line breaks inside a template string', unchanged: 'x = { a: `${f(\n1)}` };' },
         { fragment: true, input: 'x = `\\\\x41${f({a:1},`\\\\x42`)}`;', output: 'x = `A${f({a:1},`B`)}`;' },
-        { comment: 'only strings and text are unescaped', fragment: true, input: 'x = `${/\\\\x41/.test("\\\\x41")}\\\\x41`;', output: 'x = `${/\\\\x41/.test("A")}A`;' }
+        { comment: 'only strings and text are unescaped', fragment: true, input: 'x = `${/\\\\x41/.test("\\\\x41")}\\\\x41`;', output: 'x = `${/\\\\x41/.test("A")}A`;' },
+        { comment: 'an unescaped backtick must not end the template string', fragment: true, input: 'x = `\\\\x60\\\\u0060\\\\u{60}`;', output: 'x = `\\\\`\\\\`\\\\``;' },
+        { comment: 'unescaped text must not start a substitution', fragment: true, input: 'x = `\\\\x24{a} $\\\\x7bb} \\\\x24\\\\x7bc}`;', output: 'x = `\\\\${a} $\\\\{b} \\\\$\\\\{c}`;' },
+        { comment: 'these characters are not special in quotes', fragment: true, input: 'x = "\\\\x60\\\\x24\\\\x7b";', output: 'x = "`${";' }
       ]
     }, {
       name: "Private Class Fields",
@@ -878,6 +1015,143 @@ exports.test_data = {
             '    }',
             ');'
           ]
+        }
+      ]
+    }, {
+      name: "Comma-first option with and without keep_array_indentation",
+      description: "Beautifying comma-first arrays again should not add blank lines (#2010)",
+      matrix: [{
+        options: [
+          { name: "comma_first", value: "true" },
+          { name: "keep_array_indentation", value: "false" }
+        ]
+      }, {
+        options: [
+          { name: "comma_first", value: "true" },
+          { name: "keep_array_indentation", value: "true" }
+        ]
+      }],
+      tests: [{
+          input: [
+            'a = [',
+            '    "one",',
+            '    "two",',
+            '    "three"',
+            '];'
+          ],
+          output: [
+            'a = [',
+            '    "one"',
+            '    , "two"',
+            '    , "three"',
+            '];'
+          ]
+        },
+        {
+          comment: 'nested arrays and objects',
+          unchanged: [
+            'a = [',
+            '    [1, 2]',
+            '    , [',
+            '        3',
+            '        , [4, 5]',
+            '    ]',
+            '    , {',
+            '        b: 6',
+            '        , c: [',
+            '            7',
+            '            , 8',
+            '        ]',
+            '    }',
+            '];'
+          ]
+        },
+        {
+          comment: 'elements that start with a keyword or an operator',
+          unchanged: [
+            'a = [',
+            '    function() {',
+            '        return 1;',
+            '    }',
+            '    , function() {}',
+            '    , -1',
+            '    , ...b',
+            '    , c => c',
+            '];'
+          ]
+        },
+        {
+          comment: 'comments between elements',
+          unchanged: [
+            'a = [',
+            '    "one" // first',
+            '    , "two" /* second */',
+            '    // before the comma',
+            '    , "three"',
+            '    /* before the comma */',
+            '    , "four"',
+            '];'
+          ]
+        },
+        {
+          comment: 'objects do not keep indentation',
+          input: [
+            'a = {',
+            '  b: 1',
+            '  , c: 2,',
+            '  d: 3',
+            '};'
+          ],
+          output: [
+            'a = {',
+            '    b: 1',
+            '    , c: 2',
+            '    , d: 3',
+            '};'
+          ]
+        }
+      ]
+    }, {
+      name: "Comma-first option with keep_array_indentation true",
+      description: "Commas at the start of a line keep the indentation of that line",
+      options: [
+        { name: "comma_first", value: "true" },
+        { name: "keep_array_indentation", value: "true" }
+      ],
+      tests: [{
+          input: [
+            'a = [',
+            '    "one",',
+            '  "two",',
+            '        "three"',
+            '];'
+          ],
+          output: [
+            'a = [',
+            '    "one"',
+            '  , "two"',
+            '        , "three"',
+            '];'
+          ]
+        },
+        { unchanged: 'a = [\n    "one"\n  , "two"\n  , "three"\n];' },
+        { unchanged: 'a = [\n "one"\n , "two"\n , "three"\n];' },
+        { unchanged: 'a = [\n"one"\n, "two"\n, "three"\n];' },
+        { unchanged: 'a = [\n\t"one"\n\t, "two"\n\t, "three"\n];' },
+        { unchanged: 'a = ["one", "two"\n   , "three", "four"\n   , "five"];' },
+        {
+          comment: 'blank lines before the comma are still preserved',
+          unchanged: 'a = [\n    "one"\n\n  , "two"\n];'
+        },
+        {
+          comment: 'trailing comma',
+          input: 'a = [\n  1,\n  2,\n ];',
+          output: 'a = [\n  1\n  , 2\n , ];'
+        },
+        {
+          comment: 'comma alone on its line',
+          input: 'a = [\n    "one"\n  ,\n      "two"\n  ,\n];',
+          output: 'a = [\n    "one"\n  , "two"\n  , ];'
         }
       ]
     }, {
@@ -3890,6 +4164,19 @@ exports.test_data = {
         ]
       }]
     }, {
+      name: "Smarty templating",
+      description: "Smarty can only be used without django and handlebars",
+      options: [
+        { name: "templating", value: "['smarty']" }
+      ],
+      tests: [
+        { input: 'a  =  1;', output: 'a = 1;' },
+        { comment: 'value', input: 'a  =  {$b  +  c};', output: 'a = {$b  +  c};' },
+        { comment: 'comment', input: 'a  =  {* b  "  } *};', output: 'a = {* b  "  } *};' },
+        { comment: 'literal', input: 'a  =  {literal}  "  {b}  {/literal};', output: 'a = {literal}  "  {b}  {/literal};' },
+        { comment: 'a brace after a space does not end a value', input: 'a  =  {$b  "  }  c};', output: 'a = {$b  "  }  c};' }
+      ]
+    }, {
       name: "Templating disabled - ensure formatting",
       description: "",
       template: "^^^ $$$",
@@ -6677,6 +6964,7 @@ exports.test_data = {
           input: 'if (foo) {\nvar bar = 1;\n~bar ? 0 : 1\n }',
           output: 'if (foo) {\n    var bar = 1;\n    ~bar ? 0 : 1\n}'
         },
+        { input: 'if (a) b()\nelse\n~c', output: 'if (a) b()\nelse\n    ~c' },
 
         {
           comment: 'Issue #2128 - NPE in python implementation',

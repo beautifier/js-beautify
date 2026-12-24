@@ -428,18 +428,24 @@ class Beautifier:
             and self._output.just_added_newline()
         ):
             if self._output.previous_line.last() == ",":
-                # if the comma was already at the start of the line,
-                # pull back onto that line and reprint the indentation
                 popped = self._output.previous_line.pop()
-                if self._output.previous_line.is_empty():
+                if self._output.previous_line.is_preserved_indent():
+                    # the comma was already at the start of the line with its
+                    # original indentation, put it back and continue on that line
                     self._output.previous_line.push(popped)
                     self._output.trim(True)
-                    self._output.current_line.pop()
-                    self._output.trim()
+                else:
+                    # if the comma was already at the start of the line,
+                    # pull back onto that line and reprint the indentation
+                    if self._output.previous_line.is_empty():
+                        self._output.previous_line.push(popped)
+                        self._output.trim(True)
+                        self._output.current_line.pop()
+                        self._output.trim()
 
-                # add the comma in front of the next token
-                self.print_token_line_indentation(current_token)
-                self._output.add_token(",")
+                    # add the comma in front of the next token
+                    self.print_token_line_indentation(current_token)
+                    self._output.add_token(",")
                 self._output.space_before_token = True
 
         if s is None:
@@ -534,7 +540,10 @@ class Beautifier:
             and not (
                 current_token.text == "--"
                 or current_token.text == "++"
-                or (current_token.text == "!" and has_newline_before(current_token))
+                or (
+                    current_token.text in ["!", "~"]
+                    and has_newline_before(current_token)
+                )
             )
             and self._last_last_text != "function"
             and current_token.type != TOKEN.WORD
@@ -882,20 +891,24 @@ class Beautifier:
                 self._flags.last_token.type == TOKEN.START_EXPR
                 or self._flags.last_token.type == TOKEN.COMMA
             ):
-                # if we're preserving inline,
-                # allow newline between comma and next brace.
-                if self._flags.inline_frame:
+                if (
+                    self._flags.last_token.type == TOKEN.COMMA
+                    or self._options.space_in_paren
+                ):
+                    self._output.space_before_token = True
+
+                if self._flags.last_token.type == TOKEN.COMMA or (
+                    self._flags.last_token.type == TOKEN.START_EXPR
+                    and self._flags.inline_frame
+                ):
                     self.allow_wrap_or_preserved_newline(current_token)
-                    self._flags.inline_frame = True
                     self._previous_flags.multiline_frame = (
                         self._previous_flags.multiline_frame
                         or self._flags.multiline_frame
                     )
                     self._flags.multiline_frame = False
-                elif self._flags.last_token.type == TOKEN.COMMA:
-                    self._output.space_before_token = True
 
-            elif self._flags.last_token.type not in [TOKEN.OPERATOR, TOKEN.START_EXPR]:
+            if self._flags.last_token.type not in [TOKEN.OPERATOR, TOKEN.START_EXPR]:
                 if (
                     self._flags.last_token.type in [TOKEN.START_BLOCK, TOKEN.SEMICOLON]
                     and not self._flags.inline_frame
@@ -1472,7 +1485,7 @@ class Beautifier:
             # The conditional starts the statement if appropriate.
             pass
         elif (
-            current_token.text == "!"
+            current_token.text in ["!", "~"]
             and has_newline_before(current_token)
             and not self.is_expression(self._flags.mode)
             and not self.is_array(self._flags.mode)
@@ -1625,9 +1638,7 @@ class Beautifier:
             # if there is a newline between -- or ++ and anything else we
             # should preserve it.
             if current_token.newlines and (
-                current_token.text == "--"
-                or current_token.text == "++"
-                or current_token.text == "~"
+                current_token.text == "--" or current_token.text == "++"
             ):
                 new_line_needed = (
                     reserved_array(self._flags.last_token, _special_word_set)
@@ -1744,7 +1755,7 @@ class Beautifier:
             javadoc = not any(
                 l for l in lines if (l.strip() == "" or (l.lstrip())[0] != "*")
             )
-            starless = all(l.startswith(last_indent) or l.strip() == "" for l in lines)
+            starless = all(l.startswith(last_indent) or l == "" for l in lines)
 
             if javadoc:
                 self._flags.alignment = 1
@@ -1753,7 +1764,7 @@ class Beautifier:
                 if javadoc:
                     # javadoc: reformat and re-indent
                     self.print_token(current_token, line.lstrip())
-                elif starless and len(line) > last_indent_length:
+                elif starless and line:
                     # starless: re-indent non-empty content, avoiding trim
                     self.print_token(current_token, line[last_indent_length:])
                 else:
