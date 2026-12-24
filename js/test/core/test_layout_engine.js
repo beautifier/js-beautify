@@ -105,9 +105,10 @@ describe('layout engine', function() {
   });
 
   it('starts an operand at "!" after a word or bracket that is not one', () => {
-    for (const code of ['x = void!/["]/.test(y);', 'x = void !a;', 'for await (const x of y) !/["]/.test(x) && z();', 'if (a) !b;', 'x = a && !b;']) {
+    for (const code of ['x = void!/["]/.test(y);', 'x = void !a;', 'x = void !-a;', 'for await (const x of y) !/["]/.test(x) && z();', 'if (a) !b;', 'x = a && !b;']) {
       check_twice(code, code);
     }
+    check_twice('x = (void\n!a);', 'x = (void !a);');
   });
 
   it('starts a statement at "!" or "~" on a new line', () => {

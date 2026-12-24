@@ -10,6 +10,7 @@ const { is_on_new_line, is_word } = require('./parser_nodes');
 
 const positionable = new Set(positionable_operators);
 const prefix_operators = new Set(['!', '~', '+', '-', '++', '--', '...']);
+const postfix_operators = new Set(['!', '++', '--']);
 const starts_operand = new Set(['!', '~', '++', '--']); // on a new line
 const word_operators = new Set(['in', 'of', 'instanceof', 'as']);
 const restricted = new Set(['async', 'break', 'continue', 'return', 'throw', 'yield']);
@@ -269,10 +270,8 @@ class Expression {
       this.push(this.parser.take(false, 'forbid'), false, true);
     } else if (!this.is_operand && this.is_prefix(text)) {
       this.add_prefix(text);
-    } else if (this.is_operand && text === '!') {
-      this.add_exclamation(token);
-    } else if (this.is_operand && (text === '++' || text === '--')) {
-      this.push(this.parser.take(false, 'forbid'), true);
+    } else if (this.is_operand && postfix_operators.has(text)) {
+      this.add_postfix(token);
     } else if (text === ':' && this.ternary_depth === 0) {
       this.add_colon();
     } else {
@@ -280,14 +279,14 @@ class Expression {
     }
   }
 
-  // After what looks like an operand: TypeScript's `b!`, or the start of another one, as
-  // in `void !a` and `for await (a of b) !c`.
-  add_exclamation(token) {
+  // After what looks like an operand. A `!` is TypeScript's `b!`, or starts another
+  // operand, as in `void !a` and `for await (a of b) !c`.
+  add_postfix(token) {
     const spaced = token.newlines > 0 || token.whitespace_before !== '';
-    if (this.last !== 'void' && (!spaced || never_starts_item(this.parser.peek(1)))) {
-      this.push(this.parser.take(false, 'forbid'), true);
-    } else {
+    if (token.text === '!' && (this.last === 'void' || (spaced && !never_starts_item(this.parser.peek(1))))) {
       this.push(this.parser.take(spaced), false, true);
+    } else {
+      this.push(this.parser.take(false, 'forbid'), true);
     }
   }
 
