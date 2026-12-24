@@ -1,7 +1,7 @@
 """Checks that the JavaScript and Python beautifiers format the same files the same way.
 
-The files come from the installed npm packages. package-lock.json pins those, so every
-machine compares the same files. Each file is formatted with one of the option sets.
+The files come from the npm packages in package-lock.json, so every machine compares the
+same files. Each file is formatted with one of the option sets.
 """
 
 import json
@@ -64,9 +64,18 @@ OPTION_SETS = {
 }
 
 
+def find_files():
+    # node_modules can also have packages that are not in the lock file
+    lock_file = json.loads((ROOT / "package-lock.json").read_text(encoding="utf-8"))
+    for package in sorted(filter(None, lock_file["packages"])):
+        for path in sorted((ROOT / package).rglob("*")):
+            if "node_modules" not in path.relative_to(ROOT / package).parts:
+                yield path
+
+
 def find_jobs():
     option_sets = {language: cycle(sets) for language, sets in OPTION_SETS.items()}
-    for path in sorted((ROOT / "node_modules").rglob("*")):
+    for path in find_files():
         language = EXTENSIONS.get(path.suffix)
         if language and path.is_file() and path.stat().st_size <= MAX_FILE_SIZE:
             yield language, str(path), next(option_sets[language])
