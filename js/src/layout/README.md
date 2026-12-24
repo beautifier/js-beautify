@@ -12,6 +12,7 @@ folder depends on a language, or on the rest of js-beautify.
 - `index.ts` is the engine. The build compiles it to `index.js`, which git
   ignores: run `make js` after changing it.
 - `nodes.js` makes blocks and tokens for the parsers.
+- `nesting.js` lets a parser read code of any depth without running out of stack.
 - `sections.js` pairs templating tags, such as `{{#if a}}` and `{{/if}}`, and makes blocks of
   them. See [the design](../../../docs/layout/templating-design.md).
 - [examples](../../../docs/layout/examples/README.md) compares the output of different settings.
@@ -73,15 +74,31 @@ the block belong to its parent.
 
 **Settings**
 
-- `width`
+For the whole tree:
+
+- `width`: `Infinity` for no limit
 - `wrapOrder`: `outermost`, or `lastFit` (js-beautify's order)
   - In `outermost`, a boundary past the width limit is only chosen over an earlier one
     if its block contains the earlier one's block.
+- `indent`: the columns that a block adds, unless its kind has its own
+- `indentText`: replaces the spaces of each indent, for tabs
+- `baseIndent`: goes before every line that is not blank, and counts toward the width
 - `maxBlankLines`
 - `indentBlankLines`: write the block's indent on blank lines too
-- For each block kind: `indent`, `indentMode` (`nested`, `shared` or `merged`), and
-  properties for its boundaries
-- `minSeparators`: with fewer, a block does not wrap at its separators
+- `styles`: the settings of each kind of block
+
+For a kind of block, besides its boundaries:
+
+- `indent`
+- `indentMode`: `nested`, `shared` or `merged`
+- `alwaysIndent`: add the indent even if none of the block's own boundaries wrap.
+  js-beautify does this inside `if (...)`, to set that code apart from the body
+- `minSeparators`: with fewer, the block does not wrap at its separators
+- `beforeOverrides`, `wrappedBubbles` and `separators`: see below
+
+A setting with an unknown name or value is an error, which names it:
+`Unknown setting: styles.call.wrap.afterOpener`. Kinds of block and of separator are the
+language's own, so the engine cannot check those names.
 
 Boundary settings are grouped by property. Each names the boundaries it applies to:
 
@@ -102,8 +119,8 @@ The boundaries are `afterOpen`, `beforeSeparator`, `afterSeparator`, `beforeClos
 `between` (neighbours with no separator, such as statements), `empty`, `before` and
 `after`.
 
-**One set of words for every property.** Values are words, never a mix of words and
-`true` or `false`, and all four properties share `never` and `always`:
+**One set of words.** Four properties take words, and all four share `never` and
+`always`:
 
 | Property | Values | Default |
 |----------|--------|---------|
@@ -111,6 +128,9 @@ The boundaries are `afterOpen`, `beforeSeparator`, `afterSeparator`, `beforeClos
 | `space` | `never`, `always`, `fromToken` | `never` |
 | `preserveNewlines` | `never`, `always`, `ifWrapped` | `never` |
 | `indentWrapped` | `always`, `never`, `ifIndented` | `always` |
+
+The others only add to those, and are off by default. `alsoIfWrapped`, `alsoIfTooLong`
+and `onlyIfNextFits` are `true` or `false`. `blankLines` is a number.
 
 A boundary that a property leaves out has the default. A block kind with no style at all
 never wraps, and has the spacing of its tokens.
@@ -162,14 +182,8 @@ too. That goes on further out only if the parent has it as well.
 
 `empty` is the boundary inside a block that holds nothing, such as `()`.
 
-`indentText` replaces the spaces of each indent, for tabs. `baseIndent` goes before
-every line that is not blank, and counts toward the width.
-
 `blankLines` is the least number of blank lines at a boundary that wraps, such as one
 between CSS rules.
-
-`alwaysIndent` makes a block add its indent even if none of its own boundaries wrap.
-js-beautify does this inside `if (...)`, to set that code apart from the body.
 
 `onlyIfNextFits` is for boundaries like the one after `=`: when a line is too long, skip
 this boundary if what follows would not fit on a line of its own either, unless there
@@ -200,16 +214,19 @@ The types are in [index.ts](index.ts).
 | `set_wrap_point`                            | `fill`                           |
 | `allow_wrap_or_preserved_newline`           | `fill` + `preserveNewlines`      |
 | `multiline_frame` before `]`                | `ifWrapped`                      |
-| `brace_preserve_inline` lookahead           | `group` + `preserveNewlines`     |
+| `brace_preserve_inline` lookahead           | `ifMultiline` + `alsoIfTooLong`, on a kind for braces that were on one line |
 | `operator_position`                         | `beforeSeparator` / `afterSeparator` |
 | `comma_first` (pops the printed comma)      | `beforeSeparator` / `afterSeparator` |
 | `remove_redundant_indentation` (after the fact) | a block adds its indent only if one of its own boundaries wrapped |
-| `newline_restricted_tokens`                 | `wrapAfter: 'forbid'` on the token |
-| HTML `wrap_attributes` force / aligned      | `always` + `indent` or a column  |
-| `raw` output, unknown tokens                | `Verbatim`                       |
+| `newline_restricted_tokens`                 | `wrapBefore: 'forbid'` on the token after it |
+| `raw` output, unknown tokens                | a token with any text in it      |
 
-These mappings come from reading the code. `always`, `fill`, comma-first,
-block indent, operators and dots have tests; the rest are untested.
+The JavaScript adapter uses all of these, and js-beautify's own tests cover them. HTML's
+`wrap_attributes` has no place yet: `force` could be `always`, but `aligned` needs
+[columns](#to-do-columns).
+
+If the braces of `brace_preserve_inline` do not stay on one line after all, the adapter
+parses again with them as ordinary braces, and lays that out.
 
 ## Performance
 
@@ -219,8 +236,8 @@ owning block starts, and stops once later boundaries cannot change the choice. S
 grows with file size, not with file size times the number of wraps.
 
 Once settings are applied, most boundaries can never wrap. The engine joins the text
-across those, and keeps a record (`Boundary`) only for the rest: about 42% of boundaries in js-beautify's benchmark files
-at width 80, and 8-12% with no width limit. A boundary is joined if the tree forbids a
+across those, and keeps a record (`Boundary`) only for the rest: about 44% of boundaries in js-beautify's
+benchmark files at width 80, and 8-13% with no width limit. A boundary is joined if the tree forbids a
 wrap or the rule is `never` (or `fill`, with no width limit), nothing such as `require`
 or `preserveNewlines` forces one, and there are no comments. This depends on the
 settings, so joined text cannot be reused with different ones.
@@ -233,8 +250,12 @@ Ideas for later:
 - **Smaller blocks.** Building the tree and collecting its garbage is now the largest
   cost, and grows on large files.
 
-Blocks remember their indent until a wrap changes one. The second fitting pass,
-which keeps repeated formatting stable, is skipped if it could not change anything.
+Blocks remember their indent until a wrap changes one. The engine fits the lines again
+if a wrap that it chose would count as the source's own the next time, which keeps
+repeated formatting stable. It skips that if it could not change anything.
+
+Nesting has no limit of its own in the engine or the JavaScript parser. The HTML trial's
+parser runs out of stack at about 1,900 elements.
 
 Tokenizing stays outside the engine.
 
@@ -333,7 +354,9 @@ outer one, like any other comments.
     </div>
 
 Their tags have to be allowed between any two tokens of the other languages, and
-inside one, as in `class="a {{b}}"`. Not designed yet.
+inside one, as in `class="a {{b}}"`. [The design](../../../docs/layout/templating-design.md)
+makes a tag a token, and a section that nests a block. The HTML trial does that for
+Handlebars and Django. Sections that cross elements, as above, are not built.
 
 **Needed in this engine later:** settings for each language where they are now
 shared by the whole tree (`width`, `maxBlankLines`, `wrapOrder`), and block kinds
@@ -342,4 +365,5 @@ that cannot clash, since CSS and JavaScript both have a "block".
 ## Not built yet
 
 - Columns (above)
-- A starting indent for the whole output, for code embedded in another file
+- Templating sections that cross elements, and templating outside the HTML trial
+- Settings for each language in one tree (above)
