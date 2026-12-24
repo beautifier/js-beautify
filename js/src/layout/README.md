@@ -12,6 +12,8 @@ folder depends on a language, or on the rest of js-beautify.
 - `index.ts` is the engine. The build compiles it to `index.js`, which git
   ignores: run `make js` after changing it.
 - `nodes.js` makes blocks and tokens for the parsers.
+- `sections.js` pairs templating tags, such as `{{#if a}}` and `{{/if}}`, and makes blocks of
+  them. See [the design](../../../docs/layout/templating-design.md).
 - [examples](../../../docs/layout/examples/README.md) compares the output of different settings.
 - The tests are in `js/test/layout`: `node --test js/test/layout/*.test.ts`.
 
