@@ -11,7 +11,7 @@ output, and a test checks them.
 | [Indents](indents.md) | `nested`, `shared`, `merged`, `alwaysIndent`, `indentWrapped` |
 | [Newlines from the source](newlines.md) | `preserveNewlines`, `maxBlankLines`, `blankLines` |
 | [Comments](comments.md) | what settings do, and do not do, to comments |
-| [Rules in the tree](tree-rules.md) | `forbid` and `require`, which beat settings |
+| [Rules in the tree](tree-rules.md) | `forbid` and `require`, which beat settings, and `avoid` and `prefer`, which do not |
 | [js-beautify options](js-beautify-options.md) | the same ideas through js-beautify's own options |
 
 [The design notes](../../../js/src/layout/README.md) explain the terms. [index.ts](../../../js/src/layout/index.ts) lists every setting.

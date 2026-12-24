@@ -58,12 +58,15 @@ The tree can forbid or require a wrap. Where it does neither, the settings decid
 A block **owns** the boundaries between its children. The boundaries before and after
 the block belong to its parent.
 
-**Tree properties** (from the language adapter; always beat style)
+**Tree properties** (from the language adapter; beat style, except for two values of `spaceBefore`)
 
 - Token or block `wrapBefore` / `wrapAfter`: `allow`, `forbid`, or `require`
 - Block `wrapInside`: `allow` or `forbid`; `forbid` covers nested blocks
 - Token or comment `sourceIndent`: if it starts a line, that line keeps exactly this
   indentation from the source, for code that is lined up by hand
+- Token `spaceBefore`: `avoid` (the default), `prefer`, or `require`. The first two are
+  wishes, which a style can override; `require` is not
+- Comment `spaceBefore`: `require`, for a space even straight after an opener
 - Token `role`: `open`, `separator`, or `close`; decides which boundary rule applies
 
 **Settings**
@@ -123,8 +126,8 @@ never wraps, and has the spacing of its tokens.
 
 **`space`** says whether a boundary that does not wrap prints a space. With `fromToken`,
 the `spaceBefore` of the token after the boundary decides, for places where it depends
-on the code, as in `return -a`. `spaceBefore: 'require'` on a token beats every style,
-for a space that the code needs, as in `1 .toFixed()`.
+on the code, as in `return -a`: `prefer` prints a space and `avoid` does not. `require`
+beats every style, for a space that the code needs, as in `1 .toFixed()`.
 
 **`preserveNewlines`** also wraps the boundary where the source did, and keeps blank
 lines up to `maxBlankLines`. If one `group` boundary wraps for any reason, including

@@ -1,7 +1,8 @@
 # Rules in the tree
 
 The parser can mark a block or token with what its language allows. These marks beat
-every setting. Each `tree` block below shows what the parser would set.
+every setting, except `avoid` and `prefer`, which a setting can override. Each `tree`
+block below shows what the parser would set.
 
 ## Forbid a wrap
 
@@ -169,4 +170,58 @@ text = 1.toFixed();
 
 ```js output
 text = 1 .toFixed();
+```
+
+## Prefer or avoid a space
+
+```js source
+return add(one);
+```
+
+`fromToken` leaves the spacing to the parser. A `statement` uses it here, and a `call`
+does not.
+
+```json base
+{
+  "styles": {
+    "statement": {
+      "space": {
+        "between": "fromToken"
+      }
+    },
+    "call": {
+      "space": {
+        "afterOpen": "never"
+      }
+    }
+  }
+}
+```
+
+The test parser marks `add` and `one` with `prefer`, and `;` with `avoid`. The style of
+the call overrides the mark on `one`.
+
+```json tree
+{}
+```
+
+```js output
+return add(one);
+```
+
+With the marks of the statement swapped, its spaces move.
+
+```json tree
+{
+  "add": {
+    "spaceBefore": "avoid"
+  },
+  ";": {
+    "spaceBefore": "prefer"
+  }
+}
+```
+
+```js output
+returnadd(one) ;
 ```
