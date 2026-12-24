@@ -8,6 +8,7 @@
 
 'use strict';
 
+const { run_nested } = require('../layout/nesting');
 const { make_block, make_token, space_word } = require('../layout/nodes');
 const { TOKEN } = require('./tokenizer');
 const { Expression } = require('./parser_expression');
@@ -48,6 +49,7 @@ function separate_shebang(comments, token) {
   }
 }
 
+// The methods that read code which can nest are generators: see run_nested.
 class Parser {
   constructor(tokenizer, options, has_preserved, expanded) {
     this.tokenizer = tokenizer;
@@ -96,10 +98,10 @@ class Parser {
     return this.at_word('default') && this.peek(1).text === ':';
   }
 
-  root() {
+  * root() {
     const children = [];
     while (this.current.type !== TOKEN.EOF) {
-      children.push(this.statement());
+      children.push(yield this.statement());
     }
     // The end of the input, which holds any comments left over.
     const end = this.take(false, undefined, 'close');
@@ -144,12 +146,13 @@ class Parser {
     }
   }
 
+  // Also to be run with `yield`.
   expression(context, list_kind) {
     return new Expression(this, context, list_kind).read();
   }
 
-  statement() {
-    const node = this.unterminated_statement();
+  * statement() {
+    const node = yield this.unterminated_statement();
     if (!this.current.newlines && this.last_text === '}') { // `if (a) {};`
       this.take_semicolon(node.children);
     }
@@ -158,7 +161,7 @@ class Parser {
 
   unterminated_statement() {
     if (this.at_text('{') && !this.looks_like_object()) {
-      return make_block('statement', [this.brace('block')]);
+      return this.block_statement();
     }
     if (this.current.type === TOKEN.WORD && this.peek(1).text === ':' && starts_labelled(this.peek(2))) {
       return this.labelled_statement();
@@ -167,15 +170,19 @@ class Parser {
       this.expression_statement('statement', this.statement_kind());
   }
 
-  labelled_statement() {
+  * block_statement() {
+    return make_block('statement', [(yield this.brace('block'))]);
+  }
+
+  * labelled_statement() {
     const label = [this.take(true), this.take(false, 'forbid')];
-    const node = this.statement();
+    const node = yield this.statement();
     node.wrapBefore = 'forbid';
     label.push(node);
     return make_block('statement', label);
   }
 
-  // For a reserved word: a statement that starts with it, such as `if`.
+  // For a reserved word: what reads a statement that starts with it, such as `if`.
   // Otherwise undefined.
   keyword_statement() {
     switch (this.current.text) {
@@ -211,9 +218,9 @@ class Parser {
     return 'statement';
   }
 
-  expression_statement(context, kind) {
+  * expression_statement(context, kind) {
     const start = this.position;
-    const children = this.expression(context);
+    const children = yield this.expression(context);
     this.take_semicolon(children);
     if (this.position === start) { // a stray closer
       children.push(this.take(true));
@@ -221,16 +228,16 @@ class Parser {
     return make_block(kind, children);
   }
 
-  switch_statement() {
+  * switch_statement() {
     const children = [this.take(true)];
-    this.head(children);
+    yield this.head(children);
     if (!this.at_text('{')) {
-      children.push(this.body());
+      children.push(yield this.body());
       return make_block('clause', children);
     }
     const cases = [this.take(true, undefined, 'open')];
     while (!this.at_closer()) {
-      cases.push(this.at_case() ? this.switch_case() : this.statement());
+      cases.push(yield this.at_case() ? this.switch_case() : this.statement());
     }
     if (this.at_text('}')) {
       cases.push(this.take(true, undefined, 'close'));
@@ -246,17 +253,17 @@ class Parser {
   }
 
   // `case x:` and the statements after it.
-  switch_case() {
-    const children = [this.case_label()];
+  * switch_case() {
+    const children = [(yield this.case_label())];
     // Statements after `case x: {}` are not indented.
     const has_block = this.at_text('{');
     if (has_block) {
-      children.push(this.brace('block'));
+      children.push(yield this.brace('block'));
     }
     let runs_on = true;
     while (!this.at_closer() && !this.at_case()) {
       runs_on = !(this.current.type === TOKEN.RESERVED && leaves_case.has(this.current.text));
-      children.push(this.statement());
+      children.push(yield this.statement());
     }
     if (runs_on && !this.at_closer()) {
       this.take_own_line_comments(children);
@@ -264,11 +271,11 @@ class Parser {
     return make_block(has_block ? 'caseWithBlock' : 'case', children);
   }
 
-  case_label() {
+  * case_label() {
     const has_value = this.at_word('case');
     const label = [this.take(true)];
     if (has_value) {
-      label.push(...this.expression('case'));
+      label.push(...(yield this.expression('case')));
     }
     if (this.at_text(':')) {
       label.push(this.take(false, 'forbid'));
@@ -301,28 +308,28 @@ class Parser {
   }
 
   // Such as `while (...) body`, given the words that start it.
-  clause(children, has_head, wrap_before) {
+  * clause(children, has_head, wrap_before) {
     if (has_head) {
-      this.head(children);
+      yield this.head(children);
     }
-    children.push(this.body());
+    children.push(yield this.body());
     return make_block('clause', children, wrap_before);
   }
 
   // The bracketed part of `if (...)`; missing in broken code.
-  head(children) {
+  * head(children) {
     if (this.at_text('(')) {
       const spaced = this.options.space_before_conditional || spaced_heads.has(this.last_text);
-      children.push(this.bracket('head', spaced, 'forbid'));
+      children.push(yield this.bracket('head', spaced, 'forbid'));
     }
   }
 
-  body() {
+  * body() {
     if (this.at_text(';')) {
       return this.take(false, 'forbid');
     }
     if (this.at_text('{')) {
-      return this.brace('block');
+      return yield this.brace('block');
     }
     if (this.at_closer()) {
       const nothing = make_token('', 0, false);
@@ -330,7 +337,7 @@ class Parser {
       return nothing;
     }
     const wrap_before = this.current.type === TOKEN.RESERVED && on_own_line.has(this.current.text) ? 'require' : 'allow';
-    const node = this.statement();
+    const node = yield this.statement();
     // Shares one indent with the clause if both wrap.
     if (node.kind === 'statement') {
       node.kind = 'bodyStatement';
@@ -353,17 +360,17 @@ class Parser {
     return joins ? 'forbid' : 'require';
   }
 
-  try_statement() {
-    const children = [this.clause([this.take(true)], false)];
+  * try_statement() {
+    const children = [(yield this.clause([this.take(true)], false))];
     while (this.at_word('catch') || this.at_word('finally')) {
       const wrap_before = this.wrap_after_brace(children[children.length - 1]);
-      children.push(this.clause([this.take(true)], true, wrap_before));
+      children.push(yield this.clause([this.take(true)], true, wrap_before));
     }
     return make_block('if', children);
   }
 
-  if_statement() {
-    const children = [this.clause([this.take(true)], true)];
+  * if_statement() {
+    const children = [(yield this.clause([this.take(true)], true))];
     while (this.at_word('else')) {
       const wrap_before = this.wrap_after_brace(children[children.length - 1]);
       const words = [this.take(true)];
@@ -371,7 +378,7 @@ class Parser {
       if (is_else_if) {
         words.push(this.take(true, 'forbid'));
       }
-      children.push(this.clause(words, is_else_if, wrap_before));
+      children.push(yield this.clause(words, is_else_if, wrap_before));
       if (!is_else_if) {
         break;
       }
@@ -379,12 +386,12 @@ class Parser {
     return make_block('if', children);
   }
 
-  do_statement() {
-    const children = [this.take(true), this.body()];
+  * do_statement() {
+    const children = [this.take(true), yield this.body()];
     if (this.at_word('while')) {
       const has_braces = block_kinds.has(children[1].kind);
       const end = [this.take(true, has_braces ? 'forbid' : this.last_text === '}' ? 'require' : undefined)];
-      this.head(end);
+      yield this.head(end);
       this.take_semicolon(end);
       return make_block('doLoop', [make_block('clause', children), make_block('clause', end)]);
     }
@@ -498,7 +505,7 @@ class Parser {
     children.push(close);
   }
 
-  brace(kind, wrap_before, is_class) {
+  * brace(kind, wrap_before, is_class) {
     const inline = this.is_inline();
     if (!wrap_before && this.stays_when_expanded()) {
       wrap_before = 'forbid';
@@ -511,9 +518,9 @@ class Parser {
     children[0].position = position;
     while (!this.at_closer()) {
       if (is_object) {
-        this.take_property(children);
+        yield this.take_property(children);
       } else {
-        children.push(is_class ? this.expression_statement('member', 'statement') : this.statement());
+        children.push(yield is_class ? this.expression_statement('member', 'statement') : this.statement());
       }
     }
     this.in_array = was_in_array;
@@ -536,8 +543,8 @@ class Parser {
   }
 
   // A property of an object, and the separator after it.
-  take_property(children) {
-    const property = this.expression('property');
+  * take_property(children) {
+    const property = yield this.expression('property');
     if (property.length) {
       children.push(make_block('property', property));
     }
@@ -548,13 +555,13 @@ class Parser {
     }
   }
 
-  bracket(kind, space_before, wrap_before) {
+  * bracket(kind, space_before, wrap_before) {
     const children = [this.take(space_before, undefined, 'open')];
     const was_in_array = this.in_array;
     this.in_array = kind === 'array';
     let row_end = '';
     while (!this.at_closer()) {
-      const item = this.expression('item', kind);
+      const item = yield this.expression('item', kind);
       if (this.in_array && (children.length === 1 || row_end === ']' || row_end === '}')) {
         this.start_row(children, item);
       }
@@ -604,15 +611,15 @@ class Parser {
 
   // A template string. The code inside it is in the tree like any other code,
   // but all of it prints as it was.
-  template(space_before, wrap_before) {
+  * template(space_before, wrap_before) {
     const children = [this.take(space_before, wrap_before)];
     const was_in_template = this.in_template;
     this.in_template = true;
     while (this.current.type !== TOKEN.END_TEMPLATE_STRING && this.current.type !== TOKEN.EOF) {
       if (this.current.type === TOKEN.START_TEMPLATE_STRING) { // in broken code
-        children.push(this.template());
+        children.push(yield this.template());
       } else {
-        children.push(this.current.text === '${' ? this.substitution() : this.take());
+        children.push(this.current.text === '${' ? (yield this.substitution()) : this.take());
       }
     }
     if (this.current.type === TOKEN.END_TEMPLATE_STRING) {
@@ -628,10 +635,10 @@ class Parser {
     return make_block('template', children, wrap_before);
   }
 
-  substitution() {
+  * substitution() {
     const children = [this.take()];
     while (this.current.type !== TOKEN.END_BLOCK && this.current.type !== TOKEN.EOF) {
-      const nodes = this.expression('item');
+      const nodes = yield this.expression('item');
       children.push(...(nodes.length ? nodes : [this.take()]));
     }
     if (this.current.type === TOKEN.END_BLOCK) {
@@ -642,7 +649,7 @@ class Parser {
 }
 
 function parse(tokenizer, options, has_preserved, expanded = new Set()) {
-  return new Parser(tokenizer, options, has_preserved, expanded).root();
+  return run_nested(new Parser(tokenizer, options, has_preserved, expanded).root());
 }
 
 module.exports.parse = parse;

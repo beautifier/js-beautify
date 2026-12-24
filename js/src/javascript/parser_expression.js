@@ -71,15 +71,43 @@ class Expression {
     this.is_method = false; // after `name() {}`, if in an object
   }
 
+  // Returns the nodes, or a generator that does: see run_nested.
   read() {
+    const nested = this.read_flat();
+    return nested ? this.read_nested(nested) : this.finish();
+  }
+
+  * read_nested(nested) {
+    while (nested) {
+      this.push(yield nested, true);
+      this.note_previous();
+      nested = this.read_flat();
+    }
+    return this.finish();
+  }
+
+  // Reads up to the end, or up to brackets, braces or a template string. Returns the
+  // generator that reads those.
+  read_flat() {
     const parser = this.parser;
     while (!parser.at_closer() && !this.ends_before(parser.current)) {
-      this.add(parser.current);
-      this.previous = parser.tokens[parser.position - 1];
-      this.last = this.previous.text;
-      this.after_restricted = this.previous.type === TOKEN.RESERVED && restricted.has(this.last);
+      const nested = this.add(parser.current);
+      if (nested) {
+        return nested;
+      }
+      this.note_previous();
     }
-    if (this.ends_preserved(parser.current)) {
+    return undefined;
+  }
+
+  note_previous() {
+    this.previous = this.parser.tokens[this.parser.position - 1];
+    this.last = this.previous.text;
+    this.after_restricted = this.previous.type === TOKEN.RESERVED && restricted.has(this.last);
+  }
+
+  finish() {
+    if (this.ends_preserved(this.parser.current)) {
       this.nodes[this.nodes.length - 1].wrapAfter = 'require';
     }
     return this.nodes;
@@ -187,6 +215,7 @@ class Expression {
     this.glued = glued;
   }
 
+  // Adds the token, or returns a generator that reads the node which starts with it.
   add(token) {
     switch (token.type) {
       case TOKEN.COMMA:
@@ -198,9 +227,11 @@ class Expression {
       case TOKEN.OPERATOR:
         return this.add_operator(token);
       case TOKEN.START_BLOCK:
-        return this.add_braces();
+        return this.braces();
       case TOKEN.START_EXPR:
-        return this.add_brackets(token);
+        return this.brackets(token);
+      case TOKEN.START_TEMPLATE_STRING:
+        return this.template(token);
     }
     return this.add_operand(token);
   }
@@ -287,20 +318,24 @@ class Expression {
     this.push(this.parser.take(true, undefined, 'separator', kind), false);
   }
 
-  add_braces() {
+  braces() {
     const kind = !this.is_class && this.is_object() ? 'object' : 'block';
     const wrap_before = this.wrap_before_brace();
     this.needs_body = false;
     this.is_method = this.last === ')';
     const has_specifiers = this.is_module && before_specifiers.has(this.last);
     const braces = this.parser.brace(kind, wrap_before, this.is_class);
-    if (has_specifiers) {
-      braces.children.filter(child => child.kind === 'statement').forEach(child => {
-        child.kind = 'specifiers';
-      });
-    }
-    this.push(braces, true);
     this.is_class = false;
+    return has_specifiers ? this.specifiers(braces) : braces;
+  }
+
+  // The names in `import { a }`, given what reads its braces.
+  * specifiers(braces) {
+    const node = yield braces;
+    node.children.filter(child => child.kind === 'statement').forEach(child => {
+      child.kind = 'specifiers';
+    });
+    return node;
   }
 
   is_object() {
@@ -331,12 +366,16 @@ class Expression {
       (before.text === ',' && (this.list_kind === 'array' || parser.current.comments_before));
   }
 
-  add_brackets(token) {
+  brackets(token) {
     const { text } = token;
     const follows = this.is_operand || this.is_called(text);
     const spaced = (text === '(' && this.space_after_function()) || (!this.glued && !follows);
     const kind = text !== '[' ? 'call' : this.is_operand ? 'index' : 'array';
-    this.push(this.parser.bracket(kind, spaced, follows ? 'forbid' : this.wrap_before()), true);
+    return this.parser.bracket(kind, spaced, follows ? 'forbid' : this.wrap_before());
+  }
+
+  template(token) {
+    return this.parser.template(!this.glued && !this.is_tagged(token), this.wrap_before());
   }
 
   // Whether a bracket goes with what is before it, even if that is no operand.
@@ -399,13 +438,12 @@ class Expression {
   }
 
   take_operand(token) {
-    const { type, text } = token;
-    const is_function = text === 'function';
+    const is_function = token.text === 'function';
     // In `a, function() {}` outside brackets, the function gets a new line.
     const starts_line = is_function && this.is_statement && this.last === ',' && !this.parser.options.comma_first;
     const wrap_before = starts_line ? 'require' : this.wrap_before();
     const spaced = (!this.glued || is_function) && !this.is_tagged(token);
-    return type === TOKEN.START_TEMPLATE_STRING ? this.parser.template(spaced, wrap_before) : this.parser.take(spaced, wrap_before);
+    return this.parser.take(spaced, wrap_before);
   }
 
   // Whether the token is the template string of a tagged one, with no space.

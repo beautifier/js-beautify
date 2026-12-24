@@ -297,6 +297,8 @@ function featuresOf(settings: Settings): Features {
   };
 }
 
+// Code can nest deeper than JavaScript's stack allows, so nothing in the engine calls
+// itself for the blocks inside a block or around it.
 export class LaidOutBlock {
   readonly kind: string;
   readonly settings: Settings;
@@ -325,6 +327,8 @@ export class LaidOutBlock {
   readonly root: LaidOutBlock;
   readonly features: Features; // shared by all blocks
   private readonly boundaryStyles: BoundaryStyles;
+  private readonly source: Node[];
+  private readonly boundaryBefore: Boundary | null; // null if it joins the text before it
   private hasMultilineBoundaries = false; // some boundary has the rule 'ifMultiline'
   indentVersion = 0;
   private rememberedIndent = 0;
@@ -357,17 +361,21 @@ export class LaidOutBlock {
     this.leaves = leaves;
     this.firstLeaf = boundaryBefore ? leaves.length : leaves.length - 1;
     this.isBelowMinimum = hasTooFewSeparators(block, this.style);
-    this.addChildren(block.children, boundaryBefore);
+    this.source = block.children;
+    this.boundaryBefore = boundaryBefore;
   }
 
-  private addChildren(children: Node[], boundaryBefore: Boundary | null) {
-    const { leaves } = this;
-    for (let i = 0; i < children.length; i++) {
-      const child = children[i];
-      const boundary = i > 0 ? this.addBoundary(children, i) : boundaryBefore;
+  // Goes on from the last child it added. Stops after a block, and returns it: what is
+  // in that block comes first.
+  addChildren(): LaidOutBlock | null {
+    const { leaves, source } = this;
+    for (let i = this.children.length; i < source.length; i++) {
+      const child = source[i];
+      const boundary = i > 0 ? this.addBoundary(source, i) : this.boundaryBefore;
       if (isBlock(child)) {
-        this.children.push(new LaidOutBlock(child, this.settings, this, leaves, boundary));
-        continue;
+        const block = new LaidOutBlock(child, this.settings, this, leaves, boundary);
+        this.children.push(block);
+        return block;
       }
       this.children.push(child);
       if (boundary) {
@@ -377,33 +385,56 @@ export class LaidOutBlock {
         leaves[leaves.length - 1].text += child.text;
       }
     }
+    return null;
   }
 
   // True if any newline falls inside this block. A block where this is false
   // is what a line-based printer would call a line, or part of one.
   get isMultiline(): boolean {
-    return this.boundaries.some(boundary => boundary.wrapped || boundary.next.commentsBefore?.some(c => c.text.includes('\n'))) ||
-      this.children.some(c => c instanceof LaidOutBlock ? c.isMultiline : c.text.includes('\n'));
+    const blocks: LaidOutBlock[] = [this];
+    for (let block = blocks.pop(); block; block = blocks.pop()) {
+      if (block.boundaries.some(boundary => boundary.wrapped || boundary.next.commentsBefore?.some(c => c.text.includes('\n')))) return true;
+      for (const child of block.children) {
+        if (child instanceof LaidOutBlock) blocks.push(child);
+        else if (child.text.includes('\n')) return true;
+      }
+    }
+    return false;
   }
 
   // The indent for lines that start directly inside this block.
   get innerIndent(): number {
     const { indentVersion } = this.root;
-    if (this.rememberedVersion !== indentVersion) {
-      const merged = this.style.indentMode === 'merged' && this.parent?.isIndented;
-      this.rememberedIndent = this.outerIndent + (this.isIndented && !merged ? this.indent : 0);
-      this.rememberedVersion = indentVersion;
+    if (this.rememberedVersion === indentVersion) return this.rememberedIndent;
+    const outdated: LaidOutBlock[] = [];
+    let known: LaidOutBlock | null = this;
+    for (; known && known.rememberedVersion !== indentVersion; known = known.startsFrom()) outdated.push(known);
+    let indent = known?.rememberedIndent ?? 0;
+    for (let block = outdated.pop(); block; block = outdated.pop()) {
+      indent += block.addedIndent();
+      block.rememberedIndent = indent;
+      block.rememberedVersion = indentVersion;
     }
-    return this.rememberedIndent;
+    return indent;
   }
 
   // The indent this block starts from; also used for its closing token.
   get outerIndent(): number {
+    return this.startsFrom()?.innerIndent ?? 0;
+  }
+
+  // The block whose inner indent this one starts from.
+  private startsFrom(): LaidOutBlock | null {
     let parent = this.parent;
     if (this.style.indentMode === 'shared') {
       while (parent && this.opensOnSameLineAs(parent)) parent = parent.parent;
     }
-    return parent?.innerIndent ?? 0;
+    return parent;
+  }
+
+  private addedIndent(): number {
+    const merged = this.style.indentMode === 'merged' && this.parent?.isIndented;
+    return this.isIndented && !merged ? this.indent : 0;
   }
 
   toString(): string {
@@ -664,6 +695,7 @@ export function layout(root: Block, settings: Settings): LaidOutBlock {
   checkSettings(settings);
   const leaves: Boundary[] = [];
   const result = new LaidOutBlock(root, settings, null, leaves, null);
+  for (let block: LaidOutBlock | null = result; block;) block = block.addChildren() ?? block.parent;
   const owners: LaidOutBlock[] = [];
   for (const boundary of leaves) if (boundary.owner.boundaries[0] === boundary) owners.push(boundary.owner);
   for (;;) {

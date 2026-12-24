@@ -6,6 +6,7 @@
 'use strict';
 
 const { layout } = require('../layout');
+const { run_nested } = require('../layout/nesting');
 const { Options } = require('./options');
 const { Tokenizer } = require('./tokenizer');
 const { parse } = require('./parser');
@@ -180,11 +181,11 @@ const inline_kinds = new Set(['inlineBlock', 'inlineObject']);
 // Adds the positions of braces that should stay on one line, but do not. Those inside
 // others of them may fit once the outer ones wrap, so they only count if they have more
 // text than fits in the width. Returns the length of the text in the block.
-function find_split_braces(block, width, found, is_outermost = true) {
+function* find_split_braces(block, width, found, is_outermost = true) {
   const is_split = block.hasWrap && inline_kinds.has(block.kind);
   let length = 0;
   for (const child of block.children) {
-    length += child.children ? find_split_braces(child, width, found, is_outermost && !is_split) : child.text.length;
+    length += child.children ? (yield find_split_braces(child, width, found, is_outermost && !is_split)) : child.text.length;
   }
   if (is_split && (is_outermost || length > width)) {
     found.add(block.children[0].position);
@@ -203,7 +204,7 @@ function layout_source(source_text, options, settings) {
     const result = layout(parse_source(source_text, options, expanded), settings);
     const count = expanded.size;
     if (options.brace_preserve_inline) {
-      find_split_braces(result, width, expanded);
+      run_nested(find_split_braces(result, width, expanded));
     }
     if (expanded.size === count) {
       return result;

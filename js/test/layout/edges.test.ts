@@ -73,3 +73,22 @@ test('a separator at either end of a block', () => {
   assert.equal(format([open, comma, { text: 'a' }], { root: keepsAfter }), '(, a');
   assert.equal(format([{ text: 'a' }, { ...comma, newlinesBefore: 0 }, close], { root: keepsBefore }), 'a,)');
 });
+
+test('an outermost block that would merge its indent with its parent', () => {
+  assert.equal(format([{ text: 'a' }, { text: 'b' }], { root: { indentMode: 'merged', wrap: { between: 'always' } } }), 'a\nb');
+});
+
+test('blocks nested 50,000 levels deep', () => {
+  const nest = (inner: string): Block => {
+    let block: Block = { kind: 'call', children: [{ text: inner }] };
+    for (let i = 0; i < 50000; i++) block = { kind: 'call', children: [{ text: '(', role: 'open' }, block, { text: ')', role: 'close' }] };
+    return block;
+  };
+  const styles = { call: { wrap: { afterOpen: 'always', beforeClose: 'always' } } } as const;
+  const settings: Settings = { width: 80, indent: 0, maxBlankLines: 1, wrapOrder: 'outermost', styles };
+  const wrapped = layout(nest('a'), settings);
+  assert.ok(wrapped.toString() === '(\n'.repeat(50000) + 'a' + '\n)'.repeat(50000));
+  assert.equal(wrapped.isMultiline, true);
+  assert.equal(layout(nest('a'), { ...settings, styles: {} }).isMultiline, false);
+  assert.equal(layout(nest('a\nb'), { ...settings, styles: {} }).isMultiline, true);
+});

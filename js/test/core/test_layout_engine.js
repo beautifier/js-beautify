@@ -1,4 +1,4 @@
-/*jshint mocha:true, node:true, esversion: 6 */
+/*jshint mocha:true, node:true, esversion: 9 */
 'use strict';
 
 const assert = require('assert');
@@ -373,5 +373,40 @@ describe('layout engine', function() {
 
   it('does not move a function to its own line because of an expanded brace', () => {
     check('test("a", function() { b(); });', 'test("a", function()\n{\n    b();\n});', { brace_style: 'expand' });
+  });
+
+  describe('code nested 10,000 levels deep', () => {
+    const depth = 10000;
+    const nest = (open, inner, close) => open.repeat(depth) + inner + close.repeat(depth);
+    const cases = {
+      brackets: nest('[', '', ']'),
+      calls: nest('f(', '', ')'),
+      objects: 'x = ' + nest('{a:', '1', '}'),
+      blocks: nest('if (a) {', '', '}'),
+      functions: nest('f(function() {', '', '})'),
+      'cases of a switch': nest('switch (a) {case b:', '', '}'),
+      'bodies without braces': nest('if (a) ', 'b', ''),
+      'try and do': nest('try {do {', '', '} while (a)} finally {}'),
+      labels: nest('a: for (;;) ', 'b', ''),
+      templates: nest('`${', 'a', '}`'),
+      'brackets that are never closed': nest('[', '', ''),
+    };
+    for (const [name, source] of Object.entries(cases)) {
+      it('works for ' + name, function() {
+        this.timeout(20000);
+        // Without an indent: the output would be too long for a string.
+        const options = { indent_size: 0 };
+        assert.ok(js(source, { layout_engine: true, ...options }) === js(source, options));
+      });
+    }
+
+    it('works for braces that may stay on one line, to a lower depth', function() {
+      this.timeout(20000);
+      const nest = (open, inner, close) => open.repeat(6000) + inner + close.repeat(6000); // slow beyond that
+      const line = nest('{', 'a', '}');
+      const options = { layout_engine: true, indent_size: 0, brace_style: 'collapse,preserve-inline' };
+      assert.ok(js(line, options) === nest('{ ', 'a', ' }'));
+      assert.ok(js(line, { wrap_line_length: 40, ...options }).split('\n').every(text => text.length <= 40));
+    });
   });
 });

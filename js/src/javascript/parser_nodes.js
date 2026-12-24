@@ -127,11 +127,15 @@ function make_source_token(token) {
 }
 
 // No settings name these kinds, so nothing changes how the blocks print.
-function print_as_is(node) {
-  node.wrapBefore = node.wrapAfter = undefined;
-  if (node.children) {
-    node.kind = 'template.' + node.kind;
-    node.children.forEach(print_as_is);
+function print_as_is(outermost) {
+  const nodes = [outermost];
+  while (nodes.length) {
+    const node = nodes.pop();
+    node.wrapBefore = node.wrapAfter = undefined;
+    if (node.children) {
+      node.kind = 'template.' + node.kind;
+      node.children.forEach(child => nodes.push(child));
+    }
   }
 }
 
