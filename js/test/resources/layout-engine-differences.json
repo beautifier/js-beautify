@@ -430,17 +430,6 @@
     ]
   },
   {
-    "kind": "gap",
-    "reason": "beautify directives: an ignore region that is never closed, inside braces.",
-    "cases": [
-      {
-        "options": {},
-        "input": "{\n    var a =  1;\n    /* beautify ignore:start */\n       var a,,,{ 1;\n    /*beautify ignore:end*/\n    foo = bar;\n}",
-        "output": "{\n    var a = 1;\n/* beautify ignore:start */\n       var a,,,{ 1;\n    /*beautify ignore:end*/\n    foo = bar;\n}"
-      }
-    ]
-  },
-  {
     "kind": "invalid code",
     "reason": "Not valid JavaScript, or only after the tests wrap it in a block. Nothing is lost, but the lines break differently.",
     "cases": [

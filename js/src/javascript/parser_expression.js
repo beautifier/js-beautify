@@ -242,7 +242,8 @@ class Expression {
   add_colon() {
     const parser = this.parser;
     const colon = parser.take(false, 'forbid');
-    if (!parser.at_text('{') || parser.options.brace_style !== 'expand' || parser.is_inline()) {
+    const stays = !parser.at_text('{') || parser.options.brace_style !== 'expand' || parser.is_inline();
+    if (stays && parser.current.type !== TOKEN.EOF) { // comments may wrap there
       colon.wrapAfter = 'forbid';
     }
     if (this.is_statement) {

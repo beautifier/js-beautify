@@ -171,6 +171,7 @@ describe('layout engine', function() {
 
   describe('beautify directives', () => {
     const both = '/* beautify ignore:start preserve:start */\n  {{(;\n /* beautify ignore:end */\n  b  =  1;';
+    const ignored = '/* beautify ignore:start */\n  b,,,{ 1;\n}  ';
     // Formatting the result again must not change it.
     const check_twice = (source, expected, options) => {
       check(source, expected, options);
@@ -183,6 +184,33 @@ describe('layout engine', function() {
       check_twice(`if (a) {\n${closed}\nc  =  1;\n}`, `if (a) {\n    ${closed}\n    c = 1;\n}`);
       check_twice(`if (a) {\n${both}\n}`, `if (a) {\n    ${both}\n}`);
     });
+
+    it('indent the start of ignored code that never ends like the code around it', () => {
+      check_twice(`if (a) {\nb;\n${ignored}`, `if (a) {\n    b;\n    ${ignored}`);
+      check_twice(`if (a) {\n${ignored}`, `if (a) {\n\t${ignored}`, { indent_with_tabs: true });
+      check_twice(`f(function() {\nx = {\n${ignored}`, `f(function() {\n    x = {\n        ${ignored}`);
+    });
+
+    it('keep the end of ignored code that never ends', () => {
+      check_twice(ignored, ignored);
+      check_twice(ignored + '\n', ignored + '\n', { end_with_newline: true });
+      const preserved = '/* beautify preserve:start */\n' + ignored;
+      check_twice(preserved + '\n\n', preserved + '\n', { end_with_newline: true });
+      check_twice(ignored.replace(/\n/g, '\r\n'), ignored.replace(/\n/g, '\r\n'), { eol: 'auto' });
+    });
+  });
+
+  it('indents comments in brackets that are never closed', () => {
+    check('if (a) {\nb; // c\n// d\n\n/* e */', 'if (a) {\n    b; // c\n    // d\n\n    /* e */');
+    check('x = {\na: 1,\n// d', 'x = {\n    a: 1,\n    // d');
+    check('x = {\na:\n// d', 'x = {\n    a:\n    // d');
+    check('f(a\n// c\n// d', 'f(a\n    // c\n    // d', { preserve_newlines: false });
+    check('switch (a) {\ncase 1:\nb;\n// c', 'switch (a) {\n    case 1:\n        b;\n    // c');
+  });
+
+  it('does not take the wrong bracket for the end of the input', () => {
+    check('f({\n// c\n)', 'f({\n    // c\n)');
+    check('x = `${[a\n// c\n', 'x = `${[a\n// c\n');
   });
 
   it('accepts code that is cut off', () => {

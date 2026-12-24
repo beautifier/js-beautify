@@ -63,9 +63,15 @@ function aligned_text(text, indent) {
   return undefined;
 }
 
+// With no `beautify ignore:end`, ignored text goes on to the end of the input. The
+// newlines there are not kept: `end_with_newline` decides about them.
+function own_text(token) {
+  return token.directives ? token.text.replace(/\n+$/, '') : token.text;
+}
+
 function convert_comment(comment, swallowed, keep_indent) {
-  const text = comment.text.trimEnd();
   const is_ignored = comment.directives && comment.directives.ignore === 'start';
+  const text = is_ignored ? own_text(comment) : comment.text.trimEnd();
   const aligned = text.includes('\n') && !is_ignored ? aligned_text(text, comment.whitespace_before) : undefined;
   return {
     text: aligned === undefined ? text : aligned,
@@ -112,7 +118,7 @@ function comments_as_tokens(comments, start) {
 }
 
 function source_text(token) {
-  return '\n'.repeat(token.newlines) + token.whitespace_before + token.text;
+  return '\n'.repeat(token.newlines) + token.whitespace_before + own_text(token);
 }
 
 // The token and its comments, as they were in the source.
@@ -142,7 +148,7 @@ function merge_preserved(tokens) {
         raw.text += source_text(comment);
         raw = directive === 'end' ? null : raw;
       } else if (directive === 'start') {
-        raw = new Token(TOKEN.UNKNOWN, comment.text, comment.newlines, comment.whitespace_before);
+        raw = new Token(TOKEN.UNKNOWN, own_text(comment), comment.newlines, comment.whitespace_before);
         raw.comments_before = to_stream(comments.splice(0));
         result.push(raw);
       } else {
