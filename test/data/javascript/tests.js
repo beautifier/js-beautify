@@ -5542,6 +5542,24 @@ exports.test_data = {
           ]
         },
         {
+          comment: 'Issue #2384 - Computed static method after a field without a semicolon',
+          unchanged: [
+            'class A {',
+            '    a = b',
+            '    static [x]() {}',
+            '}'
+          ]
+        },
+        {
+          comment: 'A property named static after a dot is not a class modifier',
+          unchanged: [
+            'class A {',
+            '    a = obj.',
+            '    static[x]',
+            '}'
+          ]
+        },
+        {
           comment: 'Issue #2384 - Keep computed static methods and instanceof expressions spaced',
           input: [
             'class Even {',

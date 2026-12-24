@@ -551,7 +551,8 @@ Beautifier.prototype.start_of_statement = function(current_token) {
 Beautifier.prototype.handle_start_expr = function(current_token) {
   var static_computed_member = current_token.text === '[' &&
     this._flags.class_start_block && this._flags.last_token.text === 'static' &&
-    in_array(this._flags.last_token.previous.text, ['{', '}', ';']);
+    (in_array(this._flags.last_token.previous.text, ['{', '}', ';']) ||
+      (this._flags.last_token.newlines > 0 && this._flags.last_token.previous.type !== TOKEN.DOT));
   // The conditional starts the statement if appropriate.
   if (!this.start_of_statement(current_token)) {
     this.handle_whitespace_and_comments(current_token);

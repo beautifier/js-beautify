@@ -552,7 +552,13 @@ class Beautifier:
             current_token.text == "["
             and self._flags.class_start_block
             and self._flags.last_token.text == "static"
-            and self._flags.last_token.previous.text in ["{", "}", ";"]
+            and (
+                self._flags.last_token.previous.text in ["{", "}", ";"]
+                or (
+                    self._flags.last_token.newlines > 0
+                    and self._flags.last_token.previous.type != TOKEN.DOT
+                )
+            )
         )
         if self.start_of_statement(current_token):
             # The conditional starts the statement if appropriate.
