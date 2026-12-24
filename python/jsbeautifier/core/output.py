@@ -103,6 +103,10 @@ class OutputLine:
 
         return False
 
+    def is_preserved_indent(self):
+        # true if the line holds nothing but indentation preserved from the input
+        return self.__indent_count == -1 and len(self.__items) == 1
+
     def last(self):
         if not self.is_empty():
             return self.__items[-1]
@@ -344,7 +348,7 @@ class Output:
                 # already separated, or first item in a block: no empty line needed
                 break
             elif (
-                not potentialEmptyLine.item(0).startswith(starts_with)
+                not starts_with.match(potentialEmptyLine.item(0))
                 and potentialEmptyLine.item(-1) != ends_with
             ):
                 self.__lines.insert(index + 1, OutputLine(self))

@@ -346,6 +346,32 @@ test_cli_js_beautify()
         cleanup 1
     }
 
+    # indent_style = tab without indent_size, and indent_size = tab
+    cd $TEST_TEMP/editorconfig/tab || exit 1
+    printf 'function f() {\n\ta()\n}' > example-ec.js
+    printf 'function f(){a()}\n' | $CLI_SCRIPT --editorconfig > example.js \
+    && diff -q example.js example-ec.js || {
+        echo "EditorConfig indent_style = tab should indent with tabs."
+        cat -t -e example.js
+        cleanup 1
+    }
+
+    printf 'a {\n\tb: c\n}' > example-ec.css
+    printf 'a{b:c}\n' | $SCRIPT_DIR/../../../tools/python-dev css-beautify --editorconfig > example.css \
+    && diff -q example.css example-ec.css || {
+        echo "EditorConfig indent_style = tab should indent css with tabs."
+        cat -t -e example.css
+        cleanup 1
+    }
+
+    printf 'function f() {\n    a()\n}' > explicit-ec.js
+    printf 'function f(){a()}\n' | $CLI_SCRIPT --indent-size 6 --editorconfig -o explicit.js - \
+    && diff -q explicit.js explicit-ec.js || {
+        echo "EditorConfig indent_size = tab without tab_width should use the default size."
+        cat -t -e explicit.js
+        cleanup 1
+    }
+
     popd
     # End EditorConfig
 
