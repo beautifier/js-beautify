@@ -179,6 +179,16 @@ which keeps repeated formatting stable, is skipped if it could not change anythi
 
 Tokenizing stays outside the engine.
 
+## A trial for CSS
+
+`js/test/layout/css-adapter.ts` lays out CSS, with some Less and Sass, using the
+same engine. Only its test uses it. It matches js-beautify on most of the generated
+CSS cases; `css.test.ts` lists what it misses. It still has a tokenizer of its own.
+CSS needed three additions to the engine, none of them about CSS: `blankLines`, the
+`after` style, and keeping blank lines around a comment that is alone in a block.
+CSS cases do not wrap long lines, so they test newlines, blank lines, comments and
+indents, but not fitting.
+
 ## Compared with other engines
 
 Checked against each project's docs or source in December 2026.

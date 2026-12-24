@@ -1,0 +1,85 @@
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { test } from 'node:test';
+import { layout } from '../../src/layout/index.ts';
+import { cssSettingsFor, parseCss, tokenizeCss } from './css-adapter.ts';
+import type { JsbOptions } from './css-adapter.ts';
+
+interface Case { input: string; options: JsbOptions; expected: string }
+
+// Left out of the recorded options: the result is the same without them.
+const defaults: JsbOptions = {
+  indent_size: 4, indent_char: ' ', preserve_newlines: true, jslint_happy: false,
+  space_before_conditional: true, break_chained_methods: false, selector_separator: '\n',
+  end_with_newline: false, eol: '\n', disabled: false, test_output_raw: false,
+};
+
+// Every case in the generated CSS tests ("make generate-tests"), without
+// running them: the stand-ins for the beautifiers hand back the options in use.
+function recordCases(): Case[] {
+  const { run_css_tests } = createRequire(import.meta.url)('../generated/beautify-css-tests.js');
+  const found = new Set<string>();
+  let run: (input: string) => JsbOptions;
+  let group = '';
+  const recorder = {
+    test_function(fn: typeof run, name: string) { run = fn; group = name; },
+    expect(input: unknown, expected: string) {
+      if (group.startsWith('eol ') || typeof input !== 'string') return true;
+      const options: JsbOptions = JSON.parse(JSON.stringify(run(input)));
+      if (options.test_output_raw || options.disabled) return true;
+      for (const key in defaults) if (options[key] === defaults[key]) delete options[key];
+      found.add(JSON.stringify({ group, input, options, expected }));
+      return true;
+    },
+  };
+  const returnOptions = (_: string, options: JsbOptions) => options;
+  run_css_tests(recorder, { run_tests() {} }, returnOptions, returnOptions, returnOptions);
+  return [...found].map(text => JSON.parse(text));
+}
+
+const supported = recordCases().filter(c => cssSettingsFor(c.options));
+const format = (input: string, options: JsbOptions) =>
+  layout(parseCss(input), cssSettingsFor(options)!).toString();
+const texts = (source: string) =>
+  tokenizeCss(source).flatMap(t => [...t.commentsBefore!.map(c => c.text), t.text]);
+
+test('every CSS token survives', () => {
+  for (const { input, options } of supported) {
+    assert.deepEqual(texts(format(input, options)), texts(input), JSON.stringify(input));
+  }
+});
+
+// `and (` and `a [b]` mean something else without the space.
+test('no space before a bracket is lost in CSS', () => {
+  const isSpaced = (source: string) => tokenizeCss(source)
+    .filter(t => t.text === '(' || t.text === '[').map(t => t.spaceBefore || !!t.newlinesBefore);
+  for (const { input, options } of supported) {
+    const after = isSpaced(format(input, options));
+    isSpaced(input).forEach((spaced, i) => assert.ok(!spaced || after[i], JSON.stringify(input)));
+  }
+});
+
+test('formatting CSS twice gives the same result as once', () => {
+  const unstable = supported.filter(({ input, options }) => {
+    const once = format(input, options);
+    return format(once, options) !== once;
+  });
+  assert.deepEqual(unstable.map(c => c.input), []);
+});
+
+// A minimum, so that new CSS cases do not have to match. Raise it when more do.
+// The known misses are:
+// - operators such as `<=` and `|=`, which js-beautify spaces by where they are
+// - lines kept in `grid`, Less rulesets as arguments, and commas in `[ ]`
+// - selectors with a selector_separator other than a newline
+// - js-beautify indents everything as far as the first line of the input
+// - with newline_between_rules, it adds a blank line after `@media {` if the
+//   first selector has a comma or a comment before it
+// - it leaves `color:red` without a space inside a Less `({ ... })`, and keeps
+//   the space in `two : 2` after a comment
+// - it writes `@page:first` as `@page: first`
+// - unfinished input, such as `a:not\`; and a newline at the end of empty input
+test('matches js-beautify on CSS', () => {
+  const same = supported.filter(c => format(c.input, c.options) === c.expected).length;
+  assert.ok(same >= 1390, `${same} of ${supported.length} match`); // of 1653
+});

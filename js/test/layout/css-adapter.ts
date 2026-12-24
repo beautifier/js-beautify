@@ -1,0 +1,206 @@
+// Builds a layout tree from CSS (and simple Less and Sass), and turns
+// js-beautify's CSS options into layout settings. A trial, with a tokenizer of
+// its own: it does not use the one in js/src/css yet.
+import type { Block, BlockStyle, Comment, GapStyle, Node, Settings, Token } from '../../src/layout/index.ts';
+
+export type JsbOptions = Record<string, unknown>;
+
+const pattern = new RegExp([
+  /(?<space>\s+)/,
+  /(?<ignored>\/\*\s*beautify\s+ignore:start\s*\*\/[^]*?(?:\/\*\s*beautify\s+ignore:end\s*\*\/|$))/,
+  /(?<block>\/\*[^]*?(?:\*\/|$))/,
+  /(?<line>\/\/[^\n]*)/,
+  /(?<string>"(?:\\[^]|[^"\\])*"?|'(?:\\[^]|[^'\\])*'?)/,
+  /(?<url>url\(\s*[^\s"')][^)]*\)?)/,
+  /(?<word>(?:\\[^]|[#@]\{[^}]*\}|[^\s{}();:,>+~=[\]"'!/\\])+)/,
+  /(?<other>=<|[^])/,
+].map(r => r.source).join('|'), 'g');
+
+// The end of the input is an empty token, which holds any comments before it.
+export function tokenizeCss(source: string): Token[] {
+  const tokens: Token[] = [];
+  let newlinesBefore = 0;
+  let spaceBefore = false;
+  let commentsBefore: Comment[] = [];
+  for (const { 0: text, groups } of source.matchAll(pattern)) {
+    if (groups!.space) {
+      newlinesBefore += text.split('\n').length - 1;
+      spaceBefore = true;
+      continue;
+    }
+    if (groups!.ignored || groups!.block || groups!.line) {
+      commentsBefore.push({ text: text.trimEnd(), newlinesBefore, toEndOfLine: !!groups!.line });
+    } else {
+      tokens.push({ text, newlinesBefore, spaceBefore, commentsBefore });
+      commentsBefore = [];
+    }
+    newlinesBefore = 0;
+    spaceBefore = false;
+  }
+  return [...tokens, { text: '', newlinesBefore: 0, commentsBefore }];
+}
+
+// At-rules whose block holds more rules, so their prelude is like a selector.
+const nestedAtRules = new Set(['@page', '@font-face', '@keyframes', '@media', '@supports', '@document']);
+const conditional = new Set(['@media', '@supports', '@document']);
+
+export function parseCss(source: string): Block {
+  const tokens = tokenizeCss(source);
+  let i = 0;
+
+  // js-beautify gives every block comment its own line, and any comment that
+  // follows a brace.
+  tokens.forEach((token, t) => {
+    const pieces = [...token.commentsBefore!, token];
+    pieces.forEach((piece, n) => {
+      const isBlock = (p: Comment | Token | undefined) => p && p !== token && !(p as Comment).toEndOfLine;
+      const followsBrace = n === 0 && piece !== token && ['{', '}'].includes(tokens[t - 1]?.text);
+      if (isBlock(piece) || followsBrace || (isBlock(pieces[n - 1]) && token.text)) piece.newlinesBefore ||= 1;
+    });
+  });
+
+  const at = (...texts: string[]) => texts.includes(tokens[i].text);
+  const take = (extra: Partial<Token> = {}): Token => ({ ...tokens[i++], ...extra });
+
+  function statements(): Node[] {
+    const nodes: Node[] = [];
+    while (!at('}', '')) nodes.push(statement());
+    return nodes;
+  }
+
+  // Looks ahead to see whether this ends with a block or a semicolon.
+  function opensBlock(): boolean {
+    let depth = 0;
+    for (let n = i; tokens[n].text; n++) {
+      const { text } = tokens[n];
+      if (text === '(') depth++;
+      if (text === ')') depth--;
+      if (depth > 0) continue;
+      if (text === '{') return true;
+      if (text === ';' || text === '}') return false;
+    }
+    return false;
+  }
+
+  function statement(): Node {
+    const first = tokens[i].text;
+    if (opensBlock()) {
+      const isAtRule = first.startsWith('@') && !nestedAtRules.has(first);
+      const kind = conditional.has(first) ? 'conditionalRule' : 'rule';
+      const prelude = run(isAtRule ? 'atPrelude' : 'selectors');
+      return { kind, children: [...(prelude.length ? [{ kind: isAtRule ? 'atPrelude' : 'selectors', children: prelude }] : []), block()] };
+    }
+    const isDeclaration = !first.startsWith('@') || tokens[i + 1].text === ':';
+    const isGrid = ['grid-template', 'grid-template-areas'].includes(first);
+    const children = run(isDeclaration ? 'declaration' : 'atPrelude');
+    if (at(';')) children.push(take({ spaceBefore: false, breakBefore: 'forbid' }));
+    return { kind: isGrid ? 'gridDeclaration' : isDeclaration ? 'declaration' : 'atPrelude', children };
+  }
+
+  function block(): Block {
+    const children: Node[] = [take({ role: 'open' }), ...statements()];
+    if (at('}')) children.push(take({ role: 'close' }));
+    return { kind: 'block', children };
+  }
+
+  function run(context: 'selectors' | 'atPrelude' | 'declaration' | 'item'): Node[] {
+    const nodes: Node[] = [];
+    let inValue = false;
+    let glued = false;
+    while (!at('{', '}', ';', '')) {
+      const { text } = tokens[i];
+      if (text === ')' && context === 'item') break;
+      if (text === ',') {
+        if (context === 'item') break;
+        nodes.push(take({ role: 'separator', kind: 'comma' }));
+        glued = false;
+      } else if (text === ':' && context === 'declaration' && !inValue && tokens[i - 1].text !== '&') {
+        nodes.push(take({ role: 'separator', kind: 'colon' }));
+        inValue = true;
+      } else if (['>', '+', '~'].includes(text) && context !== 'item' && !inValue) {
+        nodes.push(take({ role: 'separator', kind: 'combinator' }));
+      } else if (text === '=') {
+        nodes.push(take({ spaceBefore: false }));
+        glued = true;
+      } else {
+        // `@name: value` as a parameter
+        const isDefault = context === 'item' && nodes.length === 2 && (nodes[1] as Token).text === ':' &&
+          (nodes[0] as Token).text?.startsWith('@');
+        const spaceBefore = !glued && (tokens[i].spaceBefore || text === '!' || isDefault);
+        // A Sass map: `$name: (key: value, ...)`
+        const isMap = inValue && nodes.length === 2 && (nodes[0] as Token).text.startsWith('$');
+        if (text === '(') nodes.push(parens(!!spaceBefore, isMap ? 'map' : 'parens'));
+        else nodes.push(take({ spaceBefore }));
+        glued = false;
+      }
+    }
+    return nodes;
+  }
+
+  function parens(spaceBefore: boolean, kind: string): Block {
+    const children: Node[] = [take({ role: 'open', spaceBefore })];
+    while (!at(')', '}', '')) {
+      if (at('{')) children.push(block()); // a Less detached ruleset
+      const item = run('item');
+      if (item.length) children.push({ kind: 'item', children: item });
+      if (at(',', ';')) children.push(take({ role: 'separator' }));
+    }
+    if (at(')')) children.push(take({ role: 'close' }));
+    return { kind, children };
+  }
+
+  const children = statements();
+  while (tokens[i].text) { // a stray `}`
+    children.push(take(), ...statements());
+  }
+  children.push(take({ role: 'close' }));
+  return { kind: 'root', children };
+}
+
+const supported = new Set([
+  'indent_size', 'selector_separator_newline', 'newline_between_rules', 'preserve_newlines', 'max_preserve_newlines',
+  'space_around_combinator', 'space_around_selector_separator', 'brace_style', 'end_with_newline', 'selector_separator',
+  'keep_array_indentation', // only affects JavaScript
+]);
+
+export function cssSettingsFor(options: JsbOptions): Settings | undefined {
+  if (Object.keys(options).some(key => !supported.has(key))) return undefined;
+  const isOn = (key: string, byDefault: boolean) => (options[key] ?? byDefault) === true;
+  const max = isOn('preserve_newlines', true) ? Number(options.max_preserve_newlines ?? Infinity) : 0;
+  const blankLines = isOn('newline_between_rules', true) ? 1 : 0;
+  const combinator = isOn('space_around_combinator', false) || isOn('space_around_selector_separator', false) ? ' ' : '';
+
+  const never = (flat: '' | ' ' = ''): GapStyle => ({ break: 'never', flat });
+  const always: GapStyle = { break: 'always', preserve: true };
+  const kept: GapStyle = { break: 'never', flat: ' ', preserve: true };
+  const combinators = { combinator: { before: never(combinator), after: never(combinator) } };
+  const newlineAfterComma: GapStyle = { ...always, indent: false };
+  const declaration: BlockStyle = { beforeSeparator: never(), afterSeparator: kept, separators: combinators };
+  const parens: BlockStyle = { afterOpen: never(), beforeSeparator: never(), afterSeparator: kept, beforeClose: never() };
+  return {
+    width: Infinity,
+    indent: Number(options.indent_size ?? 4),
+    maxBlankLines: Math.max(max - 1, 0),
+    breakOrder: 'lastFit',
+    styles: {
+      root: { between: always, beforeClose: { break: options.end_with_newline ? 'always' : 'never', flat: '', preserve: true } },
+      rule: { before: { ...always, blankLines }, after: { ...always, blankLines } },
+      conditionalRule: { after: { ...always, blankLines } },
+      block: {
+        before: { break: options.brace_style === 'expand' ? 'always' : 'never', flat: ' ', indent: false },
+        afterOpen: always, between: always, beforeClose: always,
+      },
+      selectors: {
+        beforeSeparator: never(),
+        afterSeparator: isOn('selector_separator_newline', true) ? newlineAfterComma : { ...kept, indent: false },
+        separators: combinators,
+      },
+      atPrelude: { beforeSeparator: never(), afterSeparator: kept, separators: combinators },
+      declaration,
+      gridDeclaration: { ...declaration, between: { break: 'never', preserve: true } },
+      parens,
+      map: isOn('selector_separator_newline', true)
+        ? { afterOpen: always, beforeSeparator: never(), afterSeparator: always, beforeClose: always } : parens,
+    },
+  };
+}
