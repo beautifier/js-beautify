@@ -14,7 +14,7 @@ output, and a test checks them.
 | [Rules in the tree](tree-rules.md) | `forbid` and `require`, which beat settings |
 | [js-beautify options](js-beautify-options.md) | the same ideas through js-beautify's own options |
 
-[The design notes](../README.md) explain the terms. [index.ts](../index.ts) lists every setting.
+[The design notes](../../../js/src/layout/README.md) explain the terms. [index.ts](../../../js/src/layout/index.ts) lists every setting.
 
 ## How to read an example
 

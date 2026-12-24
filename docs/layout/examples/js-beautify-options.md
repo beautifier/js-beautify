@@ -3,7 +3,7 @@
 With `layout_engine: true`, js-beautify turns its options into layout settings. The
 option is experimental. These examples use the whole JavaScript formatter: its
 tokenizer, its parser and this engine.
-[layout_beautifier.js](../../javascript/layout_beautifier.js) has the settings.
+[layout_beautifier.js](../../../js/src/javascript/layout_beautifier.js) has the settings.
 
 ## Width and method chains
 

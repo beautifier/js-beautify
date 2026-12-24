@@ -1,4 +1,4 @@
-// Checks that every output in js/src/layout/examples is what the engine gives for
+// Checks that every output in docs/layout/examples is what the engine gives for
 // the source and settings above it. To rewrite the outputs instead, run:
 //
 //   UPDATE_EXAMPLES=1 node --test js/test/layout/examples.test.ts
@@ -15,7 +15,7 @@ import { parse } from './parse.ts';
 
 type Json = Record<string, any>;
 
-const folder = new URL('../../src/layout/examples/', import.meta.url);
+const folder = new URL('../../../docs/layout/examples/', import.meta.url);
 const beautify = createRequire(import.meta.url)('../../src/index.js');
 const defaults: Settings = { width: 80, indent: 4, maxBlankLines: 1, wrapOrder: 'outermost', styles: {} };
 
