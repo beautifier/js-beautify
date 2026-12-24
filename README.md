@@ -54,6 +54,8 @@ $ npm install js-beautify@next
 ## Web Library
 The beautifier can be added on your page as web library.
 
+It supports Chrome 80, Edge 80, Firefox 74, Safari 13.1, and later versions. It does not support Internet Explorer.
+
 JS Beautifier is hosted on two CDN services: [cdnjs](https://cdnjs.com/libraries/js-beautify) and rawgit.
 
 To pull the latest version from one of these services include one set of the script tags below in your document:
