@@ -153,6 +153,22 @@ def reserved_array(token, words):
     return token and token.type == TOKEN.RESERVED and token.text in words
 
 
+# The block of an if, for, while, etc. is never part of an expression, so the
+# token after its '}' starts a new statement. This also matches class methods with
+# these names, where the token after the '}' starts a new member.
+def ends_control_block(token):
+    if token.type != TOKEN.END_BLOCK or not token.opened:
+        return False
+    before = token.opened.previous
+    if before and before.type == TOKEN.END_EXPR and before.opened:
+        # for await (...) {}
+        before = before.opened.previous
+        if reserved_word(before, "await"):
+            before = before.previous
+        return reserved_array(before, ["if", "for", "while", "switch", "catch"])
+    return reserved_array(before, ["else", "try", "catch", "finally"])
+
+
 # QML declarations such as `property var x`. These words on one line are never
 # valid JavaScript, so they can be kept together without affecting JavaScript.
 def is_qml_property_declaration(token):
@@ -717,6 +733,12 @@ class Beautifier:
             or self._flags.last_token.type == TOKEN.START_BLOCK
         ):
             self.print_newline()
+        elif ends_control_block(self._flags.last_token):
+            if self._previous_flags.inline_frame and not current_token.newlines:
+                self.allow_wrap_or_preserved_newline(current_token)
+                self._output.space_before_token = True
+            else:
+                self.print_newline()
         elif (
             self._flags.last_token.type
             in [TOKEN.END_EXPR, TOKEN.START_EXPR, TOKEN.END_BLOCK, TOKEN.COMMA]
