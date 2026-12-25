@@ -121,7 +121,7 @@ export function parseCss(source: string): Block {
 
   function block(): Block {
     const children: Node[] = [take({ role: 'open' }), ...statements()];
-    if (at('}')) children.push(take({ role: 'close' }));
+    if (at('}')) children.push(take({ role: 'close', spaceBefore: 'avoid' }));
     return { kind: 'block', children };
   }
 
@@ -168,7 +168,7 @@ export function parseCss(source: string): Block {
       if (item.length) children.push({ kind: 'item', children: item });
       if (at(',', ';')) children.push(take({ role: 'separator' }));
     }
-    if (at(')')) children.push(take({ role: 'close' }));
+    if (at(')')) children.push(take({ role: 'close', spaceBefore: 'avoid' }));
     return { kind, children };
   }
 
@@ -176,7 +176,7 @@ export function parseCss(source: string): Block {
   while (tokens[i].text) { // a stray `}`
     children.push(take(), ...statements());
   }
-  children.push(take({ role: 'close' }));
+  children.push(take({ role: 'close', spaceBefore: 'avoid' }));
   return { kind: 'root', children };
 }
 
@@ -194,9 +194,11 @@ export function cssSettingsFor(options: JsbOptions): Settings | undefined {
   const combinator = isOn('space_around_combinator', false) || isOn('space_around_selector_separator', false) ? 'always' : 'never';
 
   const separatorNewline = isOn('selector_separator_newline', true) ? 'always' : 'never';
+  // Most tokens ask for a space where the source has one. Only `between` keeps those.
+  const bracket = { afterOpen: 'never', beforeSeparator: 'never' } as const;
   // No newlines but those of the source, after a comma or colon.
   const run: BlockStyle = {
-    space: { between: 'fromToken', afterSeparator: 'always' },
+    space: { ...bracket, afterSeparator: 'always' },
     preserveNewlines: { afterSeparator: 'always' },
     separators: { combinator: { space: { before: combinator, after: combinator } } },
   };
@@ -229,6 +231,7 @@ export function cssSettingsFor(options: JsbOptions): Settings | undefined {
       parens: run,
       map: separatorNewline === 'always' ? {
         wrap: { afterOpen: 'always', afterSeparator: 'always', beforeClose: 'always' },
+        space: bracket,
         preserveNewlines: { afterOpen: 'always', afterSeparator: 'always', beforeClose: 'always' },
       } : run,
     },

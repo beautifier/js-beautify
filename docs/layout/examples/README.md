@@ -28,7 +28,7 @@ Four properties decide what goes at a boundary, and they use one set of words:
 | Property | Values | Default | Compared in |
 |----------|--------|---------|-------------|
 | `wrap` | `never`, `always`, `fill`, `group`, `ifWrapped`, `ifMultiline` | `never` | [Boundary rules](boundary-rules.md) |
-| `space` | `never`, `always`, `fromToken` | `never` | [Boundary rules](boundary-rules.md) |
+| `space` | `never`, `always`, `fromToken` | `fromToken` | [Boundary rules](boundary-rules.md) |
 | `preserveNewlines` | `never`, `always`, `ifWrapped` | `never` | [Newlines from the source](newlines.md) |
 | `indentWrapped` | `always`, `never`, `ifIndented` | `always` | [Indents](indents.md) |
 

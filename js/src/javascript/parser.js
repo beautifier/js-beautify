@@ -240,7 +240,7 @@ class Parser {
       cases.push(yield this.at_case() ? this.switch_case() : this.statement());
     }
     if (this.at_text('}')) {
-      cases.push(this.take(true, undefined, 'close'));
+      cases.push(this.take(false, undefined, 'close'));
     } else {
       this.take_unclosed_comments(cases);
     }
@@ -491,7 +491,7 @@ class Parser {
   // A lone newline inside `{}` is dropped, but blank lines are kept. Comments
   // inside it get their own lines, apart from a `//` one on the line of the `{`.
   close_brace(children) {
-    const close = this.take(true, undefined, 'close');
+    const close = this.take(false, undefined, 'close');
     const comments = close.commentsBefore;
     if (children.length === 1 && comments) {
       const start = comments.findIndex(comment => comment.newlinesBefore > 0 || !comment.toEndOfLine);
@@ -549,7 +549,7 @@ class Parser {
       children.push(make_block('property', property));
     }
     if (this.at_text(',')) {
-      children.push(this.take(true, undefined, 'separator'));
+      children.push(this.take(false, undefined, 'separator'));
     } else {
       this.take_semicolon(children);
     }
@@ -572,7 +572,7 @@ class Parser {
       this.take_separator(children, row_end);
     }
     if (this.current.type === TOKEN.END_EXPR) {
-      children.push(this.take(true, undefined, 'close'));
+      children.push(this.take(false, undefined, 'close'));
     } else {
       this.take_unclosed_comments(children);
     }
@@ -594,12 +594,12 @@ class Parser {
     if (this.at_text(',')) {
       children.push(this.take_comma(item_end));
     } else if (this.at_text(';')) {
-      children.push(this.take(true, undefined, 'separator', 'semicolon'));
+      children.push(this.take(false, undefined, 'separator', 'semicolon'));
     }
   }
 
   take_comma(item_end) {
-    const comma = this.take(true, undefined, 'separator');
+    const comma = this.take(false, undefined, 'separator');
     if (this.at_word('function') || (this.in_array && item_end === '}' && is_word(this.current))) {
       comma.kind = 'functionComma';
     }

@@ -18,13 +18,26 @@ test('later lines of a token get no base indent', () => {
   assert.equal(format([{ text: '`a\nb`', commentsBefore: [{ text: '/* c */' }] }], {}, { baseIndent: '> ' }), '> /* c */ `a\nb`');
 });
 
-test('a block with nothing in it is an error', () => {
+test('a block with nothing in it is left out', () => {
   const empty: Block = { kind: 'call', children: [] };
-  const styles: Record<string, BlockStyle> = { other: { beforeOverrides: true }, root: keepsAfter };
-  assert.throws(() => format([], {}), /Block "root" is empty/);
-  assert.throws(() => format([empty], {}), /Block "call" is empty/);
-  assert.throws(() => format([{ text: 'a' }, empty], styles), /Block "call" is empty/);
-  assert.throws(() => format([{ text: 'a' }, { text: ',', role: 'separator' }, empty], styles), /Block "call" is empty/);
+  const nested: Block = { kind: 'call', children: [empty, { kind: 'call', children: [empty] }] };
+  const lines: Record<string, BlockStyle> = { root: { wrap: { between: 'always' } }, call: { wrap: { before: 'always' }, wrappedBubbles: true } };
+  for (const nothing of [empty, nested]) {
+    assert.equal(format([], lines), '');
+    assert.equal(format([nothing], lines, { baseIndent: '> ' }), '');
+    assert.equal(format([nothing, { text: 'a' }, nothing, { text: 'b' }, nothing], lines), 'a\nb');
+    assert.equal(format([{ text: 'a' }, { kind: 'call', children: [nothing, { text: 'b' }] }], lines), 'a\nb');
+  }
+});
+
+test('leaving out an empty block does not change the tree', () => {
+  const children: Node[] = [{ text: 'a' }, { kind: 'call', children: [] }];
+  format(children, {});
+  assert.equal(children.length, 2);
+});
+
+test('a wrap that the tree both requires and forbids is an error', () => {
+  assert.throws(() => format([{ text: 'a', wrapAfter: 'require' }, { text: 'b', wrapBefore: 'forbid' }], {}), /Wrap in "root" block is both required and forbidden/);
 });
 
 test('no space before the end of the input',() => {

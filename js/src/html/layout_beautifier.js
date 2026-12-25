@@ -17,14 +17,12 @@ const { Options: JavascriptOptions } = require('../javascript/options');
 function create_section_style(preserve, around_middle) {
   return {
     wrap: { between: 'fill' },
-    space: { empty: 'fromToken', afterOpen: 'fromToken', between: 'fromToken', beforeClose: 'fromToken' },
     preserveNewlines: { empty: preserve, afterOpen: preserve, between: preserve, beforeClose: preserve },
     alsoIfWrapped: { beforeClose: true },
     wrappedBubbles: true,
     separators: {
       'section.middle': {
         wrap: { before: around_middle, after: around_middle },
-        space: { before: 'fromToken', after: 'fromToken' },
         preserveNewlines: { before: preserve, after: preserve },
         indentWrapped: { before: 'never' }
       }
@@ -37,7 +35,6 @@ function create_body_style(preserve, rule, indent) {
   return {
     ...indent,
     wrap: { afterOpen: rule, between: 'fill', beforeClose: rule },
-    space: { empty: 'fromToken', afterOpen: 'fromToken', between: 'fromToken', beforeClose: 'fromToken' },
     preserveNewlines: { empty: preserve, afterOpen: preserve, between: preserve, beforeClose: preserve },
     wrappedBubbles: true
   };
@@ -57,22 +54,19 @@ function create_frame_styles(options, preserve) {
 
 function create_styles(options) {
   const preserve = options.preserve_newlines ? 'always' : 'never';
-  const from_token = { between: 'fromToken' };
   const block_section = create_section_style(preserve, 'always');
   return {
-    root: { wrap: { between: 'fill' }, space: from_token, preserveNewlines: { between: preserve } },
-    'html.tag': { wrap: { between: 'fill' }, space: from_token },
+    root: { wrap: { between: 'fill' }, preserveNewlines: { between: preserve } },
+    'html.tag': { wrap: { between: 'fill' } },
     // Its content is on the lines between its tags, or all on one line.
-    'html.blockTag': { wrap: { between: 'fill', after: 'group' }, space: from_token, preserveNewlines: { after: preserve }, alsoIfWrapped: { after: true } },
+    'html.blockTag': { wrap: { between: 'fill', after: 'group' }, preserveNewlines: { after: preserve }, alsoIfWrapped: { after: true } },
     'html.block': {
       wrap: { before: 'always', after: 'always', between: 'fill', beforeClose: 'group' },
-      space: from_token,
       preserveNewlines: { before: preserve, after: preserve, between: preserve, beforeClose: preserve },
       alsoIfWrapped: { beforeClose: true }
     },
     'html.inline': {
       wrap: { between: 'fill', beforeClose: 'fill' },
-      space: { between: 'fromToken', beforeClose: 'fromToken' },
       preserveNewlines: { between: preserve, beforeClose: preserve },
       wrappedBubbles: true
     },

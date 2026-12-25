@@ -32,6 +32,7 @@ function create_separators(options) {
   const assign = { wrap: { after: 'fill' }, space: { before: 'always', after: 'always' }, preserveNewlines: { after: preserve } };
   const dot = {
     wrap: { before: 'fill' },
+    space: { after: 'never' },
     preserveNewlines: { before: preserve },
     indentWrapped: { before: always_if(!options.unindent_chained_methods) }
   };
@@ -42,7 +43,7 @@ function create_separators(options) {
     // A function gets its own line once the list has another newline.
     functionComma: { ...comma, alsoIfWrapped: comma_boundary(true) },
     declaration: { ...comma, wrap: comma_boundary('always') },
-    declarationWord: { ...assign, space: { before: 'fromToken', after: 'always' } },
+    declarationWord: { ...assign, space: { after: 'always' } },
     semicolon: { space: { after: 'always' } },
     assign,
     arrow: assign,
@@ -111,7 +112,7 @@ function create_brace_styles(options) {
     object: {
       ...block,
       wrap: { ...block.wrap, ...for_boundary(comma_boundary, 'always') },
-      space: { before: 'always', between: 'fromToken', afterSeparator: 'always' },
+      space: { before: 'always', afterSeparator: 'always' },
       preserveNewlines: { ...block.preserveNewlines, ...for_boundary(comma_boundary, preserve) }
     },
     inlineBlock: inline,
@@ -126,13 +127,13 @@ function create_brace_styles(options) {
 function create_statement_styles(options, separators) {
   const preserve = always_if(options.preserve_newlines);
   const lines = { wrap: { between: 'always' }, space: { between: 'always' }, preserveNewlines: { between: preserve } };
-  const code = { space: { between: 'fromToken' }, separators };
+  const code = { separators };
   return {
     root: { ...lines, preserveNewlines: { between: preserve, beforeClose: preserve } },
     statement: code,
     functionStatement: {
       wrap: { before: 'always' },
-      space: { before: 'always', between: 'fromToken' },
+      space: { before: 'always' },
       preserveNewlines: { before: preserve },
       blankLines: { before: 1 },
       separators
@@ -145,7 +146,7 @@ function create_statement_styles(options, separators) {
     property: code,
     item: { ...code, indentMode: 'merged', wrappedBubbles: true },
     bodyStatement: { ...code, indentMode: 'merged' },
-    clause: { wrap: { between: 'fill' }, space: { between: 'fromToken' }, preserveNewlines: { between: preserve } },
+    clause: { wrap: { between: 'fill' }, preserveNewlines: { between: preserve } },
     if: { ...lines, wrap: {}, indent: 0 },
     doLoop: { ...lines, wrap: { between: 'fill' }, indent: 0 }
   };

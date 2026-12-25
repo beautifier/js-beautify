@@ -1,27 +1,693 @@
 [
-  {"source":"a.).;","settings":{"width":80,"indent":2,"maxBlankLines":0,"wrapOrder":"lastFit","styles":{"chain":{"minSeparators":2,"wrap":{"beforeSeparator":"always"},"space":{"afterOpen":"fromToken","beforeSeparator":"fromToken","afterSeparator":"fromToken","beforeClose":"fromToken","between":"fromToken"}}}},"output":"a\n  . )\n  .;"},
-  {"source":"d*(a*))","settings":{"width":25,"indent":4,"maxBlankLines":1,"wrapOrder":"lastFit","styles":{"call":{"alwaysIndent":true,"space":{"afterOpen":"fromToken","beforeSeparator":"fromToken","afterSeparator":"fromToken","beforeClose":"fromToken","between":"fromToken"}},"binary":{"indentMode":"shared","wrap":{"beforeSeparator":"always"},"space":{"afterOpen":"fromToken","beforeSeparator":"fromToken","afterSeparator":"fromToken","beforeClose":"fromToken","between":"fromToken"}}}},"output":"d\n    * ( a\n        * ) )"},
-  {"source":"{a\n}","settings":{"width":40,"indent":4,"maxBlankLines":1,"wrapOrder":"outermost","styles":{"object":{"wrap":{"afterOpen":"group","beforeClose":"ifMultiline"},"preserveNewlines":{"beforeClose":"always"},"space":{"afterOpen":"fromToken","beforeSeparator":"fromToken","afterSeparator":"fromToken","beforeClose":"fromToken","between":"fromToken"}}}},"output":"{ a\n}"},
-  {"source":"a(a.a()ext\"&&beta)./","settings":{"width":25,"indent":4,"maxBlankLines":1,"wrapOrder":"outermost","styles":{"chain":{"alwaysIndent":true,"wrap":{"beforeSeparator":"ifMultiline","afterSeparator":"fill"},"space":{"afterOpen":"fromToken","beforeSeparator":"fromToken","afterSeparator":"fromToken","beforeClose":"fromToken","between":"fromToken"}}}},"output":"a( a\n        .\n        a() ext \" && beta )\n    .\n    /"},
-  {"source":"a.a,a).;","settings":{"width":10,"indent":2,"maxBlankLines":1,"wrapOrder":"lastFit","styles":{"chain":{"alwaysIndent":true,"wrap":{"beforeSeparator":"ifWrapped","afterSeparator":"group"},"onlyIfNextFits":{"afterSeparator":true},"space":{"afterOpen":"fromToken","beforeSeparator":"fromToken","afterSeparator":"fromToken","beforeClose":"fromToken","between":"fromToken"}}}},"output":"a\n  .\n  a , a )\n  .\n  ;"},
-  {"source":"=\n{};","settings":{"width":10,"indent":2,"maxBlankLines":0,"wrapOrder":"outermost","styles":{"object":{"wrap":{"after":"never"},"preserveNewlines":{"after":"always"},"space":{"after":"fromToken","afterOpen":"fromToken","beforeSeparator":"fromToken","afterSeparator":"fromToken","beforeClose":"fromToken","between":"fromToken"}}}},"output":"= {};"},
-  {"source":";;","settings":{"width":25,"indent":2,"maxBlankLines":1,"wrapOrder":"outermost","styles":{"root":{"wrap":{"beforeClose":"always","between":"ifWrapped"},"indentWrapped":{"beforeClose":"never"},"space":{"afterOpen":"fromToken","beforeSeparator":"fromToken","afterSeparator":"fromToken","beforeClose":"fromToken","between":"fromToken"}}}},"output":";\n;\n"},
-  {"source":"(*/aDelt]","settings":{"width":10,"indent":4,"maxBlankLines":0,"wrapOrder":"lastFit","styles":{"call":{"wrap":{"afterOpen":"ifWrapped","beforeClose":"fill"},"space":{"afterOpen":"fromToken","beforeSeparator":"fromToken","afterSeparator":"fromToken","beforeClose":"fromToken","between":"fromToken"}},"binary":{"wrap":{"afterSeparator":"fill"},"space":{"afterOpen":"fromToken","beforeSeparator":"fromToken","afterSeparator":"fromToken","beforeClose":"fromToken","between":"fromToken"}},"chain":{"wrap":{"beforeClose":"ifMultiline"},"space":{"afterOpen":"fromToken","beforeSeparator":"fromToken","afterSeparator":"fromToken","beforeClose":"fromToken","between":"fromToken"}}}},"output":"(\n    * /\n        aDelt\n]"},
-  {"source":"{c.a.\"ext)","settings":{"width":10,"indent":4,"maxBlankLines":0,"wrapOrder":"lastFit","styles":{"object":{"wrap":{"beforeClose":"group"},"space":{"afterOpen":"fromToken","beforeSeparator":"fromToken","afterSeparator":"fromToken","beforeClose":"fromToken","between":"fromToken"}},"chain":{"wrap":{"beforeSeparator":"always","afterSeparator":"fill"},"space":{"afterOpen":"fromToken","beforeSeparator":"fromToken","afterSeparator":"fromToken","beforeClose":"fromToken","between":"fromToken"}}}},"output":"{ c\n        .\n        a\n        .\n        \" ext\n)"},
-  {"source":";x//\n)","settings":{"width":80,"indent":4,"maxBlankLines":0,"wrapOrder":"outermost","styles":{"root":{"wrap":{"between":"ifWrapped"},"space":{"afterOpen":"fromToken","beforeSeparator":"fromToken","afterSeparator":"fromToken","beforeClose":"fromToken","between":"fromToken"}},"array":{"wrap":{"beforeClose":"ifMultiline"},"space":{"afterOpen":"fromToken","beforeSeparator":"fromToken","afterSeparator":"fromToken","beforeClose":"fromToken","between":"fromToken"}}}},"output":"; x //\n    )"},
-  {"source":"(/*\n b */a).;","settings":{"width":10,"indent":2,"maxBlankLines":0,"wrapOrder":"outermost","styles":{"call":{"wrap":{"beforeClose":"group"},"space":{"beforeClose":"never","afterOpen":"fromToken","beforeSeparator":"fromToken","afterSeparator":"fromToken","between":"fromToken"}}}},"output":"( /*\n b */ a\n) .;"},
-  {"source":"(/*\n b */+a)","settings":{"width":10,"indent":2,"maxBlankLines":0,"wrapOrder":"lastFit","styles":{"call":{"wrap":{"beforeClose":"group"},"space":{"beforeClose":"never","afterOpen":"fromToken","beforeSeparator":"fromToken","afterSeparator":"fromToken","between":"fromToken"}}}},"output":"( /*\n b */ + a)"},
-  {"source":"a.([a]).a","settings":{"width":10,"indent":4,"maxBlankLines":1,"wrapOrder":"outermost","styles":{"chain":{"wrap":{"beforeSeparator":"fill","afterSeparator":"ifMultiline"},"onlyIfNextFits":{"beforeSeparator":true},"space":{"afterOpen":"fromToken","beforeSeparator":"fromToken","afterSeparator":"fromToken","beforeClose":"fromToken","between":"fromToken"}}}},"output":"a .\n    ( [ a ] )\n    .\n    a"},
-  {"source":"b*/a.a).x=beta.).b","settings":{"width":25,"indent":2,"maxBlankLines":1,"wrapOrder":"outermost","styles":{"chain":{"wrap":{"beforeSeparator":"fill"},"space":{"beforeSeparator":"never","afterOpen":"fromToken","afterSeparator":"fromToken","beforeClose":"fromToken","between":"fromToken"}}}},"output":"b * / a. a ). x = beta. )\n  . b"},
-  {"source":"{a(a):[.a]}","settings":{"width":10,"indent":2,"maxBlankLines":0,"wrapOrder":"outermost","styles":{"call":{"wrap":{"beforeClose":"fill"},"space":{"afterOpen":"fromToken","beforeSeparator":"fromToken","afterSeparator":"fromToken","beforeClose":"fromToken","between":"fromToken"}},"object":{"wrap":{"beforeClose":"group"},"space":{"afterOpen":"fromToken","beforeSeparator":"fromToken","afterSeparator":"fromToken","beforeClose":"fromToken","between":"fromToken"}},"array":{"wrap":{"afterOpen":"fill","beforeClose":"fill"},"preserveNewlines":{"beforeClose":"always"},"space":{"afterOpen":"fromToken","beforeSeparator":"fromToken","afterSeparator":"fromToken","beforeClose":"fromToken","between":"fromToken"}}}},"output":"{ a( a\n): [ . a\n] }"},
-  {"source":"(beta(t))","settings":{"width":10,"indent":4,"maxBlankLines":0,"wrapOrder":"outermost","styles":{"call":{"wrap":{"before":"never","afterOpen":"fill"},"space":{"before":"always","afterOpen":"fromToken","beforeSeparator":"fromToken","afterSeparator":"fromToken","beforeClose":"fromToken","between":"fromToken"},"onlyIfNextFits":{"afterOpen":true}}}},"output":"( beta (\n    t ) )"},
-  {"source":".ta(ta).b*own*/\n.;","settings":{"width":25,"indent":2,"maxBlankLines":1,"wrapOrder":"lastFit","styles":{"binary":{"wrap":{"afterSeparator":"fill"},"onlyIfNextFits":{"afterSeparator":true},"space":{"afterOpen":"fromToken","beforeSeparator":"fromToken","afterSeparator":"fromToken","beforeClose":"fromToken","between":"fromToken"}},"chain":{"wrap":{"afterSeparator":"fill"},"preserveNewlines":{"afterSeparator":"always"},"space":{"afterOpen":"fromToken","beforeSeparator":"fromToken","afterSeparator":"fromToken","beforeClose":"fromToken","between":"fromToken"}}}},"output":". ta( ta ) . b *\n  own * / .\n    ;"},
-  {"source":"a.).be/* c */\"text)};","settings":{"width":25,"indent":4,"maxBlankLines":0,"wrapOrder":"lastFit","styles":{"chain":{"wrap":{"afterSeparator":"fill"},"onlyIfNextFits":{"afterSeparator":true},"space":{"afterOpen":"fromToken","beforeSeparator":"fromToken","afterSeparator":"fromToken","beforeClose":"fromToken","between":"fromToken"}}}},"output":"a .\n    ) .\n    be /* c */ \" text ) };"},
-  {"source":"[c]","settings":{"width":10,"indent":2,"maxBlankLines":0,"wrapOrder":"outermost","styles":{"array":{"wrap":{"afterOpen":"always"},"indentWrapped":{"afterOpen":"always"},"space":{"afterOpen":"fromToken","beforeSeparator":"fromToken","afterSeparator":"fromToken","beforeClose":"fromToken","between":"fromToken"}}}},"output":"[\n  c ]"},
-  {"source":"[\n//\n]","keepIndent":true,"settings":{"width":10,"indent":4,"maxBlankLines":1,"wrapOrder":"lastFit","styles":{}},"output":"[\n//\n]"},
-  {"source":";/*\n*/=beta;","settings":{"width":10,"indent":2,"maxBlankLines":1,"wrapOrder":"outermost","styles":{"root":{"wrap":{"between":"group"},"space":{"afterOpen":"fromToken","beforeSeparator":"fromToken","afterSeparator":"fromToken","beforeClose":"fromToken","between":"fromToken"}}}},"output":"; /*\n */ = beta;"},
-  {"source":"/**/;","settings":{"width":40,"indent":4,"maxBlankLines":1,"wrapOrder":"lastFit","styles":{}},"output":"/**/ ;"},
-  {"source":"(/**/)","settings":{"width":80,"indent":2,"maxBlankLines":1,"wrapOrder":"lastFit","styles":{}},"output":"(/**/)"},
-  {"source":"\n//","settings":{"width":25,"indent":4,"maxBlankLines":0,"wrapOrder":"lastFit","styles":{}},"output":"//"},
-  {"source":"(/* */a)","settings":{"width":10,"indent":4,"maxBlankLines":1,"wrapOrder":"lastFit","styles":{"call":{"wrap":{"afterOpen":"fill"},"space":{"afterOpen":"fromToken","beforeSeparator":"fromToken","afterSeparator":"fromToken","beforeClose":"fromToken","between":"fromToken"}}}},"output":"(\n    /* */ a )"}
+  {
+    "source": "a.).;",
+    "settings": {
+      "width": 80,
+      "indent": 2,
+      "maxBlankLines": 0,
+      "wrapOrder": "lastFit",
+      "styles": {
+        "chain": {
+          "minSeparators": 2,
+          "wrap": {
+            "beforeSeparator": "always"
+          },
+          "space": {
+            "afterOpen": "always",
+            "beforeSeparator": "always",
+            "afterSeparator": "always",
+            "beforeClose": "always",
+            "between": "always"
+          }
+        }
+      }
+    },
+    "output": "a\n  . )\n  . ;"
+  },
+  {
+    "source": "d*(a*))",
+    "settings": {
+      "width": 25,
+      "indent": 4,
+      "maxBlankLines": 1,
+      "wrapOrder": "lastFit",
+      "styles": {
+        "call": {
+          "alwaysIndent": true,
+          "space": {
+            "afterOpen": "always",
+            "beforeSeparator": "always",
+            "afterSeparator": "always",
+            "beforeClose": "always",
+            "between": "always"
+          }
+        },
+        "binary": {
+          "indentMode": "shared",
+          "wrap": {
+            "beforeSeparator": "always"
+          },
+          "space": {
+            "afterOpen": "always",
+            "beforeSeparator": "always",
+            "afterSeparator": "always",
+            "beforeClose": "always",
+            "between": "always"
+          }
+        }
+      }
+    },
+    "output": "d\n    * ( a\n        * ) )"
+  },
+  {
+    "source": "{a\n}",
+    "settings": {
+      "width": 40,
+      "indent": 4,
+      "maxBlankLines": 1,
+      "wrapOrder": "outermost",
+      "styles": {
+        "object": {
+          "wrap": {
+            "afterOpen": "group",
+            "beforeClose": "ifMultiline"
+          },
+          "preserveNewlines": {
+            "beforeClose": "always"
+          },
+          "space": {
+            "afterOpen": "always",
+            "beforeSeparator": "always",
+            "afterSeparator": "always",
+            "beforeClose": "always",
+            "between": "always"
+          }
+        }
+      }
+    },
+    "output": "{ a\n}"
+  },
+  {
+    "source": "a(a.a()ext\"&&beta)./",
+    "settings": {
+      "width": 25,
+      "indent": 4,
+      "maxBlankLines": 1,
+      "wrapOrder": "outermost",
+      "styles": {
+        "chain": {
+          "alwaysIndent": true,
+          "wrap": {
+            "beforeSeparator": "ifMultiline",
+            "afterSeparator": "fill"
+          },
+          "space": {
+            "afterOpen": "always",
+            "beforeSeparator": "always",
+            "afterSeparator": "always",
+            "beforeClose": "always",
+            "between": "always"
+          }
+        }
+      }
+    },
+    "output": "a(a . a() ext \" && beta)\n    .\n    /"
+  },
+  {
+    "source": "a.a,a).;",
+    "settings": {
+      "width": 10,
+      "indent": 2,
+      "maxBlankLines": 1,
+      "wrapOrder": "lastFit",
+      "styles": {
+        "chain": {
+          "alwaysIndent": true,
+          "wrap": {
+            "beforeSeparator": "ifWrapped",
+            "afterSeparator": "group"
+          },
+          "onlyIfNextFits": {
+            "afterSeparator": true
+          },
+          "space": {
+            "afterOpen": "always",
+            "beforeSeparator": "always",
+            "afterSeparator": "always",
+            "beforeClose": "always",
+            "between": "always"
+          }
+        }
+      }
+    },
+    "output": "a\n  .\n  a, a)\n  .\n  ;"
+  },
+  {
+    "source": "=\n{};",
+    "settings": {
+      "width": 10,
+      "indent": 2,
+      "maxBlankLines": 0,
+      "wrapOrder": "outermost",
+      "styles": {
+        "object": {
+          "wrap": {
+            "after": "never"
+          },
+          "preserveNewlines": {
+            "after": "always"
+          },
+          "space": {
+            "after": "always",
+            "afterOpen": "always",
+            "beforeSeparator": "always",
+            "afterSeparator": "always",
+            "beforeClose": "always",
+            "between": "always"
+          }
+        }
+      }
+    },
+    "output": "= {} ;"
+  },
+  {
+    "source": ";;",
+    "settings": {
+      "width": 25,
+      "indent": 2,
+      "maxBlankLines": 1,
+      "wrapOrder": "outermost",
+      "styles": {
+        "root": {
+          "wrap": {
+            "beforeClose": "always",
+            "between": "ifWrapped"
+          },
+          "indentWrapped": {
+            "beforeClose": "never"
+          },
+          "space": {
+            "afterOpen": "always",
+            "beforeSeparator": "always",
+            "afterSeparator": "always",
+            "beforeClose": "always",
+            "between": "always"
+          }
+        }
+      }
+    },
+    "output": ";\n;\n"
+  },
+  {
+    "source": "(*/aDelt]",
+    "settings": {
+      "width": 10,
+      "indent": 4,
+      "maxBlankLines": 0,
+      "wrapOrder": "lastFit",
+      "styles": {
+        "call": {
+          "wrap": {
+            "afterOpen": "ifWrapped",
+            "beforeClose": "fill"
+          },
+          "space": {
+            "afterOpen": "always",
+            "beforeSeparator": "always",
+            "afterSeparator": "always",
+            "beforeClose": "always",
+            "between": "always"
+          }
+        },
+        "binary": {
+          "wrap": {
+            "afterSeparator": "fill"
+          },
+          "space": {
+            "afterOpen": "always",
+            "beforeSeparator": "always",
+            "afterSeparator": "always",
+            "beforeClose": "always",
+            "between": "always"
+          }
+        },
+        "chain": {
+          "wrap": {
+            "beforeClose": "ifMultiline"
+          },
+          "space": {
+            "afterOpen": "always",
+            "beforeSeparator": "always",
+            "afterSeparator": "always",
+            "beforeClose": "always",
+            "between": "always"
+          }
+        }
+      }
+    },
+    "output": "(\n    * /\n        aDelt\n]"
+  },
+  {
+    "source": "{c.a.\"ext)",
+    "settings": {
+      "width": 10,
+      "indent": 4,
+      "maxBlankLines": 0,
+      "wrapOrder": "lastFit",
+      "styles": {
+        "object": {
+          "wrap": {
+            "beforeClose": "group"
+          },
+          "space": {
+            "afterOpen": "always",
+            "beforeSeparator": "always",
+            "afterSeparator": "always",
+            "beforeClose": "always",
+            "between": "always"
+          }
+        },
+        "chain": {
+          "wrap": {
+            "beforeSeparator": "always",
+            "afterSeparator": "fill"
+          },
+          "space": {
+            "afterOpen": "always",
+            "beforeSeparator": "always",
+            "afterSeparator": "always",
+            "beforeClose": "always",
+            "between": "always"
+          }
+        }
+      }
+    },
+    "output": "{ c\n        .\n        a\n        .\n        \" ext\n)"
+  },
+  {
+    "source": ";x//\n)",
+    "settings": {
+      "width": 80,
+      "indent": 4,
+      "maxBlankLines": 0,
+      "wrapOrder": "outermost",
+      "styles": {
+        "root": {
+          "wrap": {
+            "between": "ifWrapped"
+          },
+          "space": {
+            "afterOpen": "always",
+            "beforeSeparator": "always",
+            "afterSeparator": "always",
+            "beforeClose": "always",
+            "between": "always"
+          }
+        },
+        "array": {
+          "wrap": {
+            "beforeClose": "ifMultiline"
+          },
+          "space": {
+            "afterOpen": "always",
+            "beforeSeparator": "always",
+            "afterSeparator": "always",
+            "beforeClose": "always",
+            "between": "always"
+          }
+        }
+      }
+    },
+    "output": "; x //\n    )"
+  },
+  {
+    "source": "(/*\n b */a).;",
+    "settings": {
+      "width": 10,
+      "indent": 2,
+      "maxBlankLines": 0,
+      "wrapOrder": "outermost",
+      "styles": {
+        "call": {
+          "wrap": {
+            "beforeClose": "group"
+          },
+          "space": {
+            "beforeClose": "never",
+            "afterOpen": "always",
+            "beforeSeparator": "always",
+            "afterSeparator": "always",
+            "between": "always"
+          }
+        }
+      }
+    },
+    "output": "( /*\n b */ a).;"
+  },
+  {
+    "source": "(/*\n b */+a)",
+    "settings": {
+      "width": 10,
+      "indent": 2,
+      "maxBlankLines": 0,
+      "wrapOrder": "lastFit",
+      "styles": {
+        "call": {
+          "wrap": {
+            "beforeClose": "group"
+          },
+          "space": {
+            "beforeClose": "never",
+            "afterOpen": "always",
+            "beforeSeparator": "always",
+            "afterSeparator": "always",
+            "between": "always"
+          }
+        }
+      }
+    },
+    "output": "( /*\n b */ + a)"
+  },
+  {
+    "source": "a.([a]).a",
+    "settings": {
+      "width": 10,
+      "indent": 4,
+      "maxBlankLines": 1,
+      "wrapOrder": "outermost",
+      "styles": {
+        "chain": {
+          "wrap": {
+            "beforeSeparator": "fill",
+            "afterSeparator": "ifMultiline"
+          },
+          "onlyIfNextFits": {
+            "beforeSeparator": true
+          },
+          "space": {
+            "afterOpen": "always",
+            "beforeSeparator": "always",
+            "afterSeparator": "always",
+            "beforeClose": "always",
+            "between": "always"
+          }
+        }
+      }
+    },
+    "output": "a .\n    ([a])\n    .\n    a"
+  },
+  {
+    "source": "b*/a.a).x=beta.).b",
+    "settings": {
+      "width": 25,
+      "indent": 2,
+      "maxBlankLines": 1,
+      "wrapOrder": "outermost",
+      "styles": {
+        "chain": {
+          "wrap": {
+            "beforeSeparator": "fill"
+          },
+          "space": {
+            "beforeSeparator": "never",
+            "afterOpen": "always",
+            "afterSeparator": "always",
+            "beforeClose": "always",
+            "between": "always"
+          }
+        }
+      }
+    },
+    "output": "b * / a. a). x = beta. )\n  . b"
+  },
+  {
+    "source": "{a(a):[.a]}",
+    "settings": {
+      "width": 10,
+      "indent": 2,
+      "maxBlankLines": 0,
+      "wrapOrder": "outermost",
+      "styles": {
+        "call": {
+          "wrap": {
+            "beforeClose": "fill"
+          },
+          "space": {
+            "afterOpen": "always",
+            "beforeSeparator": "always",
+            "afterSeparator": "always",
+            "beforeClose": "always",
+            "between": "always"
+          }
+        },
+        "object": {
+          "wrap": {
+            "beforeClose": "group"
+          },
+          "space": {
+            "afterOpen": "always",
+            "beforeSeparator": "always",
+            "afterSeparator": "always",
+            "beforeClose": "always",
+            "between": "always"
+          }
+        },
+        "array": {
+          "wrap": {
+            "afterOpen": "fill",
+            "beforeClose": "fill"
+          },
+          "preserveNewlines": {
+            "beforeClose": "always"
+          },
+          "space": {
+            "afterOpen": "always",
+            "beforeSeparator": "always",
+            "afterSeparator": "always",
+            "beforeClose": "always",
+            "between": "always"
+          }
+        }
+      }
+    },
+    "output": "{ a( a\n): [ . a\n] }"
+  },
+  {
+    "source": "(beta(t))",
+    "settings": {
+      "width": 10,
+      "indent": 4,
+      "maxBlankLines": 0,
+      "wrapOrder": "outermost",
+      "styles": {
+        "call": {
+          "wrap": {
+            "before": "never",
+            "afterOpen": "fill"
+          },
+          "space": {
+            "before": "always",
+            "afterOpen": "always",
+            "beforeSeparator": "always",
+            "afterSeparator": "always",
+            "beforeClose": "always",
+            "between": "always"
+          },
+          "onlyIfNextFits": {
+            "afterOpen": true
+          }
+        }
+      }
+    },
+    "output": "( beta (\n    t ) )"
+  },
+  {
+    "source": ".ta(ta).b*own*/\n.;",
+    "settings": {
+      "width": 25,
+      "indent": 2,
+      "maxBlankLines": 1,
+      "wrapOrder": "lastFit",
+      "styles": {
+        "binary": {
+          "wrap": {
+            "afterSeparator": "fill"
+          },
+          "onlyIfNextFits": {
+            "afterSeparator": true
+          },
+          "space": {
+            "afterOpen": "always",
+            "beforeSeparator": "always",
+            "afterSeparator": "always",
+            "beforeClose": "always",
+            "between": "always"
+          }
+        },
+        "chain": {
+          "wrap": {
+            "afterSeparator": "fill"
+          },
+          "preserveNewlines": {
+            "afterSeparator": "always"
+          },
+          "space": {
+            "afterOpen": "always",
+            "beforeSeparator": "always",
+            "afterSeparator": "always",
+            "beforeClose": "always",
+            "between": "always"
+          }
+        }
+      }
+    },
+    "output": ". ta(ta) . b * own * / .\n  ;"
+  },
+  {
+    "source": "a.).be/* c */\"text)};",
+    "settings": {
+      "width": 25,
+      "indent": 4,
+      "maxBlankLines": 0,
+      "wrapOrder": "lastFit",
+      "styles": {
+        "chain": {
+          "wrap": {
+            "afterSeparator": "fill"
+          },
+          "onlyIfNextFits": {
+            "afterSeparator": true
+          },
+          "space": {
+            "afterOpen": "always",
+            "beforeSeparator": "always",
+            "afterSeparator": "always",
+            "beforeClose": "always",
+            "between": "always"
+          }
+        }
+      }
+    },
+    "output": "a . ) .\n    be /* c */ \" text)};"
+  },
+  {
+    "source": "[c]",
+    "settings": {
+      "width": 10,
+      "indent": 2,
+      "maxBlankLines": 0,
+      "wrapOrder": "outermost",
+      "styles": {
+        "array": {
+          "wrap": {
+            "afterOpen": "always"
+          },
+          "indentWrapped": {
+            "afterOpen": "always"
+          },
+          "space": {
+            "afterOpen": "always",
+            "beforeSeparator": "always",
+            "afterSeparator": "always",
+            "beforeClose": "always",
+            "between": "always"
+          }
+        }
+      }
+    },
+    "output": "[\n  c ]"
+  },
+  {
+    "source": "[\n//\n]",
+    "keepIndent": true,
+    "settings": {
+      "width": 10,
+      "indent": 4,
+      "maxBlankLines": 1,
+      "wrapOrder": "lastFit",
+      "styles": {}
+    },
+    "output": "[\n//\n]"
+  },
+  {
+    "source": ";/*\n*/=beta;",
+    "settings": {
+      "width": 10,
+      "indent": 2,
+      "maxBlankLines": 1,
+      "wrapOrder": "outermost",
+      "styles": {
+        "root": {
+          "wrap": {
+            "between": "group"
+          },
+          "space": {
+            "afterOpen": "always",
+            "beforeSeparator": "always",
+            "afterSeparator": "always",
+            "beforeClose": "always",
+            "between": "always"
+          }
+        }
+      }
+    },
+    "output": "; /*\n */ = beta;"
+  },
+  {
+    "source": "/**/;",
+    "settings": {
+      "width": 40,
+      "indent": 4,
+      "maxBlankLines": 1,
+      "wrapOrder": "lastFit",
+      "styles": {}
+    },
+    "output": "/**/ ;"
+  },
+  {
+    "source": "(/**/)",
+    "settings": {
+      "width": 80,
+      "indent": 2,
+      "maxBlankLines": 1,
+      "wrapOrder": "lastFit",
+      "styles": {}
+    },
+    "output": "(/**/)"
+  },
+  {
+    "source": "\n//",
+    "settings": {
+      "width": 25,
+      "indent": 4,
+      "maxBlankLines": 0,
+      "wrapOrder": "lastFit",
+      "styles": {}
+    },
+    "output": "//"
+  },
+  {
+    "source": "(/* */a)",
+    "settings": {
+      "width": 10,
+      "indent": 4,
+      "maxBlankLines": 1,
+      "wrapOrder": "lastFit",
+      "styles": {
+        "call": {
+          "wrap": {
+            "afterOpen": "fill"
+          },
+          "space": {
+            "afterOpen": "always",
+            "beforeSeparator": "always",
+            "afterSeparator": "always",
+            "beforeClose": "always",
+            "between": "always"
+          }
+        }
+      }
+    },
+    "output": "(\n    /* */ a )"
+  }
 ]

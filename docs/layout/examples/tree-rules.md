@@ -18,9 +18,6 @@ This style puts each call and each argument on a line of its own.
     "statement": {
       "wrap": {
         "between": "always"
-      },
-      "space": {
-        "between": "fromToken"
       }
     },
     "call": {
@@ -178,17 +175,11 @@ text = 1 .toFixed();
 return add(one);
 ```
 
-`fromToken` leaves the spacing to the parser. A `statement` uses it here, and a `call`
-does not.
+The settings leave the spacing to the parser, except after the `(` of a `call`.
 
 ```json base
 {
   "styles": {
-    "statement": {
-      "space": {
-        "between": "fromToken"
-      }
-    },
     "call": {
       "space": {
         "afterOpen": "never"
@@ -198,8 +189,7 @@ does not.
 }
 ```
 
-The test parser marks `add` and `one` with `prefer`, and `;` with `avoid`. The style of
-the call overrides the mark on `one`.
+The test parser marks `add` with `prefer`, and `one` and `;` with `avoid`.
 
 ```json tree
 {}

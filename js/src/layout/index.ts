@@ -14,8 +14,8 @@ export interface Token extends Wrappable {
   text: string;
   role?: 'open' | 'separator' | 'close'; // what this token does in its block
   kind?: string; // for separators: selects an entry in BlockStyle.separators
-  // 'avoid' (the default) and 'prefer' are used where the style says 'fromToken', or
-  // where there is no style. 'require' beats any style.
+  // 'avoid' (the default) and 'prefer' are used unless the style says 'never' or
+  // 'always'. 'require' beats any style.
   spaceBefore?: 'avoid' | 'prefer' | 'require';
   newlinesBefore?: number; // in the source, since the last token or comment
   commentsBefore?: Comment[]; // everything since the previous token
@@ -61,7 +61,7 @@ type BoundaryName = typeof boundaryNames[number];
 // One property for each boundary, by name. A boundary that is left out has the default.
 interface BoundarySettings<Name extends string> {
   wrap?: Partial<Record<Name, Rule>>; // default 'never'
-  space?: Partial<Record<Name, Space>>; // default 'never'
+  space?: Partial<Record<Name, Space>>; // default 'fromToken'
   // 'always': also wrap, and keep blank lines, where the source did. Next to a
   // separator, this includes a newline on its other side, if that side never wraps.
   // 'ifWrapped' does so only if another boundary in the block wraps.
@@ -116,8 +116,8 @@ export interface Settings {
   maxBlankLines: number; // kept in a row, where a boundary preserves newlines
   indentBlankLines?: boolean; // like the lines directly inside the same block
   wrapOrder: typeof wrapOrders[number];
-  // By kind of block. One that is missing never wraps, and has the spacing of its
-  // tokens.
+  // By kind of block. One that is missing has the default for everything: it never
+  // wraps, and has the spacing of its tokens.
   styles: Record<string, BlockStyle>;
 }
 
@@ -226,7 +226,7 @@ interface BoundaryStyles {
 
 const defaults: BoundaryStyle = {
   wrap: 'never',
-  space: 'never',
+  space: 'fromToken',
   preserveNewlines: 'never',
   indentWrapped: 'always',
   alsoIfWrapped: false,
@@ -517,7 +517,7 @@ export class LaidOutBlock {
     const previousRole = role(previous);
     const childRole = role(child);
     const next = firstToken(child);
-    const style = this.boundaryStyle(previous, previousRole, child, childRole) ?? unstyled;
+    const style = this.boundaryStyle(previous, previousRole, child, childRole) ?? defaults;
     const allowed = this.allowedBetween(previous, child);
     const space = spaceText(style, next);
     const mustWrap = allowed ? allowed === REQUIRE : this.wrapsFromStart(siblings, i, style, next);
@@ -596,7 +596,7 @@ export class LaidOutBlock {
   }
 
   private emptyStyle(closer: Node): BoundaryStyle {
-    const { empty, afterOpen = unstyled } = this.boundaryStyles.boundaries;
+    const { empty, afterOpen = defaults } = this.boundaryStyles.boundaries;
     if (empty) return empty;
     const hasComments = !!firstToken(closer).commentsBefore?.length;
     return hasComments && afterOpen.preserveNewlines !== 'never' ? commentsOnly : defaults;
@@ -657,12 +657,11 @@ function followsOthers(style: BoundaryStyle, next: Token): boolean {
   return onlyFollows(style.wrap) || style.alsoIfWrapped || (style.preserveNewlines === 'ifWrapped' && hasNewline(next));
 }
 
-function neverWraps(style: BoundaryStyle = unstyled): boolean {
+function neverWraps(style: BoundaryStyle = defaults): boolean {
   return style.wrap === 'never' && style.preserveNewlines === 'never' && !style.alsoIfWrapped && !style.alsoIfTooLong;
 }
 
 const commentsOnly: BoundaryStyle = { ...defaults, preserveNewlines: 'always' };
-const unstyled: BoundaryStyle = { ...defaults, space: 'fromToken' };
 const unstyledBlock: BoundaryStyles = { boundaries: {}, separators: {} };
 
 // Whether fitting may choose this wrap point. Other rules wrap without a choice.
@@ -694,7 +693,7 @@ function indents(boundary: Boundary): boolean {
 export function layout(root: Block, settings: Settings): LaidOutBlock {
   checkSettings(settings);
   const leaves: Boundary[] = [];
-  const result = new LaidOutBlock(root, settings, null, leaves, null);
+  const result = new LaidOutBlock(withoutEmptyBlocks(root), settings, null, leaves, null);
   for (let block: LaidOutBlock | null = result; block;) block = block.addChildren() ?? block.parent;
   const owners: LaidOutBlock[] = [];
   for (const boundary of leaves) if (boundary.owner.boundaries[0] === boundary) owners.push(boundary.owner);
@@ -1093,14 +1092,22 @@ function hasNewline(token: Token): boolean {
   return !!token.newlinesBefore || (token.commentsBefore?.some(comment => comment.newlinesBefore) ?? false);
 }
 
-// Runs on every block before anything else looks inside it, so this is where
-// empty ones are caught.
 function firstToken(node: Node): Token {
-  while (isBlock(node)) {
-    if (!node.children.length) throw new Error(`Block "${node.kind}" is empty`);
-    node = node.children[0];
-  }
+  while (isBlock(node)) node = node.children[0];
   return node;
+}
+
+// Leaves out blocks with no tokens in them, so that every other block has a first token.
+function withoutEmptyBlocks(root: Block): Block {
+  const blocks = [root];
+  for (const block of blocks) for (const child of block.children) if (isBlock(child)) blocks.push(child);
+  if (blocks.every(block => block.children.length)) return root;
+  const kept = new Map<Node, Node | null>();
+  for (const block of blocks.reverse()) { // the blocks inside it come first
+    const children = block.children.map(child => isBlock(child) ? kept.get(child)! : child).filter(child => child);
+    kept.set(block, children.length ? { ...block, children } : null);
+  }
+  return kept.get(root) as Block | null ?? { ...root, children: [{ text: '' }] };
 }
 
 // What the node, and anything at that edge of it, says about wrapping there.

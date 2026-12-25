@@ -133,6 +133,22 @@ test('a style can override the space a token prefers or avoids, but not one it r
   assert.deepEqual(spaces('always'), ['a b', 'a b', 'a b', 'a b']);
 });
 
+test('a style that says nothing about space leaves it to the tokens', () => {
+  const list: Block = {
+    kind: 'list',
+    children: [
+      { text: '(', role: 'open' }, { text: 'a', spaceBefore: 'prefer' }, { text: ',', role: 'separator', spaceBefore: 'prefer' }, { text: 'b' },
+      { text: 'c', spaceBefore: 'prefer' }, { text: ')', role: 'close', spaceBefore: 'prefer' },
+    ],
+  };
+  const empty: Block = { kind: 'list', children: [{ text: '(', role: 'open' }, { text: ')', role: 'close', spaceBefore: 'prefer' }] };
+  for (const style of [undefined, {}, { indent: 2 }, { wrap: { afterOpen: 'never' } }] as (BlockStyle | undefined)[]) {
+    const styles: Settings['styles'] = style ? { list: style } : {};
+    assert.equal(format(list, { ...settings({}), styles }), '( a ,b c )');
+    assert.equal(format(empty, { ...settings({}), styles }), '( )');
+  }
+});
+
 test('a comment has a space straight after an opener only if it requires one or the style adds it', () => {
   const comment = (space: Space, spaceBefore?: 'require') => format({
     kind: 'call',
@@ -472,11 +488,12 @@ test('separator kinds, and merged indent', () => {
 test('boundaries that no setting names', () => {
   const source = 'add(one, two);';
   const withCall = (call: BlockStyle): Settings => ({ ...settings({}), styles: { call } });
-  // A kind of block with no style prints with the spacing of its tokens.
-  assert.equal(format(parse(source), { ...settings({}), styles: {} }), 'add( one , two );');
-  // With one, a boundary it leaves out has no space and never wraps.
-  assert.equal(format(parse(source), { ...withCall({}), width: 5 }), 'add(one,two);');
-  assert.equal(format(parse(source), withCall({ space: { afterOpen: 'fromToken' } })), 'add( one,two);');
+  // A boundary that is left out never wraps, and has the spacing of its tokens. That is
+  // the same whether or not the kind of block has a style.
+  assert.equal(format(parse(source), { ...settings({}), styles: {} }), 'add(one, two);');
+  assert.equal(format(parse(source), { ...withCall({}), width: 5 }), 'add(one, two);');
+  assert.equal(format(parse(source), withCall({ space: { afterOpen: 'always' } })), 'add( one, two);');
+  assert.equal(format(parse(source), withCall({ space: { afterSeparator: 'never' } })), 'add(one,two);');
   assert.equal(format(parse('add(\none);'), withCall({ indent: 2, preserveNewlines: { afterOpen: 'always' } })), 'add(\n  one);');
 });
 

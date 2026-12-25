@@ -239,7 +239,7 @@ class Expression {
 
   add_comma() {
     const parser = this.parser;
-    const comma = parser.take(true, undefined, 'separator', this.is_declaration && this.assigned ? 'declaration' : 'comma');
+    const comma = parser.take(false, undefined, 'separator', this.is_declaration && this.assigned ? 'declaration' : 'comma');
     if (parser.options.comma_first && parser.at_word('function')) {
       comma.wrapBefore = 'require';
     }

@@ -294,36 +294,19 @@ return add(one, two);
 }
 ```
 
-A kind of block with no style prints with the spacing that the parser gave its tokens.
-This parser asks for a space before almost everything.
+The default is `fromToken`: the parser says for each token whether it wants a space
+before it. Here `add` and `two` do, and `one` does not.
 
 ```json settings
 {}
 ```
 
 ```js output
-return add( one , two );
-```
-
-A style has no space where it does not ask for one.
-
-```json settings
-{
-  "styles": {
-    "call": {
-      "space": {
-        "afterSeparator": "always"
-      }
-    }
-  }
-}
-```
-
-```js output
 return add(one, two);
 ```
 
-Spaces inside the brackets, like js-beautify's `space_in_paren`:
+`always` and `never` override the token. This adds spaces inside the brackets, like
+js-beautify's `space_in_paren`:
 
 ```json settings
 {
@@ -331,7 +314,6 @@ Spaces inside the brackets, like js-beautify's `space_in_paren`:
     "call": {
       "space": {
         "afterOpen": "always",
-        "afterSeparator": "always",
         "beforeClose": "always"
       }
     }
@@ -343,20 +325,14 @@ Spaces inside the brackets, like js-beautify's `space_in_paren`:
 return add( one, two );
 ```
 
-`fromToken` goes back to the parser's spacing for one boundary. A `statement` needs
-that: `return` has a space after it, and `;` has none before it.
+And this leaves out the one after the comma:
 
 ```json settings
 {
   "styles": {
     "call": {
       "space": {
-        "afterSeparator": "always"
-      }
-    },
-    "statement": {
-      "space": {
-        "between": "fromToken"
+        "afterSeparator": "never"
       }
     }
   }
@@ -364,5 +340,5 @@ that: `return` has a space after it, and `;` has none before it.
 ```
 
 ```js output
-return add(one, two);
+return add(one,two);
 ```

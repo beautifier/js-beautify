@@ -12,7 +12,15 @@ export function parse(source: string, keepIndent = false): Block {
   function token(role?: Token['role']): Token {
     if (i >= texts.length) throw new Error('Unexpected end of input');
     const result = scanned[i++];
-    return { ...result, role, spaceBefore: i > 1 && !';:'.includes(result.text) ? 'prefer' : 'avoid' };
+    return { ...result, role, spaceBefore: i > 1 && !';:,.)]}'.includes(result.text) ? 'prefer' : 'avoid' };
+  }
+
+  // Without a space before it.
+  function glued(node: Node): Node {
+    let first = node;
+    while ('children' in first) first = first.children[0];
+    first.spaceBefore = 'avoid';
+    return node;
   }
 
   function wrap(kind: string, children: Node[]): Node {
@@ -36,17 +44,13 @@ export function parse(source: string, keepIndent = false): Block {
 
   function chain(): Node {
     const children = [term()];
-    while (texts[i] === '.') children.push(token('separator'), term());
+    while (texts[i] === '.') children.push(token('separator'), glued(term()));
     return wrap('chain', children);
   }
 
   function term(): Node {
     const children: Node[] = [texts[i] in brackets ? bracket() : token()];
-    while (texts[i] === '(' || texts[i] === '[') {
-      const next = bracket();
-      (next.children[0] as Token).spaceBefore = 'avoid';
-      children.push(next);
-    }
+    while (texts[i] === '(' || texts[i] === '[') children.push(glued(bracket()));
     return wrap('term', children);
   }
 
@@ -54,7 +58,8 @@ export function parse(source: string, keepIndent = false): Block {
     const kind = brackets[texts[i]];
     const children: Node[] = [token('open')];
     while (texts[i] && !')}]'.includes(texts[i])) {
-      children.push(wrap('item', sequence(',)}]')));
+      const item = wrap('item', sequence(',)}]'));
+      children.push(children.length === 1 ? glued(item) : item);
       if (texts[i] === ',') children.push(token('separator'));
     }
     if (!texts[i]) throw new Error('Unclosed bracket');

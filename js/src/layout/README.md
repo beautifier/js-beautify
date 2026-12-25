@@ -59,7 +59,11 @@ The tree can forbid or require a wrap. Where it does neither, the settings decid
 `//` comment makes a wrap point after itself, whatever the tree and the settings say.
 
 A block **owns** the boundaries between its children. The boundaries before and after
-the block belong to its parent.
+the block belong to its parent. A block with nothing in it is left out.
+
+The tree is for what the language needs, and it always beats the settings. If the tree
+both requires and forbids the same wrap, that is a mistake in the parser, and an error:
+either choice could change what the code means.
 
 **Tree properties** (from the language adapter; beat style, except for two values of `spaceBefore`)
 
@@ -125,15 +129,15 @@ The boundaries are `afterOpen`, `beforeSeparator`, `afterSeparator`, `beforeClos
 | Property | Values | Default |
 |----------|--------|---------|
 | `wrap` | `never`, `always`, `fill`, `group`, `ifWrapped`, `ifMultiline` | `never` |
-| `space` | `never`, `always`, `fromToken` | `never` |
+| `space` | `never`, `always`, `fromToken` | `fromToken` |
 | `preserveNewlines` | `never`, `always`, `ifWrapped` | `never` |
 | `indentWrapped` | `always`, `never`, `ifIndented` | `always` |
 
 The others only add to those, and are off by default. `alsoIfWrapped`, `alsoIfTooLong`
 and `onlyIfNextFits` are `true` or `false`. `blankLines` is a number.
 
-A boundary that a property leaves out has the default. A block kind with no style at all
-never wraps, and has the spacing of its tokens.
+A boundary that a property leaves out has the default, and so does everything in a block
+kind with no style at all.
 
 **`wrap`** says when the boundary wraps:
 
@@ -147,8 +151,9 @@ never wraps, and has the spacing of its tokens.
 | `ifMultiline` | any boundary in this block, or in a block inside it, wrapped |
 
 **`space`** says whether a boundary that does not wrap prints a space. With `fromToken`,
-the `spaceBefore` of the token after the boundary decides, for places where it depends
-on the code, as in `return -a`: `prefer` prints a space and `avoid` does not. `require`
+the `spaceBefore` of the token after the boundary decides: `prefer` prints a space and
+`avoid` does not. So the parser says what is usual, as in `return -a`, and the settings
+only name what the user wants to be different. `require`
 beats every style, for a space that the code needs, as in `1 .toFixed()`.
 
 **`preserveNewlines`** also wraps the boundary where the source did, and keeps blank
