@@ -1,7 +1,5 @@
 import sys
 import os
-import platform
-import io
 import getopt
 import re
 import string
@@ -100,11 +98,9 @@ def read_input(file_name):
         if sys.stdin.isatty():
             raise MissingInputStreamError()
 
-        stream = sys.stdin
-        if platform.platform().lower().startswith("windows"):
-            stream = io.TextIOWrapper(sys.stdin.buffer, newline="")
-
-        input_string = stream.read()
+        # Read the same way as files, whatever the encoding of the system is
+        sys.stdin.reconfigure(encoding="UTF-8", newline="")
+        input_string = sys.stdin.read()
 
         # if you pipe an empty string, that is a failure
         if input_string == "":
@@ -216,14 +212,11 @@ def integrate_editorconfig_options(filepath, local_options, outfile, default_fil
 
 def write_beautified_output(pretty, local_options, outfile):
     if outfile == "stdout":
-        stream = sys.stdout
-
+        # Write the same way as files, whatever the encoding of the system is
         # python automatically converts newlines in text to "\r\n" when on windows
-        # switch to binary to prevent this
-        if platform.platform().lower().startswith("windows"):
-            stream = io.TextIOWrapper(sys.stdout.buffer, newline="")
-
-        stream.write(pretty)
+        # set newline to empty to prevent this
+        sys.stdout.reconfigure(encoding="UTF-8", newline="")
+        sys.stdout.write(pretty)
     else:
         if isFileDifferent(outfile, pretty):
             mkdir_p(os.path.dirname(outfile))
