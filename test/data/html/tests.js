@@ -4683,6 +4683,74 @@ exports.test_data = {
       ]
     }]
   }, {
+    name: "Angular ICU expressions inside control flow",
+    template: "^^^ $$$",
+    matrix: [{
+      options: [
+        { name: "templating", value: "'angular'" },
+        { name: "indent_handlebars", value: "false" }
+      ]
+    }, {
+      options: [
+        { name: "templating", value: "'angular'" },
+        { name: "indent_handlebars", value: "true" }
+      ]
+    }],
+    tests: [{
+      unchanged: [
+        '@if (count > 0) {',
+        '    <span i18n>{count, plural, =1 {item} other {items}}</span>',
+        '} @else {',
+        '    <p>None</p>',
+        '}',
+        '<p>After</p>'
+      ]
+    }, {
+      comment: "A case can start and end with an interpolation",
+      unchanged: [
+        '@if (count > 0) {',
+        '    <span i18n>Updated {count,plural,=0{just now}other{{{ count }} minutes ago}}</span>',
+        '    <span i18n>{count, plural, =1 {<b>one</b> item} other {{{count}}}}</span>',
+        '}',
+        '<p>After</p>'
+      ]
+    }, {
+      comment: "Nested expressions and control flow",
+      unchanged: [
+        '@for (user of users; track user.id) {',
+        '    @if (user.count > 0) {',
+        '        <p i18n>{{ user.name }} {user.count, plural, =1 {{user.gender, select, male {his {{ item }}} other {their {{ item }}}}} other {items}}</p>',
+        '    }',
+        '} @empty {',
+        '    <p>None</p>',
+        '}',
+        '<p>After</p>'
+      ]
+    }, {
+      input: [
+        '@if (count > 0) {',
+        '<span i18n>',
+        '{count, plural,',
+        '=1 {item}',
+        'other {items}',
+        '}',
+        '</span>',
+        '}',
+        '<p>After</p>'
+      ],
+      output: [
+        '@if (count > 0) {',
+        '    <span i18n>',
+        '        {count, plural,',
+        '        =1 {item}',
+        '        other {items}',
+        '        }',
+        '    </span>',
+        '}',
+        '<p>After</p>'
+      ]
+    }]
+  }, {
     name: "Indenting angular control flow with indent size 2",
     description: "https://github.com/beautify-web/js-beautify/issues/2219",
     template: "^^^ $$$",
