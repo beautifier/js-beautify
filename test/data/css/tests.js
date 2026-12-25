@@ -610,6 +610,25 @@ exports.test_data = {
         unchanged: 'body {\n    grid-template-areas:\n        "header header"\n        "main   sidebar"\n        "footer footer";\n}'
       }]
     }, {
+      name: "Issues #1672, #1773 -- Keep a comment at the end of a line on that line",
+      options: [{ name: "newline_between_rules", value: "true" }],
+      description: "",
+      tests: [
+        { unchanged: '.a {\n    width: 10px; /* one */\n    height: 10px; /* two */\n}' },
+        { input: 'h1{color:red;/*comment*/}', output: 'h1 {\n    color: red; /*comment*/\n}' },
+        { unchanged: '@import "a.css"; /* one */\n$size: 10px; /* two */' },
+        {
+          comment: 'The comment is not part of the rule after it',
+          input: '$size: 10px; /* one */\n.a {}',
+          output: '$size: 10px; /* one */\n\n.a {}'
+        },
+        {
+          comment: 'Other comments start on a new line',
+          input: '.a {\n    width: 10px;\n    /* own line */\n    height: 10px; /* before the next one */ top: 0;\n    left: 0; /* more than\n    one line */\n}',
+          output: '.a {\n    width: 10px;\n    /* own line */\n    height: 10px;\n    /* before the next one */\n    top: 0;\n    left: 0;\n    /* more than\n    one line */\n}'
+        }
+      ]
+    }, {
       name: "Newline Between Rules",
       description: "",
       matrix: [{
@@ -630,7 +649,7 @@ exports.test_data = {
         { input: '.div {\n    \n} \n  .span {\n }  ', output: '.div {}\n{{new_rule}}.span {}' },
         {
           input: '.selector1 {\n    margin: 0; /* This is a comment including an url http://domain.com/path/to/file.ext */\n}\n.div{height:15px;}',
-          output: '.selector1 {\n    margin: 0;\n    /* This is a comment including an url http://domain.com/path/to/file.ext */\n}\n{{new_rule}}.div {\n    height: 15px;\n}'
+          output: '.selector1 {\n    margin: 0; /* This is a comment including an url http://domain.com/path/to/file.ext */\n}\n{{new_rule}}.div {\n    height: 15px;\n}'
         },
         { input: '.tabs{width:10px;//end of line comment\nheight:10px;//another\n}\n.div{height:15px;}', output: '.tabs {\n    width: 10px; //end of line comment\n    height: 10px; //another\n}\n{{new_rule}}.div {\n    height: 15px;\n}' },
         { input: '#foo {\n    background-image: url(foo@2x.png);\n    @font-face {\n        font-family: "Bitstream Vera Serif Bold";\n        src: url("http://developer.mozilla.org/@api/deki/files/2934/=VeraSeBd.ttf");\n    }\n}\n.div{height:15px;}', output: '#foo {\n    background-image: url(foo@2x.png);\n{{new_rule}}    @font-face {\n        font-family: "Bitstream Vera Serif Bold";\n        src: url("http://developer.mozilla.org/@api/deki/files/2934/=VeraSeBd.ttf");\n    }\n}\n{{new_rule}}.div {\n    height: 15px;\n}' },
@@ -1334,7 +1353,7 @@ exports.test_data = {
         { unchanged: '/*' },
         { unchanged: '//' },
         {
-          input: '.selector1 {<i>margin: 0;<i>/* This is a comment including an url http://domain.com/path/to/file.ext */<i>}',
+          input: '.selector1 {<i>margin: 0;<i1>/* This is a comment including an url http://domain.com/path/to/file.ext */<i>}',
           output: '.selector1 {<o>    margin: 0;<o>    /* This is a comment including an url http://domain.com/path/to/file.ext */<o>}'
         },
 
@@ -1404,7 +1423,7 @@ exports.test_data = {
           output: '//<o>.div {}<new_rule>//<o>.span {}'
         },
         {
-          input: '.selector1 {<i>margin: 0; <i>/* This is a comment including an url http://domain.com/path/to/file.ext */<i>}<i1>.div{<i>height:15px;<i>}',
+          input: '.selector1 {<i>margin: 0; <i1>/* This is a comment including an url http://domain.com/path/to/file.ext */<i>}<i1>.div{<i>height:15px;<i>}',
           output: '.selector1 {<o>    margin: 0;<o>    /* This is a comment including an url http://domain.com/path/to/file.ext */<o>}<new_rule>.div {<o>    height: 15px;<o>}'
         },
         {

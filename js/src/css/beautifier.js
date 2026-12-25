@@ -323,12 +323,22 @@ Beautifier.prototype.handle_token = function(token) {
   }
 };
 
+// A comment after a semicolon belongs to what is before it if nothing else follows on its line.
+Beautifier.prototype.is_end_of_line_comment = function(token) {
+  return token.type === TOKEN.BLOCK_COMMENT && !token.directives &&
+    token.previous.type === TOKEN.SEMICOLON && this._parenLevel === 0 &&
+    !token.newlines && !/[\n\r]/.test(token.text) &&
+    (token.next.newlines > 0 || token.next.type === TOKEN.BLOCK_CLOSE || token.next.type === TOKEN.EOF);
+};
+
 Beautifier.prototype.handle_block_comment = function(token) {
-  // Always start block comments on a new line.
-  // This handles scenarios where a block comment immediately
-  // follows a property definition on the same line or where
-  // minified code is being beautified.
-  this._output.add_new_line();
+  if (this.is_end_of_line_comment(token)) {
+    this._output.space_before_token = true;
+  } else {
+    // Start other block comments on a new line.
+    // This handles scenarios where minified code is being beautified.
+    this._output.add_new_line();
+  }
   this.print_token(token);
 
   // Ensures any new lines following the comment are preserved
@@ -604,7 +614,8 @@ Beautifier.prototype.handle_semicolon = function(token) {
     this.skip_whitespace(true);
 
     // This maintains single line comments on the same line
-    if (this._tokens.peek().type !== TOKEN.COMMENT) {
+    var next = this._tokens.peek();
+    if (next.type !== TOKEN.COMMENT && !this.is_end_of_line_comment(next)) {
       this._output.add_new_line();
     }
   } else {
