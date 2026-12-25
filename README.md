@@ -24,6 +24,30 @@ customer facing bugs and underlying problems with the internal design and implem
 If you are interested, please take a look at the [CONTRIBUTING.md](https://github.com/beautifier/js-beautify/blob/main/CONTRIBUTING.md) then fix an issue marked with the ["Good first issue"](https://github.com/beautifier/js-beautify/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) label and submit a PR. Repeat as often as possible.  Thanks!
 
 
+# JavaScript syntax support
+
+Both the JavaScript and Python beautifiers format ES2015 (ES6) syntax,
+including arrow functions, default parameters, array destructuring, rest
+elements, and template literals. Try this input with the default options.
+
+```js
+const [first,...rest]=items;
+const greet=name=>`Hello, ${name}!`;
+```
+
+Both implementations produce the same output.
+
+```js
+const [first, ...rest] = items;
+const greet = name => `Hello, ${name}!`;
+```
+
+The beautifier preserves the text inside template literals, including
+expressions inside `${...}`. It formats source code without running Babel,
+transpiling it, or checking whether the syntax is valid. For specific
+syntax examples, see the [shared JavaScript tests](test/data/javascript/tests.js).
+
+
 # Installation
 
 You can install the beautifier for Node.js or Python.
