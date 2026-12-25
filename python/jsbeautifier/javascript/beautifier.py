@@ -789,7 +789,9 @@ class Beautifier:
         ):
             self.set_mode(MODE.BlockStatement)
             self._flags.in_case_statement = True
-        elif self._flags.case_body:
+        elif self._flags.case_body and not reserved_array(
+            self._flags.last_token, ["return", "throw", "yield", "await"]
+        ):
             self.set_mode(MODE.BlockStatement)
         elif second_token is not None and (
             (
