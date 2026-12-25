@@ -77,7 +77,12 @@ function create_list_styles(options, separators) {
   return {
     call: list,
     // Keeps the code inside `if (...)` apart from the code in its body.
-    head: { ...list, alwaysIndent: true },
+    head: {
+      ...list,
+      alwaysIndent: true,
+      space: { ...list.space, before: options.space_before_conditional ? 'always' : 'fromToken' },
+      preserveNewlines: { ...list.preserveNewlines, before: preserve }
+    },
     index: list,
     array: options.keep_array_indentation ? kept_array : array
   };
@@ -108,7 +113,7 @@ function create_brace_styles(options) {
   };
   return {
     block,
-    flatBlock: { ...block, indent: 0 },
+    switchBlock: options.jslint_happy ? { ...block, indent: 0 } : block,
     object: {
       ...block,
       wrap: { ...block.wrap, ...for_boundary(comma_boundary, 'always') },

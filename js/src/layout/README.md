@@ -28,6 +28,10 @@ js-beautify's token handlers mix these together:
 | Constraints| "no newline after `return`"                | language adapter |
 | Style      | "wrap after `{`, indent 2"                | user settings   |
 
+js-beautify's own JavaScript parser does not keep to this yet. It still reads eight
+options, such as `brace_style`, so a tree made for one set of options may not suit
+another.
+
 ## Model: blocks, boundaries and wrap points
 
 Fully wrapped, `add(one, multiply(two, three, four), five);` is:

@@ -244,7 +244,7 @@ class Parser {
     } else {
       this.take_unclosed_comments(cases);
     }
-    children.push(make_block(this.options.jslint_happy ? 'flatBlock' : 'block', cases));
+    children.push(make_block('switchBlock', cases));
     return make_block('clause', children);
   }
 
@@ -319,7 +319,7 @@ class Parser {
   // The bracketed part of `if (...)`; missing in broken code.
   * head(children) {
     if (this.at_text('(')) {
-      const spaced = this.options.space_before_conditional || spaced_heads.has(this.last_text);
+      const spaced = spaced_heads.has(this.last_text);
       children.push(yield this.bracket('head', spaced, 'forbid'));
     }
   }
