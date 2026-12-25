@@ -1690,6 +1690,37 @@ exports.test_data = {
         }
       ]
     }, {
+      name: "Colon in media features - (#1737)",
+      description: "There is no space before the colon of a feature, but a space before a pseudo-class is kept",
+      tests: [{
+          comment: 'Issue #1737',
+          input: '@media only screen and (max-width        :      1024px) {}',
+          output: '@media only screen and (max-width: 1024px) {}'
+        },
+        {
+          input: '@media (min-width : 1px) and (max-width\n: 2px) {\n    a :hover {}\n}',
+          output: '@media (min-width: 1px) and (max-width: 2px) {\n    a :hover {}\n}'
+        },
+        {
+          input: '@supports (display : grid) and (not (display : inline-grid)) {}',
+          output: '@supports (display: grid) and (not (display: inline-grid)) {}'
+        },
+        {
+          comment: 'SCSS and Less',
+          input: '@media ($feature : 1px) and (max-#{$b} : $c) and (@d : @e) {}',
+          output: '@media ($feature: 1px) and (max-#{$b}: $c) and (@d: @e) {}'
+        },
+        {
+          comment: 'selectors',
+          unchanged: [
+            '@supports selector(a :focus-visible) {}',
+            '@supports not (selector(a :is(b :hover))) {}',
+            '@scope (a :hover) to (b :hover) {}',
+            'a:not(b :hover) {}'
+          ]
+        }
+      ]
+    }, {
       name: "Regresssion Tests",
       description: "General Regression tests for known issues",
       options: [{ name: "selector_separator_newline", value: "false" }],
@@ -2902,6 +2933,28 @@ exports.test_data = {
       }, {
         comment: 'A directive can come after other text in its comment',
         unchanged: '/* a /* beautify ignore:start */ a{b:c} /* beautify ignore:end */'
+      }]
+    }, {
+      name: "Declarations after a nested block",
+      description: "They are formatted like the declarations before it",
+      options: [
+        { name: "newline_between_rules", value: "true" }
+      ],
+      tests: [{
+        input: 'a{&:hover{b:c}d:e;f:g h,i j;k:l}',
+        output: 'a {\n    &:hover {\n        b: c\n    }\n\n    d: e;\n    f: g h, i j;\n    k: l\n}'
+      }, {
+        comment: 'After a nested at-rule',
+        input: 'a{@media print{b:c}d:e,f}',
+        output: 'a {\n    @media print {\n        b: c\n    }\n\n    d: e, f\n}'
+      }, {
+        comment: 'Inside a conditional group, after more than one level of nesting',
+        input: '@media print{a{b{c{d:e}f:g}h:i,j}}',
+        output: '@media print {\n    a {\n        b {\n            c {\n                d: e\n            }\n\n            f: g\n        }\n\n        h: i, j\n    }\n}'
+      }, {
+        comment: 'Selectors after a nested block are still selectors',
+        input: 'a{b{c:d}e:hover,f:not(.g){h:i}}k:hover,l{m:n}',
+        output: 'a {\n    b {\n        c: d\n    }\n\n    e:hover,\n    f:not(.g) {\n        h: i\n    }\n}\n\nk:hover,\nl {\n    m: n\n}'
       }]
     }, {
       name: "Names that only end in a known name",

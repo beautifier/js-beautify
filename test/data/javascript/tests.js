@@ -591,6 +591,17 @@ exports.test_data = {
         { unchanged: 'x ** -2' }
       ]
     }, {
+      name: "Slash after an exclamation mark",
+      description: "A / after a TypeScript non-null assertion is an operator; a / directly after ! starts a regex",
+      tests: [
+        { input: 'a = b! / 2;c=1;', output: 'a = b! / 2;\nc = 1;' },
+        { input: 'a = `${b! / 2}  z`;c=1;', output: 'a = `${b! / 2}  z`;\nc = 1;' },
+        { comment: 'logical not', unchanged: 'x = void!/["]/.test(y);' },
+        { unchanged: 'for await (const x of y) !/["]/.test(x) && z();' },
+        { unchanged: 'for (const [x] of !/["]/.test(y) ? a : b) z();' },
+        { input: 'x = y\n/* a */ !/["]/.test(z);', output: 'x = y\n/* a */\n!/["]/.test(z);' }
+      ]
+    }, {
       name: "Slash and less-than after increment and decrement",
       description: "Postfix ++/-- end an operand so / and < are operators; prefix ++/-- are followed by an operand",
       tests: [
@@ -6734,6 +6745,13 @@ exports.test_data = {
 
         { fragment: true, unchanged: "<!--\nsomething();\n-->" },
         { fragment: true, input: "<!--\nif(i<0){bla();}\n-->", output: "<!--\nif (i < 0) {\n    bla();\n}\n-->" },
+
+        { comment: 'Issue #1835 - html comments are allowed anywhere, not only at the start of the file', fragment: true, input: "alert(1)<!--commented", output: "alert(1) <!--commented" },
+        { input: "a();<!-- b --c\nd();", output: "a(); <!-- b --c\nd();" },
+        { input: "a(b,<!-- c\nd);", output: "a(b, <!-- c\n    d);" },
+        { fragment: true, unchanged: "a();\n<!--\nb();\n-->\nc();" },
+        { comment: 'not the end of an html comment', fragment: true, input: "<!--\nwhile(n-->0){a[0]-->1;}\n-->", output: "<!--\nwhile (n-- > 0) {\n    a[0]-- > 1;\n}\n-->" },
+        { input: "a(); <!-- b\nwhile(n-->0){c();}", output: "a(); <!-- b\nwhile (n-- > 0) {\n    c();\n}" },
 
         { input: '{foo();--bar;}', output: '{\n    foo();\n    --bar;\n}' },
         { input: '{foo();++bar;}', output: '{\n    foo();\n    ++bar;\n}' },
