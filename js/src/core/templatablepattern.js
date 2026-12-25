@@ -40,6 +40,23 @@ var template_names = {
   angular: false
 };
 
+// Everything in a php block up to its close tag. As in php itself, a '?>' in a
+// string, a heredoc or a block comment does not close the block, but one in a
+// one line comment does. Stops early at anything that is never closed, and at
+// a quote that would end right before a name: a stray apostrophe would
+// otherwise pair with the one in "it's" further down the file.
+var php_content = new RegExp([
+  /[^'"`\/#<?]+/,
+  /'[^'\\]*(?:\\[\s\S][^'\\]*)*'(?![a-zA-Z0-9_\x80-\uffff])/,
+  /"[^"\\]*(?:\\[\s\S][^"\\]*)*"(?![a-zA-Z0-9_\x80-\uffff])/,
+  /`[^`\\]*(?:\\[\s\S][^`\\]*)*`(?![a-zA-Z0-9_\x80-\uffff])/,
+  /\/\*[\s\S]*?\*\//,
+  /(?:\/\/|#(?!\[))(?:(?!\?>)[^\n])*/,
+  /<<<[ \t]*(["']?)([a-zA-Z_\x80-\uffff][a-zA-Z0-9_\x80-\uffff]*)\1\r?\n(?:[\s\S]*?\n)?[ \t]*\2(?![a-zA-Z0-9_\x80-\uffff])/,
+  /#|\/(?!\*)|<(?!<<)/,
+  /\?(?!>)/
+].map(function(part) { return part.source; }).join('|'));
+
 // This lets templates appear anywhere we would do a readUntil
 // The cost is higher but it is pay to play.
 function TemplatablePattern(input_scanner, parent) {
@@ -58,7 +75,7 @@ function TemplatablePattern(input_scanner, parent) {
     handlebars_comment: pattern.starting_with(/{{!--/).until_after(/--}}/),
     handlebars_unescaped: pattern.starting_with(/{{{/).until_after(/}}}/),
     handlebars: pattern.starting_with(/{{/).until_after(/}}/),
-    php: pattern.starting_with(/<\?(?:[= ]|php)/).until_after(/\?>/),
+    php: pattern.starting_with(/<\?(?:[= ]|php)/).matching(new RegExp('(?:' + php_content.source + ')*')).until_after(/\?>/),
     erb: pattern.starting_with(/<%[^%]/).until_after(/[^%]%>/),
     // django coflicts with handlebars a bit.
     django: pattern.starting_with(/{%/).until_after(/%}/),

@@ -2449,6 +2449,71 @@ exports.test_data = {
           '<?php include_once $_SERVER[\\\'DOCUMENT_ROOT\\\'] . "/shared/helpModal.php";  ?>'
         ]
       }, {
+        comment: '#1972 - php close tag inside php strings and comments',
+        unchanged: [
+          '<?php',
+          'if ($a):',
+          '    if ($b)',
+          '    {',
+          '        echo "<p><i><?php echo lang(\\\'none\\\'); ?></i></p>";',
+          '    }',
+          '    else',
+          '    {',
+          '        echo \\\'it\\\\\\\'s ?>\\\';',
+          '    }',
+          'else: ?>',
+          '<p>aa</p>',
+          '<?php endif; ?>'
+        ]
+      }, {
+        unchanged: [
+          '<?php /* don\\\'t ?> */',
+          '        echo 1; ?>',
+          '<p>aa</p>',
+          '<?php echo <<<EOT',
+          '    don\\\'t ?>',
+          '    EOT;',
+          '        echo 2; ?>',
+          '<p>aa</p>',
+          '<?php #[A(\\\'?>\\\')]',
+          '        echo `don\\\'t ?>`; ?>',
+          '<p>aa</p>'
+        ]
+      }, {
+        comment: 'a quote that is never closed does not hide the close tag',
+        unchanged: [
+          '<div>',
+          '    <?php echo it\\\'s ?>',
+          '    <p>aa</p>',
+          '</div>'
+        ]
+      }, {
+        comment: 'a stray quote does not pair with an apostrophe further on',
+        input: [
+          '<?php echo it\\\'s ?>',
+          '<div><p>it\\\'s</p></div>'
+        ],
+        output: [
+          '<?php echo it\\\'s ?>',
+          '<div>',
+          '    <p>it\\\'s</p>',
+          '</div>'
+        ]
+      }, {
+        comment: 'php close tag ends one line comments, and quotes in them are ignored',
+        input: [
+          '<?php // don\\\'t ?>',
+          '    <p>aa</p>',
+          '<?php # don\\\'t ?>',
+          '    <p>it\\\'s</p>'
+        ],
+        output: [
+          '<?php // don\\\'t ?>',
+          '<p>aa</p>',
+          '<?php # don\\\'t ?>',
+          '<p>it\\\'s</p>'
+        ]
+      }, {
         comment: '#1736 - unquoted attribute with slashes',
         unchanged: [
           '<div>',
