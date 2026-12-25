@@ -63,7 +63,7 @@ var Tokenizer = function(input_string, options) {
 
   this.__patterns = {
     word: templatable_reader.until(/[\n\r\t <]/),
-    word_control_flow_close_excluded: templatable_reader.until(/[\n\r\t <}]/),
+    word_control_flow_braces_excluded: templatable_reader.until(/[\n\r\t <{}]/),
     single_quote: templatable_reader.until_after(/'/),
     double_quote: templatable_reader.until_after(/"/),
     attribute: templatable_reader.until(/[\n\r\t =>]|\/>/),
@@ -83,7 +83,7 @@ var Tokenizer = function(input_string, options) {
 
   if (this._options.indent_handlebars) {
     this.__patterns.word = this.__patterns.word.exclude('handlebars');
-    this.__patterns.word_control_flow_close_excluded = this.__patterns.word_control_flow_close_excluded.exclude('handlebars');
+    this.__patterns.word_control_flow_braces_excluded = this.__patterns.word_control_flow_braces_excluded.exclude('handlebars');
   }
 
   this._unformatted_content_delimiter = null;
@@ -215,9 +215,20 @@ Tokenizer.prototype._read_open = function(c, open_token) {
   return token;
 };
 
+// Angular ICU expressions use single braces inside a control flow block, e.g.
+// @if (a) { {n, plural, =1 {item} other {{{ n }} items}} }
+// They nest as {expression {case} {case}}, so at an odd depth the next brace opens a case,
+// even when the case starts with an interpolation.
+Tokenizer.prototype._is_icu_case_start = function(c, open_token) {
+  return c === '{' && !!open_token && open_token.type === TOKEN.CONTROL_FLOW_OPEN && open_token.icu_depth % 2 === 1;
+};
+
 Tokenizer.prototype._read_open_handlebars = function(c, open_token) {
   var resulting_string = null;
   var token = null;
+  if (this._is_icu_case_start(c, open_token)) {
+    return token;
+  }
   if (!open_token || open_token.type === TOKEN.CONTROL_FLOW_OPEN) {
     if ((this._options.templating.includes('angular') || this._options.indent_handlebars) && c === '{' && this._input.peek(1) === '{') {
       if (this._options.indent_handlebars && this._input.peek(2) === '!') {
@@ -263,7 +274,8 @@ Tokenizer.prototype._read_control_flows = function(c, open_token) {
       resulting_string += next_char;
     }
     token = this._create_token(TOKEN.CONTROL_FLOW_OPEN, resulting_string);
-  } else if (c === '}' && open_token && open_token.type === TOKEN.CONTROL_FLOW_OPEN) {
+    token.icu_depth = 0;
+  } else if (c === '}' && open_token && open_token.type === TOKEN.CONTROL_FLOW_OPEN && open_token.icu_depth === 0) {
     resulting_string = this._input.next();
     token = this._create_token(TOKEN.CONTROL_FLOW_CLOSE, resulting_string);
   }
@@ -371,6 +383,19 @@ Tokenizer.prototype._read_script_and_style = function(c, previous_token) { // js
   return null;
 };
 
+Tokenizer.prototype._read_control_flow_word = function(c, open_token) {
+  var resulting_string = '';
+  if (!this._is_icu_case_start(c, open_token)) {
+    resulting_string = this.__patterns.word_control_flow_braces_excluded.read();
+  }
+  // The brace that closes the control flow has already been handled, so these belong to an ICU expression
+  if (!resulting_string && (c === '{' || c === '}')) {
+    resulting_string = this._input.next();
+    open_token.icu_depth += c === '{' ? 1 : -1;
+  }
+  return resulting_string;
+};
+
 Tokenizer.prototype._read_content_word = function(c, open_token) {
   var resulting_string = '';
   if (this._options.unformatted_content_delimiter) {
@@ -380,7 +405,7 @@ Tokenizer.prototype._read_content_word = function(c, open_token) {
   }
 
   if (!resulting_string) {
-    resulting_string = (open_token && open_token.type === TOKEN.CONTROL_FLOW_OPEN) ? this.__patterns.word_control_flow_close_excluded.read() : this.__patterns.word.read();
+    resulting_string = (open_token && open_token.type === TOKEN.CONTROL_FLOW_OPEN) ? this._read_control_flow_word(c, open_token) : this.__patterns.word.read();
   }
   if (resulting_string) {
     return this._create_token(TOKEN.TEXT, resulting_string);
