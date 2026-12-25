@@ -602,6 +602,24 @@ exports.test_data = {
         { input: 'x = y\n/* a */ !/["]/.test(z);', output: 'x = y\n/* a */\n!/["]/.test(z);' }
       ]
     }, {
+      name: "TypeScript as and satisfies",
+      description: "A line break before the operator would end the statement",
+      tests: [
+        { comment: 'Issue #1711', unchanged: 'const mock = {\n    total: 100,\n    records: []\n} as SearchResult;' },
+        { unchanged: 'export default {\n    a: 1\n} satisfies Config;' },
+        { unchanged: 'const a = {\n    b: 1\n} as const satisfies C;' },
+        { comment: 'spaced like "x as [B, C]"', input: 'const a = {\n    b: 1\n} as [B, C];', output: 'const a = {\n    b: 1\n} as[B, C];' },
+        { unchanged: 'foo(function() {\n    return 1;\n} as any);' },
+        { unchanged: 'const a = "b" as const;' },
+        { unchanged: 'const a = `b` as const;' },
+        { unchanged: 'const a = [1, 2] as const;' },
+        { unchanged: 'const a = ["b" as B, "c" as C];' },
+        { comment: 'as and satisfies as names', input: 'function a(){}as(b);', output: 'function a() {}\nas(b);' },
+        { input: 'if(a){b()}as=5;', output: 'if (a) {\n    b()\n}\nas = 5;' },
+        { input: 'class A{b(){}as(){}satisfies(c){}}', output: 'class A {\n    b() {}\n    as() {}\n    satisfies(c) {}\n}' },
+        { unchanged: 'const a = as;\nconst b = 1;' }
+      ]
+    }, {
       name: "Slash and less-than after increment and decrement",
       description: "Postfix ++/-- end an operand so / and < are operators; prefix ++/-- are followed by an operand",
       tests: [
