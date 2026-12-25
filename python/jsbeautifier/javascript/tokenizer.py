@@ -542,6 +542,7 @@ class Tokenizer(BaseTokenizer):
         ):
             return False
         # "void", "delete" and "instanceof" are words, so check that they are not property names: "a.void / 2".
+        # "await" is left out because it can also be a variable name: "await / 2".
         return (
             (
                 previous_token.type == TOKEN.RESERVED
@@ -554,7 +555,6 @@ class Tokenizer(BaseTokenizer):
                     "do",
                     "typeof",
                     "yield",
-                    "await",
                     "default",
                     "in",
                 }

@@ -403,7 +403,8 @@ Tokenizer.prototype._allow_regexp_or_xml = function(previous_token) {
     return false;
   }
   // "void", "delete" and "instanceof" are words, so check that they are not property names: "a.void / 2".
-  return (previous_token.type === TOKEN.RESERVED && in_array(previous_token.text, ['return', 'case', 'throw', 'else', 'do', 'typeof', 'yield', 'await', 'default', 'in'])) ||
+  // "await" is left out because it can also be a variable name: "await / 2".
+  return (previous_token.type === TOKEN.RESERVED && in_array(previous_token.text, ['return', 'case', 'throw', 'else', 'do', 'typeof', 'yield', 'default', 'in'])) ||
     (previous_token.type === TOKEN.WORD && in_array(previous_token.text, ['void', 'delete', 'instanceof']) &&
       previous_token.previous.type !== TOKEN.DOT) ||
     (previous_token.type === TOKEN.END_EXPR && previous_token.text === ')' &&

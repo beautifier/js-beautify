@@ -385,14 +385,14 @@ exports.test_data = {
       description: "A keyword that takes an expression is followed by an operand, so / starts a regular expression",
       tests: [
         { unchanged: 'export default /^[a-z]+$/i;' },
-        { unchanged: 'const found = await /a b/.exec(text);' },
         { unchanged: 'void /a b/.exec(text);' },
         { unchanged: 'delete /a b/.foo;' },
         { unchanged: 'x = (y) in /a b/;' },
         { unchanged: 'x = y instanceof /a b/;' },
         { comment: 'property names are not keywords', input: 'x = a.default/2/b;', output: 'x = a.default / 2 / b;' },
         { input: 'x = a.void/2/b;', output: 'x = a.void / 2 / b;' },
-        { input: 'x = a?.delete/2/b;', output: 'x = a?.delete / 2 / b;' }
+        { input: 'x = a?.delete/2/b;', output: 'x = a?.delete / 2 / b;' },
+        { comment: 'await can be a variable name', input: 'x = await / 2; y = "a/b  c";', output: 'x = await / 2;\ny = "a/b  c";' }
       ]
     }, {
       name: "Spread operator",
@@ -2747,7 +2747,6 @@ exports.test_data = {
           output: 'str = A++ < 22 ? "</x>" : "";'
         },
         { unchanged: 'export default <a b="c"><d/></a>;' },
-        { unchanged: 'const xml = await <a b="c"><d/></a>;' },
         { input: 'xml=<a b="c"><![CDATA[d/></a></{}]]></a>;', output: 'xml = <a b="c"><![CDATA[d/></a></{}]]></a>;' },
 
         {
