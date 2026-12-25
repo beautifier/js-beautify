@@ -56,7 +56,7 @@
       "onFail": "warn"
     }
   },
-  "browserslist": "ie 11",
+  "browserslist": "chrome 80, edge 80, firefox 74, safari 13.1",
   "dependencies": {
     "config-chain": "^1.1.13",
     "editorconfig": "^4.0.3",
