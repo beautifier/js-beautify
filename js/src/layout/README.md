@@ -15,6 +15,7 @@ folder depends on a language, or on the rest of js-beautify.
 - `nesting.js` lets a parser read code of any depth without running out of stack.
 - `sections.js` pairs templating tags, such as `{{#if a}}` and `{{/if}}`, and makes blocks of
   them. See [the design](../../../docs/layout/templating-design.md).
+- `frames.js` finds the elements that have such a section for a start or an end.
 - [examples](../../../docs/layout/examples/README.md) compares the output of different settings.
 - The tests are in `js/test/layout`: `node --test js/test/layout/*.test.ts`.
 
@@ -383,8 +384,9 @@ outer one, like any other comments.
 Their tags have to be allowed between any two tokens of the other languages, and
 inside one, as in `class="a {{b}}"`. [The design](../../../docs/layout/templating-design.md)
 makes a tag a token, and a section that nests a block. The HTML trial does that for
-Handlebars and Django, and for an element that is optional as a whole. Other sections that
-cross elements, as above, are not built.
+Handlebars and Django. It also does it for sections that cross elements, as above, if each
+branch has the start or the end of one element, or nothing. Other crossing sections are not
+built.
 
 **Needed in this engine later:** settings for each language where they are now
 shared by the whole tree (`width`, `maxBlankLines`, `wrapOrder`), and block kinds

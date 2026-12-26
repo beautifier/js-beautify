@@ -1,8 +1,9 @@
 # Templating tags in the layout engine
 
-A design, tested with throwaway prototypes. Two parts of [the plan](#plan) are built, in
-the HTML trial only, for Handlebars and Django: sections that nest, and
-[optional wrappers](#optional-wrappers). Nothing else is.
+A design, tested with throwaway prototypes. Three parts of [the plan](#plan) are built, in
+the HTML trial only, for Handlebars and Django: sections that nest,
+[optional wrappers](#optional-wrappers), and sections with one tag of an element in every
+branch. Nothing else is.
 [The layout notes](../../js/src/layout/README.md) explain boundary, wrap point, wrap and block.
 
 ## Recommendation
@@ -90,8 +91,12 @@ How the HTML parser finds frames:
    branches that each open a `<div>` open *one* element. A missing `else` does nothing.
 4. An element whose closing tag may be left out, such as `<li>`, ends with its branch.
 
-The HTML trial builds the simplest frame, the optional wrapper. There, the body also ends
-with an empty token, which lines up the last section with the first.
+The HTML trial builds frames with one body: each branch of an edge has one tag of the
+element, or none. Two edges fit if they have the same names in the same order, so `<a>` or
+`<span>` can start an element that `</a>` or `</span>` ends. If every branch has the same tag,
+the section fits a plain tag too. Where a tag may end an element or not, the elements it may
+end, and those inside them, get no frame. The body also ends with an empty token, which
+lines up the last edge with the first.
 
 **JavaScript and CSS** do not get frames. A section stays ordinary tokens if its two tags
 are in different blocks, as today. If a section has several branches, and one of them has
@@ -302,8 +307,8 @@ parser with a few changes, and the trial CSS adapter with placeholders.
 
 ## Optional wrappers
 
-An element whose start and end tag are each alone in a section. The content indents, in
-every language, and the last section lines up with the first:
+An element whose start and end tag are each in a section with a branch that has none. The
+content indents, in every language, and the last section lines up with the first:
 
 ```html
 {% if url %}<a href="{{ url }}">{% endif %}
@@ -330,10 +335,11 @@ The first section was on one line in 314 of them (87%). The searches were for `<
 `<a>` only, and GitHub chose which results to return.
 
 **Whitespace** beside the two sections counts as in text, even for a `<div>`. Without the
-wrapper, the page has no block element there to hide a new space.
+wrapper, the page has no block element there to hide a new space. The same goes for other
+frames, on a side where a branch has text between the tag and the edge of the section.
 
-**Not covered**, and laid out as before: a wrapper with an `{% else %}`, with two elements in
-one section, or with its end tag outside a section.
+**Not covered**, and laid out as before: a wrapper with two elements in one section, or with
+its end tag outside a section.
 
 ## Wraps and spaces
 
@@ -363,7 +369,8 @@ a space. I expect it to matter only in inline text.
 **The engine: nothing.** `indentWrapped: 'never'`, `separators`, `wrappedBubbles`,
 `forbid` and empty tokens were enough.
 
-**One helper, `js/src/layout/sections.js`,** about 75 lines, beside `nodes.js`. It knows
+**Two helpers beside `nodes.js`.** `js/src/layout/frames.js` finds the frames in a list of
+tags, for any language with elements. `js/src/layout/sections.js`, about 75 lines, knows
 `open`, `middle` and `close`, and no language: `pair_tags(tags)` finds partners, and
 `group_sections(children, make_section)` folds siblings into blocks.
 
@@ -438,8 +445,8 @@ style, since the CSS beautifier has no support for tags at all.
    and the helper. Crossing sections stay as they were. Useful alone: 630 of the 646 real
    templates need nothing more.
 2. **Frames in HTML,** with random tests for lost text and changed whitespace. Optional
-   wrappers of one element are built. Still to do: branches that each open an element, several
-   elements in one section, and sections that close one element and open the next.
+   wrappers of one element, and branches that each open or close one, are built. Still to do:
+   several elements in one section, and sections that close one element and open the next.
 3. **JavaScript:** statements, properties and items; then kept source. Fix the runs that
    were not stable first.
 4. **CSS:** tags in the tokenizer, not placeholders.
