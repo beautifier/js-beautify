@@ -5930,6 +5930,54 @@ exports.test_data = {
           ]
         },
         {
+          comment: 'Issue #2384 - Computed static method after a field without a semicolon',
+          unchanged: [
+            'class A {',
+            '    a = b',
+            '    static [x]() {}',
+            '}'
+          ]
+        },
+        {
+          comment: 'A property named static after a dot is not a class modifier',
+          unchanged: [
+            'class A {',
+            '    a = obj.',
+            '    static[x]',
+            '}'
+          ]
+        },
+        {
+          comment: 'Issue #2384 - Keep instanceof after a template string on the same line',
+          unchanged: 'a = `x` instanceof B'
+        },
+        {
+          unchanged: 'a = `x${y}` instanceof B'
+        },
+        {
+          comment: 'Issue #2384 - Keep computed static methods and instanceof expressions spaced',
+          input: [
+            'class Even {',
+            '    previous() {}',
+            '    static[Symbol.hasInstance](num) {',
+            '        return Number(num) % 2 == 0;',
+            '    }',
+            '}',
+            'console.log("123" instanceof Even);',
+            'var label = static[key];'
+          ],
+          output: [
+            'class Even {',
+            '    previous() {}',
+            '    static [Symbol.hasInstance](num) {',
+            '        return Number(num) % 2 == 0;',
+            '    }',
+            '}',
+            'console.log("123" instanceof Even);',
+            'var label = static[key];'
+          ]
+        },
+        {
           comment: "Related to Issue ##1846 - Do not indent 'in' keyword if not a class method",
           input: [
             'function test() {',
