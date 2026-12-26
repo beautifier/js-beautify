@@ -24,6 +24,7 @@
     "!js/src/core/template_tags.js",
     "!js/src/html/layout_*.js",
     "!js/src/layout/README.md",
+    "!js/src/layout/frames.js",
     "!js/src/layout/index.ts",
     "!js/src/layout/sections.js"
   ],

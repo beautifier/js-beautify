@@ -2,7 +2,8 @@
 
 // Says what a templating tag does, from its text: { kind, name }, where kind is
 // 'value', 'open', 'middle' or 'close', or 'kept' if the text up to its closing tag
-// should stay as it is. See layout/sections.js.
+// should stay as it is. A middle tag without a condition also has `is_else`. See
+// layout/sections.js.
 
 'use strict';
 
@@ -20,7 +21,10 @@ function django_tag(text) {
   if (kept_names.has(name)) {
     return { kind: 'kept', name };
   }
-  return { kind: middle_names.has(name) ? 'middle' : 'open', name };
+  if (middle_names.has(name)) {
+    return { kind: 'middle', name, is_else: /^\{%[-+]?\s*else\s*[-+]?%\}$/.test(text) };
+  }
+  return { kind: 'open', name };
 }
 
 const handlebars_kinds = { '#': 'open', '^': 'open', '/': 'close' };
@@ -28,7 +32,7 @@ const handlebars_kinds = { '#': 'open', '^': 'open', '/': 'close' };
 function handlebars_tag(text) {
   const [, sign, name] = /^\{\{~?\s*([#\^\/]?)[>*]?\s*([^\s}~]*)/.exec(text);
   if (name === 'else' || sign === '^' && !name) {
-    return { kind: 'middle', name };
+    return { kind: 'middle', name, is_else: /^\{\{~?\s*(else|\^)\s*~?\}\}$/.test(text) };
   }
   return { kind: handlebars_kinds[sign] || 'value', name };
 }
