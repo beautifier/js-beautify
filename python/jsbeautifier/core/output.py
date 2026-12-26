@@ -52,6 +52,10 @@ class OutputLine:
     def item(self, index):
         return self.__items[index]
 
+    def count_unopened_parens(self):
+        """The number of ")" on this line that have no "(" on it"""
+        return self.__items.count(")") - self.__items.count("(")
+
     def is_empty(self):
         return len(self.__items) == 0
 
@@ -342,8 +346,14 @@ class Output:
 
     def ensure_empty_line_above(self, starts_with, ends_with):
         index = len(self.__lines) - 2
+        # lines between parentheses belong to the line that opens the first of them
+        unopened_parens = self.current_line.count_unopened_parens()
         while index >= 0:
             potentialEmptyLine = self.__lines[index]
+            if unopened_parens > 0:
+                unopened_parens += potentialEmptyLine.count_unopened_parens()
+                index -= 1
+                continue
             if potentialEmptyLine.is_empty() or potentialEmptyLine.item(-1) == "{":
                 # already separated, or first item in a block: no empty line needed
                 break
@@ -354,4 +364,5 @@ class Output:
                 self.__lines.insert(index + 1, OutputLine(self))
                 self.previous_line = self.__lines[-2]
                 break
+            unopened_parens = potentialEmptyLine.count_unopened_parens()
             index -= 1

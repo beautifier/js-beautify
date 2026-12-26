@@ -103,6 +103,19 @@ OutputLine.prototype._allow_wrap = function() {
   return false;
 };
 
+// The number of ")" on this line that have no "(" on it
+OutputLine.prototype.count_unopened_parens = function() {
+  var count = 0;
+  for (var i = 0; i < this.__items.length; i++) {
+    if (this.__items[i] === ')') {
+      count++;
+    } else if (this.__items[i] === '(') {
+      count--;
+    }
+  }
+  return count;
+};
+
 OutputLine.prototype.is_empty = function() {
   return this.__items.length === 0;
 };
@@ -403,8 +416,15 @@ Output.prototype.just_added_blankline = function() {
 
 Output.prototype.ensure_empty_line_above = function(starts_with, ends_with) {
   var index = this.__lines.length - 2;
+  // lines between parentheses belong to the line that opens the first of them
+  var unopened_parens = this.current_line.count_unopened_parens();
   while (index >= 0) {
     var potentialEmptyLine = this.__lines[index];
+    if (unopened_parens > 0) {
+      unopened_parens += potentialEmptyLine.count_unopened_parens();
+      index--;
+      continue;
+    }
     if (potentialEmptyLine.is_empty() || potentialEmptyLine.item(-1) === '{') {
       // already separated, or first item in a block: no empty line needed
       break;
@@ -414,6 +434,7 @@ Output.prototype.ensure_empty_line_above = function(starts_with, ends_with) {
       this.previous_line = this.__lines[this.__lines.length - 2];
       break;
     }
+    unopened_parens = potentialEmptyLine.count_unopened_parens();
     index--;
   }
 };
