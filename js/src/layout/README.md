@@ -101,7 +101,8 @@ For a kind of block, besides its boundaries:
 - `indentMode`: `nested`, `shared` or `merged`
 - `alwaysIndent`: add the indent even if none of the block's own boundaries wrap.
   js-beautify does this inside `if (...)`, to set that code apart from the body
-- `minSeparators`: with fewer, the block does not wrap at its separators
+- `minItems`: with fewer items, `always` acts as `ifTooLong` at the boundaries that the
+  block owns. The items are what is between its separators, or each child if it has none
 - `beforeOverrides`, `wrappedBubbles` and `separators`: see below
 
 A setting with an unknown name or value is an error, which names it:

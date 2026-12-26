@@ -115,7 +115,10 @@ export interface BlockStyle extends BoundarySettings<BoundaryName> {
   wrappedBubbles?: boolean;
   // Replaces beforeSeparator and afterSeparator for some kinds of separator.
   separators?: Record<string, BoundarySettings<typeof sideNames[number]>>;
-  minSeparators?: number; // with fewer, separator boundaries act as 'never'
+  // With fewer items, the block's own boundaries only wrap if a line is too long: 'always'
+  // acts as 'ifTooLong'. The items are what is between its separators, or if it has none,
+  // each child other than its brackets.
+  minItems?: number;
 }
 
 export interface Settings {
@@ -192,7 +195,7 @@ const styleChecks: Record<keyof BlockStyle, Check> = {
   beforeOverrides: isBoolean,
   wrappedBubbles: isBoolean,
   separators: anyName(named(boundaryChecks(sideNames))),
-  minSeparators: isNumber,
+  minItems: isNumber,
 };
 
 const settingsChecks: Record<keyof Settings, Check> = {
@@ -232,6 +235,7 @@ interface BoundaryStyle {
 interface BoundaryStyles {
   boundaries: Partial<Record<BoundaryName, BoundaryStyle>>;
   separators: Record<string, { before: BoundaryStyle; after: BoundaryStyle }>;
+  withFewItems?: BoundaryStyles; // for blocks with fewer than minItems
 }
 
 const defaults: BoundaryStyle = {
@@ -265,7 +269,18 @@ function boundaryStylesOf(style: BlockStyle): BoundaryStyles {
   for (const [kind, sides] of Object.entries(style.separators ?? {})) {
     separators[kind] = { before: boundaryStyleOf(sides, 'before'), after: boundaryStyleOf(sides, 'after') };
   }
-  return { boundaries, separators };
+  const styles: BoundaryStyles = { boundaries, separators };
+  if (style.minItems) styles.withFewItems = withoutAlways(styles);
+  return styles;
+}
+
+function withoutAlways({ boundaries, separators }: BoundaryStyles): BoundaryStyles {
+  const change = <Name extends string>(sides: Record<Name, BoundaryStyle>) =>
+    Object.fromEntries(Object.entries<BoundaryStyle>(sides).map(([name, side]) => [name, side.wrap === 'always' ? { ...side, wrap: 'ifTooLong' } : side])) as Record<Name, BoundaryStyle>;
+  return {
+    boundaries: change(boundaries as Record<BoundaryName, BoundaryStyle>),
+    separators: Object.fromEntries(Object.entries(separators).map(([kind, sides]) => [kind, change(sides)])),
+  };
 }
 
 // The boundary before a child, owned by the block that holds the child. The first
@@ -318,7 +333,6 @@ export class LaidOutBlock {
   readonly position: number; // in the parent's boundaries, of the first one after this block
   readonly depth: number;
   readonly forbid: boolean;
-  readonly isBelowMinimum: boolean; // has fewer separators than minSeparators
   readonly style: BlockStyle;
   readonly indent: number;
   readonly leaves: Boundary[]; // every boundary in the tree, in order; shared by all blocks
@@ -366,11 +380,11 @@ export class LaidOutBlock {
       this.indent = 0;
       boundaryBefore = this.startBoundary(firstToken(block));
     }
-    this.boundaryStyles = this.features.boundaryStyles.get(block.kind) ?? unstyledBlock;
+    const boundaryStyles = this.features.boundaryStyles.get(block.kind) ?? unstyledBlock;
+    this.boundaryStyles = boundaryStyles.withFewItems && hasFewItems(block, this.style) ? boundaryStyles.withFewItems : boundaryStyles;
     this.isIndented = this.style.alwaysIndent ?? false;
     this.leaves = leaves;
     this.firstLeaf = boundaryBefore ? leaves.length : leaves.length - 1;
-    this.isBelowMinimum = hasTooFewSeparators(block, this.style);
     this.source = block.children;
     this.boundaryBefore = boundaryBefore;
   }
@@ -621,8 +635,7 @@ export class LaidOutBlock {
 
   private separatorStyle(separator: Token, side: 'before' | 'after'): BoundaryStyle | undefined {
     const { boundaries, separators } = this.boundaryStyles;
-    const style = separators[separator.kind ?? '']?.[side] ?? (side === 'before' ? boundaries.beforeSeparator : boundaries.afterSeparator);
-    return style && this.isBelowMinimum ? { ...style, wrap: 'never', wrapFollows: 'nothing' } : style;
+    return separators[separator.kind ?? '']?.[side] ?? (side === 'before' ? boundaries.beforeSeparator : boundaries.afterSeparator);
   }
 
   // `a\n&& b` becomes `a &&\nb` if the style only wraps after `&&`. If the
@@ -641,9 +654,10 @@ export class LaidOutBlock {
   }
 }
 
-function hasTooFewSeparators(block: Block, { minSeparators }: BlockStyle): boolean {
-  return minSeparators !== undefined &&
-    block.children.filter(child => role(child) === 'separator').length < minSeparators;
+function hasFewItems({ children }: Block, { minItems = 0 }: BlockStyle): boolean {
+  const separators = children.filter(child => role(child) === 'separator').length;
+  const items = separators ? separators + 1 : children.filter(child => !role(child)).length;
+  return items < minItems;
 }
 
 // Where the boundary before child i touches a separator, the child after the boundary on

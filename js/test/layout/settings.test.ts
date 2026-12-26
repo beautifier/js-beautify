@@ -34,7 +34,7 @@ test('every setting there is', () => {
         beforeOverrides: false,
         wrappedBubbles: true,
         separators: { comma: { wrap: { before: 'never', after: 'ifTooLong' }, blankLines: { after: 0 } } },
-        minSeparators: 2,
+        minItems: 2,
       },
       item: { indentMode: 'shared' },
       list: { indentMode: 'merged' },

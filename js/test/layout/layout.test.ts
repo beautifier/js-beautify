@@ -395,15 +395,12 @@ test('method chain', () => {
     .join(c);`);
 });
 
-test('minSeparators keeps short chains whole', () => {
-  const s = operatorSettings('ifTooLong', 'never', 30);
-  s.styles.chain.minSeparators = 2;
-  assert.equal(format(parse('console.log(alpha, beta, gamma, delta);'), s),
-`console.log(alpha, beta,
-    gamma, delta);`);
-  assert.equal(format(parse('x = items.filter(a).map(b).join(c);'), s),
-`x = items.filter(a).map(b)
-    .join(c);`);
+test('minItems only wraps a short chain if it is too long', () => {
+  const s = operatorSettings('always', 'never', 80);
+  s.styles.chain.minItems = 3;
+  assert.equal(format(parse('x = items.filter(a);'), s), 'x = items.filter(a);');
+  assert.equal(format(parse('x = items.filter(a);'), { ...s, width: 18 }), 'x = items\n    .filter(a);');
+  assert.equal(format(parse('x = items.filter(a).map(b);'), s), 'x = items\n    .filter(a)\n    .map(b);');
 });
 
 function commentSettings(all: BlockStyle, width = 80): Settings {

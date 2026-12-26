@@ -184,13 +184,13 @@ names = items
     .join(c);
 ```
 
-`minSeparators` leaves chains with fewer dots whole:
+`minItems` only wraps chains with fewer items if they are too long:
 
 ```json settings
 {
   "styles": {
     "chain": {
-      "minSeparators": 2
+      "minItems": 3
     }
   }
 }

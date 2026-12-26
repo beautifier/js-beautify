@@ -71,6 +71,21 @@ test('onlyIfNextFits, with a comment and with a value that is already wrapped', 
     'total\n    more = add(\n        three\n    )');
 });
 
+test('minItems counts what is between separators, or each child if there are none', () => {
+  const styles = (minItems: number): Record<string, BlockStyle> => ({
+    list: { minItems, wrap: { afterOpen: 'always', between: 'always', beforeSeparator: 'always' }, wrapFollows: { beforeClose: 'block' } },
+  });
+  const open: Node = { text: '(', role: 'open' };
+  const close: Node = { text: ')', role: 'close' };
+  const words: Node = { kind: 'list', children: [open, { text: 'a' }, { text: 'b' }, close] };
+  assert.equal(format([{ kind: 'list', children: [open, { text: 'a' }, close] }], styles(2)), '(a)');
+  assert.equal(format([words], styles(3)), '(ab)');
+  assert.equal(format([words], styles(2)), '(\n    a\n    b\n)');
+  const pairs: Node = { kind: 'list', children: [{ kind: 'call', children: [{ text: 'a' }, { text: '()' }] }, { text: 'b' }, { text: ',', role: 'separator' }, { text: 'c' }] };
+  assert.equal(format([pairs], styles(3)), 'a()b,c');
+  assert.equal(format([pairs], styles(2)), 'a()\n    b\n    ,c');
+});
+
 test('a newline moves to the front of a separator that wraps there', () => {
   assert.equal(format([{ text: 'a' }, { text: ',', role: 'separator' }, { text: 'b', newlinesBefore: 1 }], { root: keepsBefore }), 'a\n,b');
 });
