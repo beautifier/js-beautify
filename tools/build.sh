@@ -9,6 +9,9 @@ build_js()
   echo Building javascript...
   cd $PROJECT_DIR
 
+  # js/src/layout/index.js, from the TypeScript beside it
+  $PROJECT_DIR/node_modules/.bin/tsc -p $PROJECT_DIR || exit 1
+
   # jshint
   $PROJECT_DIR/node_modules/.bin/jshint . || exit 1
 

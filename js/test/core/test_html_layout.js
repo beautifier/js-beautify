@@ -1,0 +1,340 @@
+/*jshint mocha:true, node:true, esversion: 6 */
+'use strict';
+
+const assert = require('assert');
+const { beautify } = require('../../src/html/layout_beautifier');
+
+// A trial of HTML and JavaScript in one tree. See html/layout_parser.js.
+describe('html layout', function() {
+  // Formatting the result again must not change it.
+  const check = (source, expected, options) => {
+    assert.strictEqual(beautify(source, options), expected);
+    assert.strictEqual(beautify(expected, options), expected);
+  };
+
+  describe('scripts', () => {
+    it('are formatted inside the page', () => {
+      check('<div><p>Hello <b>big</b> world</p><script>if(a){b();}</script></div>',
+        '<div>\n    <p>Hello <b>big</b> world</p>\n    <script>\n        if (a) {\n            b();\n        }\n    </script>\n</div>');
+    });
+
+    it('line up their statements', () => {
+      check('<script>a;\nb;</script>', '<script>\n    a;\n    b;\n</script>');
+    });
+
+    it('wrap at the width of the page', () => {
+      check('<div><script>total = add(first, second, third);</script></div>',
+        '<div>\n    <script>\n        total = add(first,\n            second, third);\n    </script>\n</div>', { wrap_line_length: 32 });
+    });
+
+    it('keep multi-line strings as they are', () => {
+      check('<div><script>x = `a\n  b\nc`;</script></div>', '<div>\n    <script>\n        x = `a\n  b\nc`;\n    </script>\n</div>');
+    });
+
+    it('keep their comments', () => {
+      check('<script>// a\nb; // c\n// d\n</script>', '<script>\n    // a\n    b; // c\n    // d\n</script>');
+      check('<script>// a</script>', '<script>\n    // a\n</script>');
+      check('<script>/* a */ b; /* c */</script>', '<script>\n    /* a */ b; /* c */\n</script>');
+    });
+
+    it('end at the closing tag, even in the middle of a string', () => {
+      check('<script>a = "</script><p>b</p>', '<script>\n    a = "\n</script>\n<p>b</p>');
+    });
+
+    it('can have their own indent', () => {
+      check('<div><script>if(a){b();}</script></div>',
+        '<div>\n  <script>\n    if (a) {\n        b();\n    }\n  </script>\n</div>', { indent_size: 2, js: { indent_size: 4 } });
+    });
+
+    it('stay as they are if they start with a template tag', () => {
+      check('<script>{{a}}\n  if(b){}</script>', '<script>{{a}}\n  if(b){}</script>');
+    });
+
+    it('stay as they are if empty,or not JavaScript', () => {
+      check('<div><script></script><script src="a.js"></script></div>', '<div>\n    <script></script>\n    <script src="a.js"></script>\n</div>');
+      check('<script type="text/template"><p>\n  x</p></script>', '<script type="text/template"><p>\n  x</p></script>');
+    });
+  });
+
+  describe('templating sections', () => {
+    it('indent what is in them', () => {
+      check('{{#if b}}<div>c</div>{{else}}<p>d</p>{{/if}}', '{{#if b}}\n    <div>c</div>\n{{else}}\n    <p>d</p>\n{{/if}}');
+      check('<ul>{% for i in x %}{% if i %}<li>{{ i }}</li>{% else %}<li>none</li>{% endif %}{% endfor %}</ul>',
+        '<ul>\n    {% for i in x %}{% if i %}\n        <li>{{ i }}</li>\n    {% else %}\n        <li>none</li>\n    {% endif %}{% endfor %}\n</ul>');
+      check('<ul>\n{% for i in x %}\n{% if i %}\n<li>{{ i }}</li>\n{% endif %}\n{% endfor %}\n</ul>',
+        '<ul>\n    {% for i in x %}\n        {% if i %}\n            <li>{{ i }}</li>\n        {% endif %}\n    {% endfor %}\n</ul>');
+    });
+
+    it('need no list of tag names', () => {
+      check('<div>\n{% load a %}\n{% cache 500 side %}\n{% include "a" %}\n{% endcache %}\n{% widget %}\n<p>x</p>\n</div>',
+        '<div>\n    {% load a %}\n    {% cache 500 side %}\n        {% include "a" %}\n    {% endcache %}\n    {% widget %}\n    <p>x</p>\n</div>');
+    });
+
+    it('stay on their line in text, and never get a space', () => {
+      check('<p>a{{#if b}}c{{/if}}d {% if e %}f{% else %}g{% endif %}.</p>', '<p>a{{#if b}}c{{/if}}d {% if e %}f{% else %}g{% endif %}.</p>');
+      check('<p>a{{b}}c {{ d }} {# e #}f</p>', '<p>a{{b}}c {{ d }} {# e #}f</p>');
+    });
+
+    it('wrap the element around them if they wrap', () => {
+      check('<p>{{#if a}}some words that are too long{{/if}}</p>',
+        '<p>\n    {{#if a}}some words\n        that are too\n        long{{/if}}\n</p>', { wrap_line_length: 24 });
+      check('<p>{{#if a}} some words that are too long {{/if}}</p>',
+        '<p>\n    {{#if a}} some words\n        that are too\n        long\n    {{/if}}\n</p>', { wrap_line_length: 24 });
+      check('<b>a {% if b %}<p>x</p>{% endif %} c</b>', '<b>a\n    {% if b %}\n        <p>x</p>\n    {% endif %}\n    c</b>');
+    });
+
+    it('can start with ^, and have it as their middle tag', () => {
+      check('{{#if a}}<p>b</p>{{^}}<p>c</p>{{/if}}', '{{#if a}}\n    <p>b</p>\n{{^}}\n    <p>c</p>\n{{/if}}');
+      check('{{^a}}<p>b</p>{{/a}}', '{{^a}}\n    <p>b</p>\n{{/a}}');
+    });
+
+    it('indent values and comments in them', () => {
+      check('{{#if a}}\n{{b}}\n{{! c }}\n{{/if}}', '{{#if a}}\n    {{b}}\n    {{! c }}\n{{/if}}');
+    });
+
+    it('are not blocks in a start tag', () => {
+      check('<div {% if b %}class="x" {% endif %} id="c">d</div>', '<div {% if b %}class="x" {% endif %} id="c">d</div>');
+    });
+
+    it('do not indent if their tags are in different elements', () => {
+      check('<div>\n{% if a %}\n</div>\n<div>\n{% endif %}\n</div>', '<div>\n    {% if a %}\n</div>\n<div>\n    {% endif %}\n</div>');
+      check('<p>{{#if a}}<b>{{/if}}c{{#if a}}</b>{{/if}}</p>', '<p>{{#if a}}<b>{{/if}}c{{#if a}}</b>{{/if}}</p>');
+    });
+
+    it('pair only with tags of the same language', () => {
+      check('{% if a %}\n{{#if b}}\n<p>c</p>\n{{else}}\n<p>d</p>\n{{/if}}\n{% endif %}',
+        '{% if a %}\n    {{#if b}}\n        <p>c</p>\n    {{else}}\n        <p>d</p>\n    {{/if}}\n{% endif %}');
+      check('{% if a %}\n{{#if b}}\n{% endif %}\n{{/if}}', '{% if a %}\n    {{#if b}}\n{% endif %}\n{{/if}}');
+    });
+
+    it('keep the text of tags that are not HTML, or to be translated', () => {
+      const kept = '{% verbatim %}\n  {{#if}}  <p>\n{% if %}  \n  {% endverbatim %}';
+      check(`<div>\n${kept}\n<p>x</p></div>`, `<div>\n    ${kept}\n    <p>x</p>\n</div>`);
+      check('<p>{% blocktranslate %} a  b\n\n{% plural %}  c {% endblocktranslate %}</p>', '<p>{% blocktranslate %} a  b\n\n{% plural %}  c {% endblocktranslate %}</p>');
+      check('{% comment %}\n<p>x</p>', '{% comment %}\n<p>x</p>');
+    });
+
+    it('are not looked for in preformatted text, or if their language is off', () => {
+      check('<pre>{% if a %}\n  b{% endif %}</pre>', '<pre>{% if a %}\n  b{% endif %}</pre>');
+      for (const [start, end] of [
+          ['<style>', '</style>'],
+          ['<script type="text/template">', '</script>'],
+          ['<TEXTAREA>', '</TEXTAREA>']
+        ]) {
+        check(`${start}{% if a %}<!-- ${end}<p>b</p><!-- c -->`, `${start}{% if a %}<!-- ${end}\n<p>b</p>\n<!-- c -->`);
+      }
+      check('<pre />{% if a %}<p>x</p>{% endif %}', '<pre />\n{% if a %}\n    <p>x</p>\n{% endif %}');
+      check('<p>a > {% if a %}x{% endif %}</p>', '<p>a > {% if a %}x{% endif %}</p>');
+      check('<p>{{ a  b }}</p>', '<p>{{ a b }}</p>', { indent_handlebars: false, templating: ['php'] });
+      check('{{#if a}}\n<p>b</p>\n{{/if}}', '{{#if a}}\n    <p>b</p>\n{{/if}}', { templating: ['handlebars'] });
+      check('{% if a %}\n<p>b</p>\n{% endif %}', '{% if a %}\n<p>b</p>\n{% endif %}', { templating: ['php'] });
+      check('{{#if a}}\n<p>b</p>\n{{/if}}', '{{#if a}}\n<p>b</p>\n{{/if}}', { indent_handlebars: false });
+      check('{{ a }}{% if b %}\n<p>c{{ d }}</p>\n{% endif %}', '{{ a }}{% if b %}\n    <p>c{{ d }}</p>\n{% endif %}', { indent_handlebars: false, templating: ['django'] });
+    });
+  });
+
+  describe('optional wrappers', () => {
+    const languages = {
+      django: ['{% if a %}', '{% endif %}'],
+      handlebars: ['{{#if a}}', '{{/if}}']
+    };
+    for (const [language, [start, end]] of Object.entries(languages)) {
+      const flat = `<main>\n${start}<div class="w">${end}\n<p>one</p>\n<p>two</p>\n${start}</div>${end}\n<p>after</p>\n</main>`;
+
+      it(`indent their content in ${language}, and line up their edges`, () => {
+        check(flat, `<main>\n    ${start}<div class="w">${end}\n        <p>one</p>\n        <p>two</p>\n    ${start}</div>${end}\n    <p>after</p>\n</main>`);
+      });
+
+      it(`do not indent it in ${language} if the option is off`, () => {
+        check(flat, `<main>\n    ${start}<div class="w">${end}\n    <p>one</p>\n    <p>two</p>\n    ${start}</div>${end}\n    <p>after</p>\n</main>`, { indent_optional_wrappers: false });
+      });
+    }
+
+    it('keep edges that have a line for each tag', () => {
+      check('{% if a %}\n<div>\n{% endif %}\n<p>x</p>\n{% if a %}\n</div>\n{% endif %}\n<p>y</p>',
+        '{% if a %}\n    <div>\n{% endif %}\n    <p>x</p>\n{% if a %}\n    </div>\n{% endif %}\n<p>y</p>');
+    });
+
+    it('can be inline elements', () => {
+      check('<h1>\n{% if a %}<a href="{{ b }}">{% endif %}\n{{ c }}\n{% if a %}</a>{% endif %}\n</h1>',
+        '<h1>\n    {% if a %}<a href="{{ b }}">{% endif %}\n        {{ c }}\n    {% if a %}</a>{% endif %}\n</h1>');
+      check('<p>x {% if a %}<b>{% endif %}c{% if a %}</b>{% endif %}, d</p>', '<p>x {% if a %}<b>{% endif %}c{% if a %}</b>{% endif %}, d</p>');
+      check('<p>{% if a %}<b>{% endif %} c {% if a %}</b>{% endif %}</p>', '<p>{% if a %}<b>{% endif %} c {% if a %}</b>{% endif %}</p>');
+    });
+
+    it('have their content on its own lines if it has block elements, or is too long', () => {
+      check('{% if a %}<div>{% endif %}<p>x</p>{% if a %}</div>{% endif %}', '{% if a %}<div>{% endif %}\n    <p>x</p>\n{% if a %}</div>{% endif %}');
+      check('{% if a %}<div>{% endif %}x{% if a %}</div>{% endif %}', '{% if a %}<div>{% endif %}x{% if a %}</div>{% endif %}');
+      check('{% if a %}<div>{% endif %} some words that are too long {% if a %}</div>{% endif %}',
+        '{% if a %}<div>{% endif %}\n    some words that\n    are too long\n{% if a %}</div>{% endif %}', { wrap_line_length: 42 });
+    });
+
+    it('can hold others of the same element, and have different conditions', () => {
+      check('{% for a in b %}\n{% if c %}<div>{% endif %}\n<div>x</div>\n{% if d %}<div>{% endif %}\ny\n{% if d %}</div>{% endif %}\n{% if e %}</div>{% endif %}\n{% endfor %}',
+        '{% for a in b %}\n    {% if c %}<div>{% endif %}\n        <div>x</div>\n        {% if d %}<div>{% endif %}\n            y\n        {% if d %}</div>{% endif %}\n    {% if e %}</div>{% endif %}\n{% endfor %}');
+    });
+
+    // Without the wrapper, a new space would show, and so would a lost one.
+    it('get no space where there was none, and lose none, even if they are block elements', () => {
+      check('<p>x{% if a %}<div>{% endif %}y{% if a %}</div>{% endif %}z</p>', '<p>x{% if a %}<div>{% endif %}y{% if a %}</div>{% endif %}z</p>');
+      check('<p>x{% if a %}<div>{% endif %} y {% if a %}</div>{% endif %}z</p>', '<p>x{% if a %}<div>{% endif %} y {% if a %}</div>{% endif %}z</p>');
+      check('{% for a in b %}{% if a %}<div>{% endif %}<p>x</p>y{% if a %}</div>{% endif %}{% endfor %}',
+        '{% for a in b %}{% if a %}<div>{% endif %}\n    <p>x</p>\n    y{% if a %}</div>{% endif %}{% endfor %}');
+    });
+
+    it('can be empty', () => {
+      check('{% if a %}<div>{% endif %}{% if a %}</div>{% endif %}', '{% if a %}<div>{% endif %}{% if a %}</div>{% endif %}');
+    });
+
+    it('are not made from closing tags, or elements that end themselves or stay as they are', () => {
+      check('{% if a %}</b>{% endif %}\nx\n{% if a %}</b>{% endif %}', '{% if a %}</b>{% endif %}\nx\n{% if a %}</b>{% endif %}');
+      check('{% if a %}<b/>{% endif %}\nx\n{% if a %}</b>{% endif %}', '{% if a %}<b />{% endif %}\nx\n{% if a %}</b>{% endif %}');
+      check('{% if a %}<b>{% endif %}\nx\n{% if a %}</b>{% endif %}', '{% if a %}<b>{% endif %}\nx\n{% if a %}</b>{% endif %}', { unformatted: ['b'] });
+    });
+
+    it('need both edges, in the same element', () => {
+      check('{% if a %}<div>{% endif %}\nx\n</div>', '{% if a %}\n<div>\n    {% endif %}\n    x\n</div>');
+      check('<ul>\n{% if a %}<div>{% endif %}\nx\n</ul>\n{% if a %}</div>{% endif %}', '<ul>\n    {% if a %}<div>{% endif %}\n        x\n</ul>\n{% if a %}</div>{% endif %}');
+    });
+  });
+
+  describe('attributes', () => {
+    const force = more => Object.assign({ wrap_attributes: 'force' }, more);
+    const expand = more => Object.assign({ wrap_attributes: 'force-expand-multiline' }, more);
+
+    it('wrap if the tag is too long', () => {
+      check('<div aa="1" bb="2" cc="3">x</div>', '<div aa="1" bb="2"\n    cc="3">x</div>', { wrap_line_length: 20 });
+    });
+
+    it('have a line each with force, except for the first', () => {
+      check('<div a="1" b="2" c><p>x</p></div>', '<div a="1"\n    b="2"\n    c>\n    <p>x</p>\n</div>', force());
+      check('<input a="1" b="2"/>', '<input a="1"\n    b="2" />', force());
+      check('<div a="1">x</div><br>', '<div a="1">x</div>\n<br>', force());
+    });
+
+    it('all have a line each with force-expand-multiline, and so does the end of the tag', () => {
+      check('<div a="1" b="2"><p>x</p></div>', '<div\n    a="1"\n    b="2"\n>\n    <p>x</p>\n</div>', expand());
+      check('<input a="1" b="2"/>', '<input\n    a="1"\n    b="2"\n/>', expand());
+      check('<div a="1">x</div><br>', '<div a="1">x</div>\n<br>', expand());
+    });
+
+    it('are only forced to wrap if there are enough of them', () => {
+      check('<b a="1" b="2" c="3">x</b> <i a="1" b="2">y</i>', '<b a="1"\n    b="2"\n    c="3">x</b> <i a="1" b="2">y</i>', force({ wrap_attributes_min_attrs: 3 }));
+      check('<div a="1">x</div>', '<div\n    a="1"\n>x</div>', expand({ wrap_attributes_min_attrs: 1 }));
+      // Fewer still wrap if the tag is too long, and then the end of the tag does too.
+      check('<div aa="1" bb="2" cc="3">x</div>', '<div aa="1" bb="2"\n    cc="3"\n>x</div>', expand({ wrap_attributes_min_attrs: 4, wrap_line_length: 20 }));
+    });
+
+    it('have their own indent', () => {
+      check('<div a="1" b="2"><p>x</p></div>', '<div a="1"\n        b="2">\n    <p>x</p>\n</div>', force({ wrap_attributes_indent_size: 8 }));
+    });
+
+    it('keep their lines with preserve', () => {
+      const preserve = more => Object.assign({ wrap_attributes: 'preserve' }, more);
+      const source = '<div\n    a="1"\n\n    b="2" c="3"\n>x</div>';
+      check(source, source, preserve());
+      check(source, '<div\n    a="1"\n    b="2" c="3"\n>x</div>', preserve({ preserve_newlines: false }));
+      check(source, '<div a="1" b="2" c="3">x</div>');
+    });
+
+    it('wrap in the tag of preformatted text, but not of an unformatted element', () => {
+      check('<pre a="1" b="2">x\n  y</pre>', '<pre a="1"\n    b="2">x\n  y</pre>', force());
+      check('<pre a="1" b="2"></pre>', '<pre a="1"\n    b="2"></pre>', force());
+      check('<pre a="1" b="2">x\n  y</pre>', '<pre a="1" b="2">x\n  y</pre>', force({ unformatted: ['pre'] }));
+    });
+
+    it('may start with "="', () => {
+      check('<a =b c="d">x</a>', '<a =b c="d">x</a>');
+      check('<div = b>x</div>', '<div =b>x</div>');
+    });
+
+    it('do not wrap in templating tags, or in a doctype', () => {
+      check('<!DOCTYPE html PUBLIC "a" "b">', '<!DOCTYPE html PUBLIC "a" "b">', expand());
+      check('{{#if a b c}}\n<p>x</p>\n{{/if}}', '{{#if a b c}}\n    <p>x</p>\n{{/if}}', expand());
+    });
+
+    describe('that are aligned', () => {
+      const align = (mode, more) => Object.assign({ wrap_attributes: mode }, more);
+      const all = ['force-aligned', 'aligned-multiple', 'preserve-aligned'];
+
+      it('line up with the first one', () => {
+        check('<div a="1" b="2" c><p>x</p></div>', '<div a="1"\n     b="2"\n     c>\n    <p>x</p>\n</div>', align('force-aligned'));
+        check('<div><input a="1" b="2"/></div>', '<div><input a="1"\n            b="2" /></div>', align('force-aligned'));
+        check('<div><p>Read <a b="1" c="2">d</a>.</p></div>', '<div>\n    <p>Read <a b="1"\n               c="2">d</a>.</p>\n</div>', align('force-aligned'));
+      });
+
+      it('wrap if the tag is too long', () => {
+        for (const mode of all.slice(1)) {
+          check('<div aa="1" bb="2" cc="3">x</div>', '<div aa="1" bb="2"\n     cc="3">x</div>', align(mode, { wrap_line_length: 20 }));
+          check('<div aa="1" bb="2" cc="3">x</div>', '<div aa="1" bb="2" cc="3">x</div>', align(mode));
+        }
+      });
+
+      it('leave the first one with its tag, since a wrap there would not make room', () => {
+        for (const mode of all) {
+          check('<p>some text <a href="/docs">x</a></p>', '<p>\n    some text\n    <a href="/docs">x</a>\n</p>', align(mode, { wrap_line_length: 24 }));
+        }
+      });
+
+      it('keep their lines with preserve-aligned', () => {
+        check('<div\n  a="1"\n\n  b="2" c="3"\n>x</div>', '<div\n     a="1"\n\n     b="2" c="3"\n>x</div>', align('preserve-aligned'));
+      });
+
+      it('are only forced to wrap if there are enough of them', () => {
+        check('<b a="1" b="2">x</b>', '<b a="1" b="2">x</b>', align('force-aligned', { wrap_attributes_min_attrs: 3 }));
+      });
+
+      it('do not use the indent of attributes, and use spaces after the tabs', () => {
+        check('<div a="1" b="2">x</div>', '<div a="1"\n     b="2">x</div>', align('force-aligned', { wrap_attributes_indent_size: 8 }));
+        check('<div><p a="1" b="2">x</p></div>', '<div>\n\t<p a="1"\n\t   b="2">x</p>\n</div>', align('force-aligned', { indent_with_tabs: true }));
+      });
+    });
+  });
+
+  describe('tags and text', () => {
+    it('never get a space where there was none', () => {
+      check('<p>one<b>two</b>three <i> four </i>.</p>', '<p>one<b>two</b>three <i> four </i>.</p>');
+      check('<p>one<b>two</b>three</p>', '<p>\n    one<b>two</b>three\n</p>', { wrap_line_length: 10 });
+    });
+
+    it('wrap where there was one', () => {
+      check('<div>some words that are too long</div>', '<div>\n    some words that\n    are too long\n</div>', { wrap_line_length: 20 });
+    });
+
+    it('fill the lines that they have once the text is on its own lines', () => {
+      check('<div><p>Read <a href="/docs" class="link">the docs</a> first. With some other text the ends up causing a wrap?</p></div>',
+        '<div>\n    <p>\n        Read <a\n            href="/docs"\n            class="link"\n        >the docs</a> first. With some other text the ends\n        up causing a wrap?\n    </p>\n</div>', { wrap_line_length: 60, wrap_attributes: 'force-expand-multiline' });
+      check('<p>some <b>words that are</b> long</p>', '<p>\n    some <b>words that are</b> long\n</p>', { wrap_line_length: 35 });
+    });
+
+    it('keep attributes, empty elements and blank lines', () => {
+      check('<ul><li>one</li><li>two <a href="#"  id=x>y</a>.</li></ul>\n\n<input type="text" disabled><br/>',
+        '<ul>\n    <li>one</li>\n    <li>two <a href="#" id=x>y</a>.</li>\n</ul>\n\n<input type="text" disabled><br />');
+    });
+
+    it('keep line breaks, and as many blank lines as the options allow', () => {
+      check('one\n<b>two</b>\nthree', 'one\n<b>two</b>\nthree');
+      check('a\n\n\n\n<b>c</b>', 'a\n\n<b>c</b>', { max_preserve_newlines: 2 });
+      check('a\n\n\n\n<b>c</b>', 'a\n<b>c</b>', { max_preserve_newlines: 1 });
+    });
+
+    it('are on more lines if an inline element in them is', () => {
+      check('<p>a <b>one <div>x</div> two</b> c</p>',
+        '<p>\n    a <b>one\n        <div>x</div>\n        two</b> c\n</p>');
+    });
+
+    it('end an element that closes itself', () => {
+      check('<p a="b"/>c', '<p a="b" />\nc');
+    });
+
+    it('survive missing and stray closing tags', () => {
+      check('<div><b>a</div>', '<div><b>a</div>');
+      check('a</b> c<div', 'a</b> c\n<div');
+    });
+
+    it('leave preformatted text alone', () => {
+      check('<div><pre>\n a\n   b </pre></div>', '<div>\n    <pre>\n a\n   b </pre>\n</div>');
+      check('<p>a<textarea>b</textarea>d</p>', '<p>a<textarea>b</textarea>d</p>');
+    });
+  });
+});

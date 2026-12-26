@@ -1,6 +1,7 @@
 dist/**
 js/bin/**
 js/lib/**
+js/src/layout/index.js
 js/test/resources/**
 node_modules/**
 python/**

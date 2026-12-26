@@ -3,6 +3,9 @@
   "version": "2.0.3",
   "description": "beautifier.io for node",
   "main": "js/index.js",
+  "browser": {
+    "./js/src/javascript/layout_beautifier.js": "./js/src/javascript/no_layout_beautifier.js"
+  },
   "bin": {
     "css-beautify": "./js/bin/css-beautify.js",
     "html-beautify": "./js/bin/html-beautify.js",
@@ -17,7 +20,12 @@
     "js/lib/*.js",
     "js/lib/unpackers/",
     "js/index.js",
-    "js/src/"
+    "js/src/",
+    "!js/src/core/template_tags.js",
+    "!js/src/html/layout_*.js",
+    "!js/src/layout/README.md",
+    "!js/src/layout/index.ts",
+    "!js/src/layout/sections.js"
   ],
   "scripts": {
     "test:ui": "playwright test -c test/ui"
@@ -56,7 +64,7 @@
       "onFail": "warn"
     }
   },
-  "browserslist": "ie 11",
+  "browserslist": "chrome 80, edge 80, firefox 74, safari 13.1",
   "dependencies": {
     "config-chain": "^1.1.13",
     "editorconfig": "^4.0.3",
@@ -75,6 +83,7 @@
     "@codemirror/view": "^6.44.3",
     "@lezer/highlight": "^1.2.5",
     "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
     "ansi-regex": "^6.6.0",
     "benchmark": "^2.1.4",
     "jquery": "^4.1.0",
@@ -85,6 +94,7 @@
     "requirejs": "^2.3.8",
     "serve": "^14.2.8",
     "strip-ansi": "^8.0.0",
+    "typescript": "^5.9.3",
     "webpack": "^5.114.1",
     "webpack-cli": "^7.3.3"
   }

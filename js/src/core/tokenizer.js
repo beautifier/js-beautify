@@ -49,49 +49,60 @@ var Tokenizer = function(input_string, options) {
 };
 
 Tokenizer.prototype.tokenize = function() {
+  this.start();
+  while (this.read_token()) {} // jshint ignore:line
+  return this.__tokens;
+};
+
+// To read one token at a time, call start() and then read_token(). A parser can
+// then use what it knows about a token before the next one is read.
+Tokenizer.prototype.start = function() {
   this._input.restart();
   this.__tokens = new TokenStream();
-
+  this.__previous = new Token(TOKEN.START, '');
+  this.__open_token = null;
+  this.__open_stack = [];
   this._reset();
+};
 
-  var current;
-  var previous = new Token(TOKEN.START, '');
-  var open_token = null;
-  var open_stack = [];
-  var comments = new TokenStream();
-
-  while (previous.type !== TOKEN.EOF) {
-    current = this._get_next_token(previous, open_token);
-    while (this._is_comment(current)) {
-      comments.add(current);
-      current = this._get_next_token(previous, open_token);
-    }
-
-    if (!comments.isEmpty()) {
-      current.comments_before = comments;
-      comments = new TokenStream();
-    }
-
-    current.parent = open_token;
-
-    if (this._is_opening(current)) {
-      open_stack.push(open_token);
-      open_token = current;
-    } else if (open_token && this._is_closing(current, open_token)) {
-      current.opened = open_token;
-      open_token.closed = current;
-      open_token = open_stack.pop();
-      current.parent = open_token;
-    }
-
-    current.previous = previous;
-    previous.next = current;
-
-    this.__tokens.add(current);
-    previous = current;
+// Returns null after the end of the input.
+Tokenizer.prototype.read_token = function() {
+  var previous = this.__previous;
+  if (previous.type === TOKEN.EOF) {
+    return null;
   }
 
-  return this.__tokens;
+  var open_token = this.__open_token;
+  var comments = null;
+  var current = this._get_next_token(previous, open_token);
+  while (this._is_comment(current)) {
+    comments = comments || new TokenStream();
+    comments.add(current);
+    current = this._get_next_token(previous, open_token);
+  }
+
+  if (comments) {
+    current.comments_before = comments;
+  }
+
+  current.parent = open_token;
+
+  if (this._is_opening(current)) {
+    this.__open_stack.push(open_token);
+    this.__open_token = current;
+  } else if (open_token && this._is_closing(current, open_token)) {
+    current.opened = open_token;
+    open_token.closed = current;
+    this.__open_token = this.__open_stack.pop();
+    current.parent = this.__open_token;
+  }
+
+  current.previous = previous;
+  previous.next = current;
+
+  this.__tokens.add(current);
+  this.__previous = current;
+  return current;
 };
 
 

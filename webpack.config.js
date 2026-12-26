@@ -59,8 +59,8 @@ var dist_prod = {
 var web_editor = {
   entry: './web/src/editor.js',
   mode: 'production',
-  // Ignore the "ie 11" browserslist in package.json: CodeMirror 6 targets
-  // modern browsers only.
+  // Not the browserslist in package.json: this is the target CodeMirror 6
+  // itself uses.
   target: ['web', 'es2017'],
   devtool: 'source-map',
   performance: {

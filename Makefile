@@ -28,7 +28,10 @@ serve: js/lib/*.js
 js: generate-tests js/lib/*.js
 	@echo Testing node beautify functionality...
 	./node_modules/.bin/mocha --recursive js/test && \
-		./js/test/node-src-index-tests.js
+		./js/test/node-src-index-tests.js && \
+		./node_modules/.bin/tsc -p js/test/layout && \
+		$(NODE) --test js/test/layout/*.test.ts && \
+		$(NODE) js/test/node-layout-engine-tests.js
 
 py: generate-tests $(BUILD_DIR)/python
 	@echo Testing python beautify functionality...
