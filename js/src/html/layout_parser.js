@@ -8,10 +8,10 @@
 // tags are directly in the same element. An element without a closing tag ends at
 // the closing tag of one around it.
 //
-// An element with a section for one of its edges, or for both, becomes a frame, with three
-// children: the start, the body, and the end. Each branch of the section has one tag of
-// the element: `{% if a %}<div class="b">{% else %}<div>{% endif %} ... </div>`. If a branch
-// has none, the element is an optional wrapper:
+// An element with a section for one of its edges, or for both, becomes a frame:
+// `{% if a %}<div class="b">{% else %}<div>{% endif %} ... </div>`. Its children are edges and
+// bodies in turn, since `{% if a %}</div><div>{% endif %}` is an edge between two bodies. If a
+// branch has no tag of the element, that is an optional wrapper:
 // `{% if a %}<div>{% endif %} ... {% if a %}</div>{% endif %}`. See layout/frames.js.
 
 'use strict';
@@ -64,22 +64,15 @@ function is_closing_tag_of(names, token) {
   return is_closing_tag(token) && names.includes(tag_name(token));
 }
 
-// Whether each branch of an edge of a frame starts with the tag of the element.
-function starts_with_tag({ first, parts }) {
-  return parts.every(part => is_tag_of(first, part.first.token.previous) && starts_with_tag(part));
-}
-
-function ends_with_tag({ first, last, parts }) {
-  return parts.every(part => {
-    const { token } = part.last;
-    const { next } = token.closed || token;
-    return (next === last.token || is_tag_of(first, next)) && ends_with_tag(part);
-  });
-}
-
 // Whether the token is the first tag of the section, or a middle one.
 function is_tag_of(first, token) {
   return token === first.token || !!token.tag && token.tag.opener === first.tag;
+}
+
+// Whether a branch of the section between the two tags ends after the tag of an element.
+function is_end_of_branch(first, last, token) {
+  const { next } = token.closed || token;
+  return next === last.token || is_tag_of(first, next);
 }
 
 // Wrapping a line where there was no space would add one to the page. That
@@ -96,11 +89,11 @@ class Parser {
     this.current = token_stream.next();
     this.frames = new Map(); // by the token that each starts at
     this.frame_tags = new Set(); // the start and end tags of the elements that are frames
-    this.frame_ends = new Set(); // where the end of each open frame starts, or that of a branch in it
+    this.frame_ends = new Set(); // where the later edges of each open frame start, and those in their branches
     for (const frame of find_frames(this.frame_items())) {
-      this.frames.set(frame.start.first.token, frame);
-      const edges = [...with_parts(frame.start), ...with_parts(frame.end)];
-      edges.filter(({ parts }) => !parts.length).forEach(({ first }) => this.frame_tags.add(first.token));
+      this.frames.set(frame.edges[0].first.token, frame);
+      const tags = frame.edges.flatMap(with_parts).filter(({ branches }) => !branches.length);
+      tags.forEach(({ first }) => this.frame_tags.add(first.token));
     }
   }
 
@@ -177,7 +170,8 @@ class Parser {
     while (!this.at_end() && !is_end()) {
       const token = this.current;
       const edges = this.block_edges(token);
-      const space = has_space(token) && !(is_block && !nodes.length);
+      const is_hidden = beside_block && (edges.before || !nodes.length); // a space here never shows
+      const space = has_space(token) && !is_hidden;
       const allowed = wrap_before(token, beside_block || edges.before);
       nodes.push(this.node(space, allowed, open_names));
       beside_block = edges.after;
@@ -189,53 +183,81 @@ class Parser {
   block_edges(token) {
     const frame = this.frames.get(token);
     if (frame) {
-      const is_solid = this.is_block_frame(frame) && !frame.start.is_optional;
-      return { before: is_solid && starts_with_tag(frame.start), after: is_solid && ends_with_tag(frame.end) };
+      const { edges } = frame;
+      return { before: this.starts_with_block(edges[0]), after: this.ends_with_block(edges[edges.length - 1]) };
     }
-    const is_block = this.starts_block_element(token) || this.frame_tags.has(token) && !this.is_inline(tag_name(token));
+    const is_block = this.starts_block_element(token) || this.is_block_tag(token);
     return { before: is_block, after: is_block };
   }
 
-  is_block_frame({ start }) {
-    return !start.names.some(name => this.is_inline(name));
+  // Whether the token is a tag of a block element that is a frame.
+  is_block_tag(token) {
+    return this.frame_tags.has(token) && !this.is_inline(tag_name(token));
   }
 
-  frame(frame, space_before, allowed, open_names) {
-    const { start, end } = frame;
-    const is_block = this.is_block_frame(frame);
-    const children = [this.edge(start, space_before)];
-    const ends = with_parts(end).map(({ first }) => first.token);
-    ends.forEach(token => this.frame_ends.add(token));
-    const body = this.body(frame, is_block, open_names);
-    children.push(body);
-    ends.forEach(token => this.frame_ends.delete(token));
-    if (this.current === end.first.token) { // not if the closing tag of an outer element came first
-      body.children.push(this.end_of_body(frame, is_block, has_block(body.children.slice(-1))));
-      children.push(this.edge(end, false, 0));
+  // Whether an edge of a frame starts with the tag of a block element, in every branch.
+  starts_with_block({ first, branches }) {
+    if (!branches.length) {
+      return this.is_block_tag(first.token);
     }
+    return branches.every(([part]) => !!part && is_tag_of(first, part.first.token.previous) && this.starts_with_block(part));
+  }
+
+  ends_with_block({ first, last, branches }) {
+    if (!branches.length) {
+      return this.is_block_tag(last.token);
+    }
+    return branches.every(parts => {
+      const part = parts[parts.length - 1];
+      return !!part && is_end_of_branch(first, last, part.last.token) && this.ends_with_block(part);
+    });
+  }
+
+  // The edges and the content of an element take turns. See layout/frames.js.
+  frame({ edges, optional }, space_before, allowed, open_names) {
+    const is_block = !edges.some(({ names }) => names.some(name => this.is_inline(name)));
+    const ends = edges.slice(1).flatMap(with_parts).map(({ first }) => first.token);
+    const children = [this.edge(edges[0], space_before)];
+    ends.forEach(token => this.frame_ends.add(token));
+    for (let i = 0; i < optional.length; i++) {
+      const body = this.body(edges[i], is_block, optional[i], open_names);
+      const next = edges[i + 1];
+      children.push(body);
+      if (!next || this.current !== next.first.token) { // the closing tag of an outer element came first
+        break;
+      }
+      const is_empty = body.children.length === 1;
+      const after_block = is_empty && this.ends_with_block(edges[i]);
+      body.children.push(this.end_of_body(next, after_block, has_block(body.children.slice(-1))));
+      children.push(this.edge(next, false, 0));
+      if (is_empty && children.slice(-3).some(({ kind }) => kind === 'html.blockEdge')) {
+        body.kind = 'html.emptyBody';
+      }
+    }
+    ends.forEach(token => this.frame_ends.delete(token));
     return make_block(is_block ? 'html.blockFrame' : 'html.inlineFrame', children, allowed);
   }
 
   // It starts and ends with an empty token, so that its lines get an indent, and the edges
   // around it do not. Whitespace beside a section counts as in text, even for a block
   // element, if there is a page where it shows: one without the element, or with text there.
-  body({ start }, is_block, open_names) {
-    const content = this.content(open_names, is_block && !start.is_optional && ends_with_tag(start));
+  body(edge, is_block, is_optional, open_names) {
+    const content = this.content(open_names, this.ends_with_block(edge));
     const kind = has_block(content) ? 'html.blockBody' : is_block ? 'html.textBody' : 'html.inlineBody';
     const children = [make_part('', false, 0, undefined, 'open'), ...content];
-    return make_block(start.is_optional ? `${kind}.optional` : kind, children);
+    return make_block(is_optional ? `${kind}.optional` : kind, children);
   }
 
-  end_of_body({ start, end }, is_block, beside_block) {
+  end_of_body(next, after_block, beside_block) {
     const { current } = this;
-    const drops_space = is_block && !start.is_optional && starts_with_tag(end);
+    const drops_space = after_block || this.starts_with_block(next);
     const allowed = wrap_before(current, drops_space || beside_block);
     return make_part('', has_space(current) && !drops_space, current.newlines, allowed, 'close');
   }
 
-  // The start or the end of a frame: a tag, or a section with one in its branches.
-  edge({ last, parts }, space_before, newlines = this.current.newlines) {
-    if (!parts.length) {
+  // An edge of a frame: a tag, or a section with some in its branches.
+  edge({ last, branches }, space_before, newlines = this.current.newlines) {
+    if (!branches.length) {
       return this.frame_tag(space_before);
     }
     const after = last.token.next;

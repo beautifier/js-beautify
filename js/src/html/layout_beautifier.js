@@ -60,7 +60,8 @@ function create_body_style(preserve, rule) {
 function create_frame_styles(options, preserve) {
   const styles = {
     'html.blockFrame': { indent: 0, wrap: { before: 'always', after: 'always' }, preserveNewlines: { before: preserve, after: preserve } },
-    'html.inlineFrame': { indent: 0, wrappedBubbles: true }
+    'html.inlineFrame': { indent: 0, wrappedBubbles: true },
+    'html.emptyBody': { wrap: { empty: 'always' }, preserveNewlines: { empty: preserve } }
   };
   const bodies = {
     'html.blockBody': create_body_style(preserve, 'always'),

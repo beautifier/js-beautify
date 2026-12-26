@@ -97,7 +97,7 @@ describe('html layout', function() {
     });
 
     it('do not indent if their tags are in different elements', () => {
-      check('<div>\n{% if a %}\n</div>\n<div>\n{% endif %}\n</div>', '<div>\n    {% if a %}\n</div>\n<div>\n    {% endif %}\n</div>');
+      check('<div>\n{% if a %}\n</div>\n<p>\n{% endif %}\n</div>', '<div>\n    {% if a %}\n</div>\n<p>\n    {% endif %}\n    </div>');
       check('<p>{{#if a}}<b>{{/if}}c{{#if a}}</b>{{/if}}</p>', '<p>{{#if a}}<b>{{/if}}c{{#if a}}</b>{{/if}}</p>');
     });
 
@@ -257,7 +257,7 @@ describe('html layout', function() {
       check(`${start}<p>x</p></div>`, `${start}\n    <p>x</p>\n</div>`, { indent_optional_wrappers: false });
     });
 
-    it('do not change others: a branch that opens none, or two, and ends that do not fit', () => {
+    it('do not change others: branches that do not open the same number, and ends that do not fit', () => {
       for (const source of [
           '{% if a %}<b>{% else %}<b><i>{% endif %}x</b>',
           '{% if a %}<b>{% else %}<i>{% endif %}x</b>',
@@ -268,6 +268,52 @@ describe('html layout', function() {
         ]) {
         check(source, source);
       }
+    });
+  });
+
+  describe('sections with tags of several elements', () => {
+    const pair = '{% if a %}<div><section>{% endif %}';
+
+    it('indent the content once, and line up their edges', () => {
+      check(`${pair}<p>x</p>{% if a %}</section></div>{% endif %}<p>y</p>`, `${pair}\n    <p>x</p>\n{% if a %}</section></div>{% endif %}\n<p>y</p>`);
+      check('{{#if a}}\n<div>\n<section>\n{{else}}\n<article>\n{{/if}}\n<p>x</p>\n{{#if a}}\n</section>\n</div>\n{{else}}\n</article>\n{{/if}}\n<p>y</p>',
+        '{{#if a}}\n    <div>\n    <section>\n{{else}}\n    <article>\n{{/if}}\n    <p>x</p>\n{{#if a}}\n    </section>\n    </div>\n{{else}}\n    </article>\n{{/if}}\n<p>y</p>');
+    });
+
+    it('get no space between the tags of block elements', () => {
+      check('{% if a %}<div> <p>{% endif %}x{% if a %}</p> </div>{% endif %}', '{% if a %}<div><p>{% endif %}x{% if a %}</p></div>{% endif %}');
+      check('{% if a %}<b> <i>{% endif %}x{% if a %}</i> </b>{% endif %}', '{% if a %}<b> <i>{% endif %}x{% if a %}</i> </b>{% endif %}');
+    });
+
+    it('can have an end for each element', () => {
+      check('{% if a %}<div a><section>{% else %}<div><section>{% endif %}<p>x</p></section><p>y</p></div><p>z</p>',
+        '{% if a %}<div a><section>{% else %}<div><section>{% endif %}\n    <p>x</p>\n</section>\n    <p>y</p>\n</div>\n<p>z</p>');
+    });
+
+    it('can have sections of their own for each element', () => {
+      const first = '{% if a %}<b>{% endif %}';
+      const second = '{% if b %}<i>{% endif %}';
+      check(`{% if c %}\n${first}\n${second}\n{% endif %}\nx\n{% if c %}\n{% if b %}</i>{% endif %}\n{% if a %}</b>{% endif %}\n{% endif %}\n<p>y</p>`,
+        `{% if c %}\n    ${first}\n    ${second}\n{% endif %}\n    x\n{% if c %}\n    {% if b %}</i>{% endif %}\n    {% if a %}</b>{% endif %}\n{% endif %}\n<p>y</p>`);
+    });
+
+    it('can end one element and start the next', () => {
+      check('<div>\n{% if a %}\n</div>\n<div>\n{% endif %}\n</div>', '<div>\n{% if a %}\n    </div>\n    <div>\n{% endif %}\n</div>');
+      check('<div>{% if a %}</div><section>{% else %}</div><section b>{% endif %}<p>y</p></section>z',
+        '<div>{% if a %}</div><section>{% else %}</div><section b>{% endif %}\n    <p>y</p>\n</section>\nz');
+      check('<p>a <b>c{% if a %}</b><i>{% else %}</b><u>{% endif %}d{% if a %}</i>{% else %}</u>{% endif %} e</p>',
+        '<p>a <b>c{% if a %}</b><i>{% else %}</b><u>{% endif %}d{% if a %}</i>{% else %}</u>{% endif %} e</p>');
+    });
+
+    it('can do that in a loop', () => {
+      const split = '{% if a %}</ul><ul>{% endif %}';
+      check(`<ul>{% for b in c %}<li>x</li>${split} {% endfor %}</ul><p>y</p>`, `<ul>\n{% for b in c %}\n    <li>x</li>\n    ${split}\n{% endfor %}\n</ul>\n<p>y</p>`);
+    });
+
+    it('can end elements that start apart', () => {
+      check('<ul>\n<li>x\n{% if a %}</li></ul>{% else %}</li></ul>{% endif %}\n<p>y</p>', '<ul>\n    <li>x\n{% if a %}</li></ul>{% else %}</li></ul>{% endif %}\n<p>y</p>');
+      check('<ul>\n{% if a %}<li b>{% else %}<li>{% endif %}\nx\n{% if a %}</li></ul>{% else %}</li></ul>{% endif %}\n<p>y</p>',
+        '<ul>\n    {% if a %}<li b>{% else %}<li>{% endif %}\n        x\n{% if a %}</li></ul>{% else %}</li></ul>{% endif %}\n<p>y</p>');
     });
   });
 

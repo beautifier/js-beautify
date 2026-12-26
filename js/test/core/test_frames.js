@@ -21,11 +21,12 @@ function read(source) {
 }
 
 describe('frames', function() {
-  // For each frame: the positions of the first and last item of its start, and of its end.
+  // For each frame: the positions of the first and last item of each edge, then whether the
+  // content after each edge is optional.
   const check = (source, expected) => {
     const items = read(source);
     const position = ({ first, last }) => [items.indexOf(first), items.indexOf(last)];
-    const frames = find_frames(items).map(({ start, end }) => [...position(start), ...position(end), start.is_optional]);
+    const frames = find_frames(items).map(({ edges, optional }) => [...edges.flatMap(position), ...optional]);
     assert.deepStrictEqual(frames, expected);
   };
 
@@ -83,12 +84,85 @@ describe('frames', function() {
     ]);
   });
 
-  it('are not made from a branch with several tags, or a start and an end', () => {
+  it('can have several elements in an edge', () => {
+    check('[ a b ] [ /b /a ]', [
+      [0, 3, 4, 7, true]
+    ]);
+    check('[ a b | c ] [ /b /a | /c ]', [
+      [0, 5, 6, 11, false]
+    ]);
+    check('[ a b | a b ] /b /a', [
+      [0, 6, 7, 7, 8, 8, false, false]
+    ]);
+    check('[ a b | a b ] /a', [
+      [0, 6, 7, 7, false]
+    ]);
+    check('[ a b ] [ /b ] [ /a ]', [
+      [0, 3, 4, 6, 7, 9, true, true]
+    ]);
+    check('[ [ a ] [ b ] ] [ [ /b ] [ /a ] ]', [
+      [0, 7, 8, 15, true]
+    ]);
+    check('[ [ a ] [ b ] ] [ [ /a ] [ /b ] ]', []);
+    check('[ [ a ] [ b ] | ] [ [ /b ] | ] [ [ /a ] | ]', [
+      [0, 8, 9, 14, 15, 20, true, true]
+    ]);
+  });
+
+  it('can have an edge that ends an element and starts one', () => {
+    check('a [ /a b | /a b ] /b', [
+      [0, 0, 1, 7, 8, 8, false, false]
+    ]);
+    check('a [ /a b | /a c ] [ /b | /c ]', [
+      [0, 0, 1, 7, 8, 12, false, false]
+    ]);
+    check('a [ /a [ b ] | /a ] [ /b | ] /a', []);
+  });
+
+  it('can have an edge that may do nothing, if it starts what it ends', () => {
+    check('a [ /a a ] /a', [
+      [0, 0, 1, 4, 5, 5, false, false]
+    ]);
+    check('a [ [ /a a ] ] /a', [
+      [0, 0, 1, 6, 7, 7, false, false]
+    ]);
+    check('a [ /a a /a a ] /a', [
+      [0, 0, 1, 6, 7, 7, false, false]
+    ]);
+    check('a b [ /b /a a b | /b b ] /b /a', [
+      [0, 0, 2, 10, 11, 11, 12, 12, false, false, false]
+    ]);
+    check('a b [ /b b | /b /a a b ] /b /a', [
+      [0, 0, 2, 10, 11, 11, 12, 12, false, false, false]
+    ]);
+    check('a [ /a b ] /a', []);
+    check('a [ /a a [ /a a ] /a | /a ]', [
+      [3, 3, 4, 7, 8, 8, false, false],
+      [0, 0, 1, 11, false]
+    ]);
+    check('b [ /a a ] /b', []);
+  });
+
+  it('can end with the element around them', () => {
+    check('a [ b | b ] [ /b /a | /b /a ]', [
+      [1, 5, false],
+      [0, 0, 6, 12, false]
+    ]);
+    check('a [ b | b ] [ /a | /a ]', [
+      [0, 0, 6, 10, false]
+    ]);
+  });
+
+  it('are not made from branches that do different things', () => {
     check('[ a b | a ] /a', []);
-    check('[ a a | a a ] /a', []);
     check('b [ a | /b ] /a', []);
-    check('a [ /a a | /a a ] /a', []);
-    check('[ [ a b ] | [ a b ] ] /a', []);
+    check('a [ /a a | /b b ] /a', []);
+    check('a [ b /a | b /a ] /b', []);
+    check('a [ [ b /a | b /a ] | /a b ] /b', []);
+    check('a [ [ /a b | /a b ] /c | /a ]', []);
+    check('a [ [ /a b | /a b ] /b | /a ]', [
+      [0, 0, 1, 12, false]
+    ]);
   });
 
   it('do not go past a tag that may end them, or an element around them', () => {
