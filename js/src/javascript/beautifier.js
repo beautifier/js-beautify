@@ -578,6 +578,15 @@ Beautifier.prototype.start_of_statement = function(current_token) {
   return false;
 };
 
+// The extends of a class header: class extends B or class A extends B
+Beautifier.prototype.is_class_extends = function(token) {
+  if (!reserved_word(token, 'extends') || !token.previous) {
+    return false;
+  }
+  return reserved_word(token.previous, 'class') ||
+    (token.previous.type === TOKEN.WORD && reserved_word(token.previous.previous, 'class'));
+};
+
 Beautifier.prototype.handle_start_expr = function(current_token) {
   // The conditional starts the statement if appropriate.
   if (!this.start_of_statement(current_token)) {
@@ -630,6 +639,9 @@ Beautifier.prototype.handle_start_expr = function(current_token) {
         this._output.space_before_token = true;
       } else if (this._flags.last_token.text === 'import' && current_token.whitespace_before === '') {
         this._output.space_before_token = false;
+      } else if (this.is_class_extends(this._flags.last_token)) {
+        // class A extends (B) {}, but not a method named extends
+        this._output.space_before_token = true;
       } else if (in_array(this._flags.last_token.text, line_starters) || this._flags.last_token.text === 'catch') {
         this._output.space_before_token = true;
       }
