@@ -15,8 +15,12 @@ blue];
   "styles": {
     "array": {
       "wrap": {
+        "afterOpen": "ifTooLong",
+        "afterSeparator": "ifTooLong",
+        "beforeClose": "ifTooLong"
+      },
+      "wrapFollows": {
         "afterOpen": "group",
-        "afterSeparator": "fill",
         "beforeClose": "group"
       },
       "space": {
@@ -56,7 +60,7 @@ colors = [red, green,
     blue];
 ```
 
-If the commas use `group`, one newline in the source wraps every boundary in the group.
+If the commas follow the `group`, one newline in the source wraps every boundary in the group.
 An array is then on one line only if the source had it on one.
 
 ```json settings
@@ -64,6 +68,9 @@ An array is then on one line only if the source had it on one.
   "styles": {
     "array": {
       "wrap": {
+        "afterSeparator": "ifTooLong"
+      },
+      "wrapFollows": {
         "afterSeparator": "group"
       },
       "preserveNewlines": {
@@ -102,7 +109,7 @@ add(first, second, third, fourth
     },
     "call": {
       "wrap": {
-        "afterSeparator": "fill"
+        "afterSeparator": "ifTooLong"
       },
       "space": {
         "afterSeparator": "always"

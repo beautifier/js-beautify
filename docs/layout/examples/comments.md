@@ -89,7 +89,7 @@ count, so only the second call wraps.
     },
     "call": {
       "wrap": {
-        "afterSeparator": "fill"
+        "afterSeparator": "ifTooLong"
       },
       "space": {
         "afterSeparator": "always"

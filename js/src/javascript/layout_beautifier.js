@@ -28,10 +28,10 @@ function create_separators(options) {
   const preserve = always_if(options.preserve_newlines);
   // The side of a comma that can wrap.
   const comma_boundary = value => for_boundary(options.comma_first ? 'before' : 'after', value);
-  const comma = { wrap: comma_boundary('fill'), space: { after: 'always' }, preserveNewlines: comma_boundary(preserve) };
-  const assign = { wrap: { after: 'fill' }, space: { before: 'always', after: 'always' }, preserveNewlines: { after: preserve } };
+  const comma = { wrap: comma_boundary('ifTooLong'), space: { after: 'always' }, preserveNewlines: comma_boundary(preserve) };
+  const assign = { wrap: { after: 'ifTooLong' }, space: { before: 'always', after: 'always' }, preserveNewlines: { after: preserve } };
   const dot = {
-    wrap: { before: 'fill' },
+    wrap: { before: 'ifTooLong' },
     space: { after: 'never' },
     preserveNewlines: { before: preserve },
     indentWrapped: { before: always_if(!options.unindent_chained_methods) }
@@ -41,17 +41,17 @@ function create_separators(options) {
   return {
     comma,
     // A function gets its own line once the list has another newline.
-    functionComma: { ...comma, alsoIfWrapped: comma_boundary(true) },
+    functionComma: { ...comma, wrapFollows: comma_boundary('block') },
     declaration: { ...comma, wrap: comma_boundary('always') },
     declarationWord: { ...assign, space: { after: 'always' } },
     semicolon: { space: { after: 'always' } },
     assign,
     arrow: assign,
     dot,
-    callDot: { ...dot, wrap: { before: options.break_chained_methods ? 'always' : 'fill' } },
+    callDot: { ...dot, wrap: { before: options.break_chained_methods ? 'always' : 'ifTooLong' } },
     otherOperator: { ...assign, preserveNewlines: { before: preserve, after: preserve } },
     operator: {
-      wrap: { before: before_operator ? 'fill' : 'never', after: after_operator ? 'fill' : 'never' },
+      wrap: { before: before_operator ? 'ifTooLong' : 'never', after: after_operator ? 'ifTooLong' : 'never' },
       space: { before: 'always', after: 'always' },
       preserveNewlines: { before: before_operator ? preserve : 'never', after: after_operator ? preserve : 'never' }
     }
@@ -66,14 +66,14 @@ function create_list_styles(options, separators) {
   const comma_boundary = comma_boundary_of(options);
   const inside = always_if(options.space_in_paren);
   const list = {
-    wrap: { afterOpen: 'fill', ...for_boundary(comma_boundary, 'fill') },
+    wrap: { afterOpen: 'ifTooLong', ...for_boundary(comma_boundary, 'ifTooLong') },
     space: { empty: always_if(options.space_in_paren && options.space_in_empty_paren), afterOpen: inside, afterSeparator: 'always', beforeClose: inside },
     preserveNewlines: { afterOpen: preserve, beforeClose: options.preserve_newlines ? 'ifWrapped' : 'never', ...for_boundary(comma_boundary, preserve) },
     separators
   };
   // With keep_array_indentation, arrays only wrap where the source does.
   const kept_array = { ...list, preserveNewlines: { ...list.preserveNewlines, afterOpen: 'always', beforeClose: 'always' } };
-  const array = { ...list, wrap: { ...list.wrap, beforeClose: 'ifWrapped' } };
+  const array = { ...list, wrapFollows: { beforeClose: 'block' } };
   return {
     call: list,
     // Keeps the code inside `if (...)` apart from the code in its body.
@@ -103,13 +103,14 @@ function create_brace_styles(options) {
       between: preserve,
       beforeClose: preserve
     },
-    indentWrapped: { before: 'ifIndented' }
+    indentWrapped: { before: 'ifIndented' },
+    countsAsWrap: { before: false }
   };
   const inline = {
-    wrap: { afterOpen: 'ifMultiline', between: 'ifMultiline', beforeClose: 'ifMultiline' },
+    wrap: { afterOpen: 'ifNothingElse' },
+    wrapFollows: { afterOpen: 'branch', between: 'branch', beforeClose: 'branch' },
     space: { before: 'always', afterOpen: 'always', between: 'always', beforeClose: 'always' },
-    preserveNewlines: { empty: preserve },
-    alsoIfTooLong: { afterOpen: true }
+    preserveNewlines: { empty: preserve }
   };
   return {
     block,
@@ -123,7 +124,7 @@ function create_brace_styles(options) {
     inlineBlock: inline,
     inlineObject: {
       ...inline,
-      wrap: { ...inline.wrap, afterSeparator: 'ifMultiline' },
+      wrapFollows: { ...inline.wrapFollows, afterSeparator: 'branch' },
       space: { ...inline.space, afterSeparator: 'always' }
     }
   };
@@ -151,9 +152,9 @@ function create_statement_styles(options, separators) {
     property: code,
     item: { ...code, indentMode: 'merged', wrappedBubbles: true },
     bodyStatement: { ...code, indentMode: 'merged' },
-    clause: { wrap: { between: 'fill' }, preserveNewlines: { between: preserve } },
+    clause: { wrap: { between: 'ifTooLong' }, preserveNewlines: { between: preserve } },
     if: { ...lines, wrap: {}, indent: 0 },
-    doLoop: { ...lines, wrap: { between: 'fill' }, indent: 0 }
+    doLoop: { ...lines, wrap: { between: 'ifTooLong' }, indent: 0 }
   };
 }
 

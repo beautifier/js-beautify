@@ -20,12 +20,12 @@ test('every setting there is', () => {
     wrapOrder: 'lastFit',
     styles: {
       call: {
-        wrap: { before: 'never', after: 'always', afterOpen: 'fill', empty: 'group', beforeSeparator: 'ifWrapped', afterSeparator: 'ifMultiline', beforeClose: 'never', between: 'never' },
+        wrap: { before: 'never', after: 'always', afterOpen: 'ifTooLong', empty: 'ifNothingElse' },
+        wrapFollows: { before: 'nothing', after: 'group', beforeSeparator: 'block', afterSeparator: 'branch', beforeClose: 'nothing', between: 'nothing' },
         space: { before: 'never', after: 'always', between: 'fromToken' },
         preserveNewlines: { before: 'never', after: 'always', between: 'ifWrapped' },
         indentWrapped: { before: 'never', after: 'always', between: 'ifIndented' },
-        alsoIfWrapped: { before: true },
-        alsoIfTooLong: { before: false },
+        countsAsWrap: { before: false },
         blankLines: { before: 2 },
         onlyIfNextFits: { afterSeparator: true },
         indent: 2,
@@ -33,7 +33,7 @@ test('every setting there is', () => {
         alwaysIndent: true,
         beforeOverrides: false,
         wrappedBubbles: true,
-        separators: { comma: { wrap: { before: 'never', after: 'fill' }, blankLines: { after: 0 } } },
+        separators: { comma: { wrap: { before: 'never', after: 'ifTooLong' }, blankLines: { after: 0 } } },
         minSeparators: 2,
       },
       item: { indentMode: 'shared' },
@@ -50,8 +50,8 @@ test('a setting that is undefined is one that is left out', () => {
 test('unknown names', () => {
   fails({ widht: 80 }, 'Unknown setting: widht');
   fails({ styles: { call: { warp: {} } } }, 'Unknown setting: styles.call.warp');
-  fails({ styles: { call: { wrap: { afterOpener: 'fill' } } } }, 'Unknown setting: styles.call.wrap.afterOpener');
-  fails({ styles: { call: { separators: { comma: { wrap: { afterSeparator: 'fill' } } } } } }, 'Unknown setting: styles.call.separators.comma.wrap.afterSeparator');
+  fails({ styles: { call: { wrap: { afterOpener: 'ifTooLong' } } } }, 'Unknown setting: styles.call.wrap.afterOpener');
+  fails({ styles: { call: { separators: { comma: { wrap: { afterSeparator: 'ifTooLong' } } } } } }, 'Unknown setting: styles.call.separators.comma.wrap.afterSeparator');
   fails({ styles: { call: { toString: 1 } } }, 'Unknown setting: styles.call.toString');
 });
 
@@ -65,7 +65,7 @@ test('values of another type', () => {
   fails({ width: '80' }, 'Setting width must be a number, 0 or more, not "80"');
   fails({ width: NaN }, 'Setting width must be a number, 0 or more, not NaN');
   fails({ styles: { call: { indent: -1 } } }, 'Setting styles.call.indent must be a number, 0 or more, not -1');
-  fails({ styles: { call: { alsoIfWrapped: { before: 'always' } } } }, 'Setting styles.call.alsoIfWrapped.before must be true or false, not "always"');
+  fails({ styles: { call: { countsAsWrap: { before: 'always' } } } }, 'Setting styles.call.countsAsWrap.before must be true or false, not "always"');
   fails({ baseIndent: 4 }, 'Setting baseIndent must be a string, not 4');
   fails({ styles: { call: { wrap: 'always' } } }, 'Setting styles.call.wrap must be an object, not "always"');
   fails({ styles: { call: null } }, 'Setting styles.call must be an object, not null');

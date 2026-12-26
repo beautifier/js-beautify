@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { layout } from '../../src/layout/index.ts';
-import type { BlockStyle, Node, Rule, Settings, Space } from '../../src/layout/index.ts';
+import type { BlockStyle, Follows, Node, Rule, Settings, Space } from '../../src/layout/index.ts';
 import { parse } from './parse.ts';
 
 const runs = Number(process.env.RUNS ?? 3000);
@@ -42,7 +42,7 @@ function randomSource({ random, pick }: Random): string {
 
 function randomSettings({ random, pick }: Random): Settings {
   const boundary = (space: Space) => ({
-    wrap: pick<Rule>(['never', 'always', 'fill', 'group', 'ifWrapped', 'ifMultiline']), space, preserveNewlines: pick(['always', 'never', 'never', 'ifWrapped']), alsoIfWrapped: random() < 0.1, alsoIfTooLong: random() < 0.1,
+    wrap: pick<Rule>(['never', 'never', 'always', 'ifTooLong', 'ifTooLong', 'ifNothingElse']), wrapFollows: pick<Follows>(['nothing', 'nothing', 'group', 'block', 'branch']), space, preserveNewlines: pick(['always', 'never', 'never', 'ifWrapped']), countsAsWrap: random() < 0.9,
     indentWrapped: pick(['always', 'always', 'always', 'always', 'always', 'always', 'always', 'always', 'never', 'ifIndented']), onlyIfNextFits: random() < 0.2,
     blankLines: random() < 0.1 ? 1 : undefined,
   });

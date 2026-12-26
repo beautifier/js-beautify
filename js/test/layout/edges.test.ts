@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { layout } from '../../src/layout/index.ts';
-import type { Block, BlockStyle, Node, Rule, Settings } from '../../src/layout/index.ts';
+import type { Block, BlockStyle, Follows, Node, Settings } from '../../src/layout/index.ts';
 
 const keepsAfter: BlockStyle = { space: { afterSeparator: 'always' }, preserveNewlines: { afterSeparator: 'always' } };
 const keepsBefore: BlockStyle = { preserveNewlines: { beforeSeparator: 'always' } };
@@ -46,8 +46,8 @@ test('no space before the end of the input',() => {
 
 test('onlyIfNextFits, at the exact width and with a multi-line token', () => {
   const styles: Record<string, BlockStyle> = {
-    assign: { wrap: { afterSeparator: 'fill' }, space: { beforeSeparator: 'always', afterSeparator: 'always' }, onlyIfNextFits: { afterSeparator: true } },
-    call: { wrap: { afterOpen: 'group', beforeClose: 'group' } },
+    assign: { wrap: { afterSeparator: 'ifTooLong' }, space: { beforeSeparator: 'always', afterSeparator: 'always' }, onlyIfNextFits: { afterSeparator: true } },
+    call: { wrap: { afterOpen: 'ifTooLong', beforeClose: 'ifTooLong' }, wrapFollows: { afterOpen: 'group', beforeClose: 'group' } },
   };
   const assign = (argument: string): Node[] => {
     const call: Block = { kind: 'call', children: [{ text: 'add(', role: 'open' }, { text: argument }, { text: ')', role: 'close' }] };
@@ -58,9 +58,37 @@ test('onlyIfNextFits, at the exact width and with a multi-line token', () => {
   assert.equal(format(assign('`a\nb`'), styles, { width: 12 }), 'total = add(\n    `a\nb`\n)');
 });
 
+test('onlyIfNextFits, with a comment and with a value that is already wrapped', () => {
+  const equals: Node = { text: '=', role: 'separator' };
+  const spaced: BlockStyle = { wrap: { between: 'ifTooLong', afterSeparator: 'ifTooLong' }, space: { between: 'always', beforeSeparator: 'always', afterSeparator: 'always' }, onlyIfNextFits: { afterSeparator: true } };
+  const commented: Node[] = [{ text: 'let' }, { text: 'total' }, equals, { text: 'three', commentsBefore: [{ text: '/* c */' }] }];
+  assert.equal(format([{ kind: 'assign', children: commented }], { assign: spaced }, { width: 17 }), 'let total =\n    /* c */ three');
+  assert.equal(format([{ kind: 'assign', children: commented }], { assign: spaced }, { width: 16 }), 'let\n    total =\n    /* c */ three');
+
+  const call: Block = { kind: 'call', children: [{ text: 'add(', role: 'open' }, { text: 'three' }, { text: ')', role: 'close' }] };
+  const styles: Record<string, BlockStyle> = { assign: spaced, call: { wrap: { afterOpen: 'always', beforeClose: 'always' } } };
+  assert.equal(format([{ kind: 'assign', children: [{ text: 'total' }, { text: 'more' }, equals, call] }], styles, { width: 15 }),
+    'total\n    more = add(\n        three\n    )');
+});
+
+test('a newline moves to the front of a separator that wraps there', () => {
+  assert.equal(format([{ text: 'a' }, { text: ',', role: 'separator' }, { text: 'b', newlinesBefore: 1 }], { root: keepsBefore }), 'a\n,b');
+});
+
+test('an indent shared with a parent that starts a line', () => {
+  const object: Block = { kind: 'object', children: [{ text: '{', role: 'open' }, { text: 'b' }, { text: '}', role: 'close' }] };
+  const call: Block = { kind: 'call', children: [{ text: '(', role: 'open' }, object, { text: ',', role: 'separator' }, { text: 'c' }, { text: ')', role: 'close' }] };
+  const styles: Record<string, BlockStyle> = {
+    root: { wrap: { between: 'always' } },
+    call: { wrap: { afterSeparator: 'always' } },
+    object: { indentMode: 'shared', wrap: { afterOpen: 'always', beforeClose: 'always' } },
+  };
+  assert.equal(format([{ text: 'a' }, call], styles), 'a\n({\n    b\n},\n    c)');
+});
+
 test('a forbidden wrap with a comment does not follow other wraps', () => {
-  const call = (afterSeparator: Rule): Record<string, BlockStyle> => ({
-    call: { wrap: { afterOpen: 'always', afterSeparator }, space: { afterSeparator: 'always' } },
+  const call = (afterSeparator: Follows): Record<string, BlockStyle> => ({
+    call: { wrap: { afterOpen: 'always', afterSeparator: 'ifTooLong' }, wrapFollows: { afterOpen: 'group', afterSeparator }, space: { afterSeparator: 'always' } },
   });
   const source: Block = {
     kind: 'call',
@@ -69,8 +97,8 @@ test('a forbidden wrap with a comment does not follow other wraps', () => {
       { text: 'b', wrapBefore: 'forbid', commentsBefore: [{ text: '/* c */' }] }, { text: ')', role: 'close' },
     ],
   };
-  for (const rule of ['ifWrapped', 'ifMultiline', 'group'] as const) {
-    assert.equal(format([source], call(rule)), '(\n    a, /* c */ b)', rule);
+  for (const follows of ['block', 'branch', 'group'] as const) {
+    assert.equal(format([source], call(follows)), '(\n    a, /* c */ b)', follows);
   }
 });
 

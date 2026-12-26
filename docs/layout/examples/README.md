@@ -6,7 +6,7 @@ output, and a test checks them.
 | Page | Compares |
 |------|----------|
 | [Width and wrap order](width-and-wrap-order.md) | line widths, `outermost` and `lastFit`, wrapping after `=` |
-| [Boundary rules](boundary-rules.md) | `never`, `always`, `fill`, `group`, `ifWrapped`, `ifMultiline`, and `space` |
+| [Boundary rules](boundary-rules.md) | `wrap`, `wrapFollows` and `space` |
 | [Separators and closers](separators-and-closers.md) | comma last and first, operators, method chains, where `)` goes |
 | [Indents](indents.md) | `nested`, `shared`, `merged`, `alwaysIndent`, `indentWrapped` |
 | [Newlines from the source](newlines.md) | `preserveNewlines`, `maxBlankLines`, `blankLines` |
@@ -23,11 +23,12 @@ output, and a test checks them.
 - A boundary that does not wrap has a space or nothing.
 - A block **owns** the boundaries between its children, not those before and after it.
 
-Four properties decide what goes at a boundary, and they use one set of words:
+Five properties decide what goes at a boundary:
 
 | Property | Values | Default | Compared in |
 |----------|--------|---------|-------------|
-| `wrap` | `never`, `always`, `fill`, `group`, `ifWrapped`, `ifMultiline` | `never` | [Boundary rules](boundary-rules.md) |
+| `wrap` | `never`, `ifTooLong`, `ifNothingElse`, `always` | `never` | [Boundary rules](boundary-rules.md) |
+| `wrapFollows` | `nothing`, `group`, `block`, `branch` | `nothing` | [Boundary rules](boundary-rules.md) |
 | `space` | `never`, `always`, `fromToken` | `fromToken` | [Boundary rules](boundary-rules.md) |
 | `preserveNewlines` | `never`, `always`, `ifWrapped` | `never` | [Newlines from the source](newlines.md) |
 | `indentWrapped` | `always`, `never`, `ifIndented` | `always` | [Indents](indents.md) |
@@ -38,6 +39,10 @@ Each property names the boundaries it applies to:
 {
   "call": {
     "wrap": {
+      "afterOpen": "ifTooLong",
+      "afterSeparator": "ifTooLong"
+    },
+    "wrapFollows": {
       "afterOpen": "group",
       "afterSeparator": "group",
       "beforeClose": "group"

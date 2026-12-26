@@ -17,6 +17,11 @@ call, they all do.
   "styles": {
     "call": {
       "wrap": {
+        "afterOpen": "ifTooLong",
+        "afterSeparator": "ifTooLong",
+        "beforeClose": "ifTooLong"
+      },
+      "wrapFollows": {
         "afterOpen": "group",
         "afterSeparator": "group",
         "beforeClose": "group"
@@ -91,7 +96,7 @@ Here only the commas may wrap, one at a time.
   "styles": {
     "call": {
       "wrap": {
-        "afterSeparator": "fill"
+        "afterSeparator": "ifTooLong"
       },
       "space": {
         "afterSeparator": "always"
@@ -144,7 +149,7 @@ The boundary after `=` is further out than those in the call.
   "styles": {
     "statement": {
       "wrap": {
-        "afterSeparator": "fill"
+        "afterSeparator": "ifTooLong"
       },
       "space": {
         "beforeSeparator": "always",
@@ -153,6 +158,11 @@ The boundary after `=` is further out than those in the call.
     },
     "call": {
       "wrap": {
+        "afterOpen": "ifTooLong",
+        "afterSeparator": "ifTooLong",
+        "beforeClose": "ifTooLong"
+      },
+      "wrapFollows": {
         "afterOpen": "group",
         "afterSeparator": "group",
         "beforeClose": "group"
@@ -229,7 +239,7 @@ These objects stay on one line, unless something in them wraps.
   "styles": {
     "array": {
       "wrap": {
-        "afterSeparator": "fill"
+        "afterSeparator": "ifTooLong"
       },
       "space": {
         "afterSeparator": "always"
@@ -237,24 +247,26 @@ These objects stay on one line, unless something in them wraps.
     },
     "object": {
       "wrap": {
-        "afterOpen": "ifMultiline",
-        "afterSeparator": "ifMultiline",
-        "beforeClose": "ifMultiline"
+        "afterOpen": "ifNothingElse",
+        "afterSeparator": "never",
+        "beforeClose": "never"
+      },
+      "wrapFollows": {
+        "afterOpen": "branch",
+        "afterSeparator": "branch",
+        "beforeClose": "branch"
       },
       "space": {
         "afterOpen": "always",
         "afterSeparator": "always",
         "beforeClose": "always"
-      },
-      "alsoIfTooLong": {
-        "afterOpen": true
       }
     }
   }
 }
 ```
 
-`alsoIfTooLong` wraps a boundary only if a line is too long and has nothing else to wrap.
+`ifNothingElse` wraps a boundary only if a line is too long and has nothing else to wrap.
 Here the array can wrap, so the objects stay whole.
 
 ```json settings

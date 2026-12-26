@@ -113,7 +113,7 @@ price = amount * rate + shipping * weight;
   "styles": {
     "binary": {
       "wrap": {
-        "afterSeparator": "fill"
+        "afterSeparator": "ifTooLong"
       }
     }
   }
@@ -132,7 +132,7 @@ Before the operator:
   "styles": {
     "binary": {
       "wrap": {
-        "beforeSeparator": "fill"
+        "beforeSeparator": "ifTooLong"
       }
     }
   }
@@ -204,14 +204,14 @@ names = items
     .join(c);
 ```
 
-`fill` wraps a chain only where the line is too long:
+`ifTooLong` wraps a chain only where the line is too long:
 
 ```json settings
 {
   "styles": {
     "chain": {
       "wrap": {
-        "beforeSeparator": "fill"
+        "beforeSeparator": "ifTooLong"
       }
     }
   }

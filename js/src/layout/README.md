@@ -113,6 +113,10 @@ Boundary settings are grouped by property. Each names the boundaries it applies 
 ```js
 call: {
   wrap: {
+    afterOpen: 'ifTooLong',
+    afterSeparator: 'ifTooLong',
+  },
+  wrapFollows: {
     afterOpen: 'group',
     afterSeparator: 'group',
     beforeClose: 'group',
@@ -127,32 +131,43 @@ The boundaries are `afterOpen`, `beforeSeparator`, `afterSeparator`, `beforeClos
 `between` (neighbours with no separator, such as statements), `empty`, `before` and
 `after`.
 
-**One set of words.** Four properties take words, and all four share `never` and
-`always`:
+**Words.** Five properties take words:
 
 | Property | Values | Default |
 |----------|--------|---------|
-| `wrap` | `never`, `always`, `fill`, `group`, `ifWrapped`, `ifMultiline` | `never` |
+| `wrap` | `never`, `ifTooLong`, `ifNothingElse`, `always` | `never` |
+| `wrapFollows` | `nothing`, `group`, `block`, `branch` | `nothing` |
 | `space` | `never`, `always`, `fromToken` | `fromToken` |
 | `preserveNewlines` | `never`, `always`, `ifWrapped` | `never` |
 | `indentWrapped` | `always`, `never`, `ifIndented` | `always` |
 
-The others only add to those, and are off by default. `alsoIfWrapped`, `alsoIfTooLong`
-and `onlyIfNextFits` are `true` or `false`. `blankLines` is a number.
+`countsAsWrap` (default `true`) and `onlyIfNextFits` (default `false`) are `true` or
+`false`. `blankLines` is a number.
 
 A boundary that a property leaves out has the default, and so does everything in a block
 kind with no style at all.
 
-**`wrap`** says when the boundary wraps:
+**`wrap`** says when the boundary wraps by itself:
 
-| Rule          | Wraps when                                         |
-|---------------|----------------------------------------------------|
-| `never`       | never                                              |
-| `always`      | always                                             |
-| `fill`        | needed to fit, one boundary at a time                   |
-| `group`       | needed to fit, with the block's other `group` boundaries |
-| `ifWrapped`   | some other boundary in this block wrapped               |
-| `ifMultiline` | any boundary in this block, or in a block inside it, wrapped |
+| Value           | Wraps when                                                  |
+|-----------------|-------------------------------------------------------------|
+| `never`         | never                                                       |
+| `ifTooLong`     | a line is too long, and this is the best place to wrap it   |
+| `ifNothingElse` | a line is too long, and has nothing else to wrap            |
+| `always`        | always                                                      |
+
+**`wrapFollows`** says what else makes it wrap, by having a wrap in it:
+
+| Value     | Follows                                                      |
+|-----------|--------------------------------------------------------------|
+| `nothing` | nothing                                                      |
+| `group`   | the block's other boundaries that have `group`               |
+| `block`   | every boundary that the block owns                           |
+| `branch`  | the same, and every boundary in the blocks inside it         |
+
+A boundary uses both. The `)` of a call often has `wrap` `never`, so that it is never the
+place to wrap a long line, and `wrapFollows` `block`, so that it gets its own line once
+the call wraps. `ifNothingElse` is for blocks that should stay on one line if they can.
 
 **`space`** says whether a boundary that does not wrap prints a space. With `fromToken`,
 the `spaceBefore` of the token after the boundary decides: `prefer` prints a space and
@@ -161,21 +176,19 @@ only name what the user wants to be different. `require`
 beats every style, for a space that the code needs, as in `1 .toFixed()`.
 
 **`preserveNewlines`** also wraps the boundary where the source did, and keeps blank
-lines up to `maxBlankLines`. If one `group` boundary wraps for any reason, including
-this one, the block's other `group` boundaries wrap too. So `group` with
-`preserveNewlines` means "one line, unless the source was not". `ifWrapped` keeps the
-source's newline only if another boundary in the block wraps, as for a `)` on its own
-line.
+lines up to `maxBlankLines`. If one boundary in a `group` wraps for any reason, including
+this one, the others wrap too. So `group` with `preserveNewlines` means "one line, unless
+the source was not". `ifWrapped` keeps the source's newline only if
+another boundary in the block wraps, as for a `)` on its own line.
 
 **`indentWrapped`** says whether a boundary that wraps indents. With `ifIndented` it
 adds no indent, but follows one that another wrap in the block adds, such as `{` on its
-own line. It does indent if there are comments at the boundary. Otherwise it does not
-count as a wrap for the block's `ifWrapped` and `alsoIfWrapped` boundaries, or for
-`wrappedBubbles`: the brace has its own line in any case, which does not mean that the
-block had to wrap.
+own line. It does indent if there are comments at the boundary.
 
-`alsoIfWrapped` wraps a boundary when any other boundary in the block does, whatever its
-rule is.
+**`countsAsWrap`** `false` is for that same `{`. It has its own line in any case, which
+does not mean that the block had to wrap. So boundaries that follow the `block` or the
+`group` ignore that wrap, and so does `wrappedBubbles`. Those that follow the `branch` do
+not. The wrap does count if there are comments at the boundary.
 
 `before` and `after` are the boundaries around a block. If any property names one, that
 block decides about the boundary, in place of the parent's `between`. With
@@ -199,9 +212,6 @@ this boundary if what follows would not fit on a line of its own either, unless 
 is nothing else to wrap. Without it, `outermost` moves a long call to the line
 after `=` and then has to wrap the call as well.
 
-`alsoIfTooLong` also wraps a boundary when a line is too long and has nothing else to
-wrap, whatever its rule is. It is for blocks that should stay on one line if they can.
-
 **Comments** are attached to the token that follows them, and sit at the boundary
 before it.
 
@@ -220,10 +230,10 @@ The types are in [index.ts](index.ts).
 | js-beautify                                 | Here                             |
 |---------------------------------------------|----------------------------------|
 | `print_newline`                             | `always`                         |
-| `set_wrap_point`                            | `fill`                           |
-| `allow_wrap_or_preserved_newline`           | `fill` + `preserveNewlines`      |
-| `multiline_frame` before `]`                | `ifWrapped`                      |
-| `brace_preserve_inline` lookahead           | `ifMultiline` + `alsoIfTooLong`, on a kind for braces that were on one line |
+| `set_wrap_point`                            | `ifTooLong`                      |
+| `allow_wrap_or_preserved_newline`           | `ifTooLong` + `preserveNewlines` |
+| `multiline_frame` before `]`                | `wrapFollows: block`             |
+| `brace_preserve_inline` lookahead           | `ifNothingElse` + `wrapFollows: branch`, on a kind for braces that were on one line |
 | `operator_position`                         | `beforeSeparator` / `afterSeparator` |
 | `comma_first` (pops the printed comma)      | `beforeSeparator` / `afterSeparator` |
 | `remove_redundant_indentation` (after the fact) | a block adds its indent only if one of its own boundaries wrapped |
@@ -247,8 +257,8 @@ grows with file size, not with file size times the number of wraps.
 Once settings are applied, most boundaries can never wrap. The engine joins the text
 across those, and keeps a record (`Boundary`) only for the rest: about 44% of boundaries in js-beautify's
 benchmark files at width 80, and 8-13% with no width limit. A boundary is joined if the tree forbids a
-wrap or the rule is `never` (or `fill`, with no width limit), nothing such as `require`
-or `preserveNewlines` forces one, and there are no comments. This depends on the
+wrap, or `wrap` is `never` (or there is no width limit) and `wrapFollows` is `nothing`,
+nothing such as `require` or `preserveNewlines` forces one, and there are no comments. This depends on the
 settings, so joined text cannot be reused with different ones.
 
 Ideas for later:

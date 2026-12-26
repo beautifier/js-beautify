@@ -16,9 +16,9 @@ const { Options: JavascriptOptions } = require('../javascript/options');
 // tags around the section.
 function create_section_style(preserve, around_middle) {
   return {
-    wrap: { between: 'fill' },
+    wrap: { between: 'ifTooLong' },
+    wrapFollows: { beforeClose: 'block' },
     preserveNewlines: { empty: preserve, afterOpen: preserve, between: preserve, beforeClose: preserve },
-    alsoIfWrapped: { beforeClose: true },
     wrappedBubbles: true,
     separators: {
       'section.middle': {
@@ -34,7 +34,7 @@ function create_section_style(preserve, around_middle) {
 function create_body_style(preserve, rule, indent) {
   return {
     ...indent,
-    wrap: { afterOpen: rule, between: 'fill', beforeClose: rule },
+    wrap: { afterOpen: rule, between: 'ifTooLong', beforeClose: rule },
     preserveNewlines: { empty: preserve, afterOpen: preserve, between: preserve, beforeClose: preserve },
     wrappedBubbles: true
   };
@@ -47,8 +47,8 @@ function create_frame_styles(options, preserve) {
     'html.blockFrame': { indent: 0, wrap: { before: 'always', after: 'always' }, preserveNewlines: { before: preserve, after: preserve } },
     'html.inlineFrame': { indent: 0, wrappedBubbles: true },
     'html.blockBody': create_body_style(preserve, 'always', indent),
-    'html.textBody': create_body_style(preserve, 'group', indent),
-    'html.inlineBody': create_body_style(preserve, 'fill', indent)
+    'html.textBody': { ...create_body_style(preserve, 'ifTooLong', indent), wrapFollows: { afterOpen: 'group', beforeClose: 'group' } },
+    'html.inlineBody': create_body_style(preserve, 'ifTooLong', indent)
   };
 }
 
@@ -56,17 +56,17 @@ function create_styles(options) {
   const preserve = options.preserve_newlines ? 'always' : 'never';
   const block_section = create_section_style(preserve, 'always');
   return {
-    root: { wrap: { between: 'fill' }, preserveNewlines: { between: preserve } },
-    'html.tag': { wrap: { between: 'fill' } },
+    root: { wrap: { between: 'ifTooLong' }, preserveNewlines: { between: preserve } },
+    'html.tag': { wrap: { between: 'ifTooLong' } },
     // Its content is on the lines between its tags, or all on one line.
-    'html.blockTag': { wrap: { between: 'fill', after: 'group' }, preserveNewlines: { after: preserve }, alsoIfWrapped: { after: true } },
+    'html.blockTag': { wrap: { between: 'ifTooLong', after: 'ifTooLong' }, wrapFollows: { after: 'block' }, preserveNewlines: { after: preserve } },
     'html.block': {
-      wrap: { before: 'always', after: 'always', between: 'fill', beforeClose: 'group' },
-      preserveNewlines: { before: preserve, after: preserve, between: preserve, beforeClose: preserve },
-      alsoIfWrapped: { beforeClose: true }
+      wrap: { before: 'always', after: 'always', between: 'ifTooLong', beforeClose: 'ifTooLong' },
+      wrapFollows: { beforeClose: 'block' },
+      preserveNewlines: { before: preserve, after: preserve, between: preserve, beforeClose: preserve }
     },
     'html.inline': {
-      wrap: { between: 'fill', beforeClose: 'fill' },
+      wrap: { between: 'ifTooLong', beforeClose: 'ifTooLong' },
       preserveNewlines: { between: preserve, beforeClose: preserve },
       wrappedBubbles: true
     },
@@ -75,7 +75,7 @@ function create_styles(options) {
     // With a block element in it, each tag has its own line.
     'html.blockSection': {
       ...block_section,
-      wrap: { before: 'always', after: 'always', afterOpen: 'always', between: 'fill', beforeClose: 'always' },
+      wrap: { before: 'always', after: 'always', afterOpen: 'always', between: 'ifTooLong', beforeClose: 'always' },
       preserveNewlines: { ...block_section.preserveNewlines, before: preserve, after: preserve }
     },
     'html.embedded': {

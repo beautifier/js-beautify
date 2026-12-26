@@ -11,7 +11,7 @@ tokenizer, its parser and this engine.
 names = items.filter(isOpen).map(toName).join(separator);
 ```
 
-`wrap_line_length` is the `width`. js-beautify uses `lastFit` and `fill`.
+`wrap_line_length` is the `width`. js-beautify uses `lastFit` and `ifTooLong`.
 
 ```json options
 {

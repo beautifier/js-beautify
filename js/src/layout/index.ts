@@ -41,8 +41,19 @@ export type Node = Token | Block;
 
 // Settings: what the user wants. Only applies where the tree allows it. The words are
 // in lists so that checkSettings can use the same ones.
-const rules = ['never', 'always', 'fill', 'group', 'ifWrapped', 'ifMultiline'] as const;
+//
+// When a boundary wraps by itself:
+// - ifTooLong: if the line is too long, and this is the best place to wrap it
+// - ifNothingElse: if the line is too long, and has nothing else to wrap
+const rules = ['never', 'ifTooLong', 'ifNothingElse', 'always'] as const;
 export type Rule = typeof rules[number];
+
+// What else makes it wrap, by having a wrap in it:
+// - group: the block's other boundaries that follow the group
+// - block: any of the block's own boundaries
+// - branch: the block, and all the blocks inside it
+const followed = ['nothing', 'group', 'block', 'branch'] as const;
+export type Follows = typeof followed[number];
 
 // What to print between two tokens if the boundary does not wrap: nothing, one space,
 // or what the token after it asks for with `spaceBefore`.
@@ -61,6 +72,11 @@ type BoundaryName = typeof boundaryNames[number];
 // One property for each boundary, by name. A boundary that is left out has the default.
 interface BoundarySettings<Name extends string> {
   wrap?: Partial<Record<Name, Rule>>; // default 'never'
+  wrapFollows?: Partial<Record<Name, Follows>>; // default 'nothing'
+  // false: a wrap here does not count as the block having wrapped, unless there are
+  // comments at the boundary. Only what follows the branch follows it. For a brace that
+  // has its own line in any case, which does not mean that the block had to wrap.
+  countsAsWrap?: Partial<Record<Name, boolean>>; // default true
   space?: Partial<Record<Name, Space>>; // default 'fromToken'
   // 'always': also wrap, and keep blank lines, where the source did. Next to a
   // separator, this includes a newline on its other side, if that side never wraps.
@@ -69,14 +85,8 @@ interface BoundarySettings<Name extends string> {
   // 'never': a line that starts here lines up with the start of the block, and
   // wrapping here does not indent the block's other lines.
   // 'ifIndented': as 'never', but it follows an indent that another wrap adds,
-  // and it does indent if there are comments at the boundary. Otherwise it does not
-  // count as a wrap for the block's other boundaries: it is for a brace that has its
-  // own line in any case, which does not mean that the block had to wrap.
+  // and it does indent if there are comments at the boundary.
   indentWrapped?: Partial<Record<Name, typeof indentWords[number]>>; // default 'always'
-  alsoIfWrapped?: Partial<Record<Name, boolean>>; // besides the rule, wrap if another boundary in the block does
-  // Besides the rule, wrap if a line is too long and has nothing else to wrap. For
-  // blocks that should stay on one line if they can.
-  alsoIfTooLong?: Partial<Record<Name, boolean>>;
   blankLines?: Partial<Record<Name, number>>; // at least this many, if the boundary wraps
   // When a line is too long, skip this boundary if what follows would not fit on a
   // line of its own either, unless there is nothing else to wrap. For `=`.
@@ -164,11 +174,11 @@ function boundaryChecks(names: readonly string[]): Record<keyof BoundaryStyle, C
   const forEachName = (check: Check) => named(Object.fromEntries(names.map(name => [name, check])));
   return {
     wrap: forEachName(isOneOf(rules)),
+    wrapFollows: forEachName(isOneOf(followed)),
+    countsAsWrap: forEachName(isBoolean),
     space: forEachName(isOneOf(spaces)),
     preserveNewlines: forEachName(isOneOf(preserveWords)),
     indentWrapped: forEachName(isOneOf(indentWords)),
-    alsoIfWrapped: forEachName(isBoolean),
-    alsoIfTooLong: forEachName(isBoolean),
     blankLines: forEachName(isNumber),
     onlyIfNextFits: forEachName(isBoolean),
   };
@@ -209,11 +219,11 @@ function checkSettings(settings: Settings) {
 // The settings of one boundary, together.
 interface BoundaryStyle {
   wrap: Rule;
+  wrapFollows: Follows;
+  countsAsWrap: boolean;
   space: Space;
   preserveNewlines: typeof preserveWords[number];
   indentWrapped: typeof indentWords[number];
-  alsoIfWrapped: boolean;
-  alsoIfTooLong: boolean;
   blankLines: number;
   onlyIfNextFits: boolean;
 }
@@ -226,11 +236,11 @@ interface BoundaryStyles {
 
 const defaults: BoundaryStyle = {
   wrap: 'never',
+  wrapFollows: 'nothing',
+  countsAsWrap: true,
   space: 'fromToken',
   preserveNewlines: 'never',
   indentWrapped: 'always',
-  alsoIfWrapped: false,
-  alsoIfTooLong: false,
   blankLines: 0,
   onlyIfNextFits: false,
 };
@@ -292,7 +302,7 @@ function featuresOf(settings: Settings): Features {
   return {
     boundaryStyles,
     sharedIndent: styles.some(style => style.indentMode === 'shared'),
-    outerEffects: styles.some(style => style.wrappedBubbles) || all.some(boundary => boundary.wrap === 'ifMultiline'),
+    outerEffects: styles.some(style => style.wrappedBubbles) || all.some(boundary => boundary.wrapFollows === 'branch'),
     overrides: styles.some(style => style.beforeOverrides),
   };
 }
@@ -314,7 +324,7 @@ export class LaidOutBlock {
   readonly leaves: Boundary[]; // every boundary in the tree, in order; shared by all blocks
   readonly firstLeaf: number; // the one whose text includes this block's first token
   // True if one of this block's own boundaries wrapped, other than those that do not
-  // count: see BoundarySettings.indentWrapped. Or if a block inside did, with wrappedBubbles.
+  // count: see BoundarySettings.countsAsWrap. Or if a block inside did, with wrappedBubbles.
   isWrapped = false;
   // True if any boundary in this block wrapped. Covers the blocks inside it only with
   // features.outerEffects.
@@ -329,7 +339,7 @@ export class LaidOutBlock {
   private readonly boundaryStyles: BoundaryStyles;
   private readonly source: Node[];
   private readonly boundaryBefore: Boundary | null; // null if it joins the text before it
-  private hasMultilineBoundaries = false; // some boundary has the rule 'ifMultiline'
+  private hasBranchFollowers = false; // some boundary follows the branch
   indentVersion = 0;
   private rememberedIndent = 0;
   private rememberedVersion = -1;
@@ -471,14 +481,14 @@ export class LaidOutBlock {
     return true;
   }
 
-  // If one 'group' boundary in a block wraps, for any reason, they all do. Returns
-  // whether this wrapped any more boundaries.
+  // Wraps the boundaries that follow from what has wrapped. Returns whether there were
+  // any more of them.
   wrapFollowers(): boolean {
-    let changed = this.hasMultilineBoundaries && this.wrapWhere(boundary => boundary.style.wrap === 'ifMultiline');
+    let changed = this.hasBranchFollowers && this.wrapWhere(boundary => boundary.style.wrapFollows === 'branch');
     if (!this.isWrapped) return changed;
     changed = this.wrapWhere(boundary => boundary.followsWraps) || changed;
-    const groupWrapped = this.boundaries.some(boundary => boundary.wrapped && boundary.style.wrap === 'group');
-    return (groupWrapped && this.wrapWhere(boundary => boundary.style.wrap === 'group')) || changed;
+    const groupWrapped = this.boundaries.some(boundary => boundary.wrapped && boundary.style.wrapFollows === 'group');
+    return (groupWrapped && this.wrapWhere(boundary => boundary.style.wrapFollows === 'group')) || changed;
   }
 
   // Returns whether there were any such boundaries left to wrap.
@@ -521,7 +531,7 @@ export class LaidOutBlock {
     const allowed = this.allowedBetween(previous, child);
     const space = spaceText(style, next);
     const mustWrap = allowed ? allowed === REQUIRE : this.wrapsFromStart(siblings, i, style, next);
-    const followsWraps = followsOthers(style, next);
+    const followsWraps = followsBlock(style, next);
     const forbidden = allowed === FORBID;
     const mayWrap = !forbidden && (followsWraps || this.canFitterWrap(style));
     if (!mustWrap && !mayWrap && !next.commentsBefore?.length) {
@@ -547,7 +557,7 @@ export class LaidOutBlock {
   private keepBoundary(mustWrap: boolean, boundary: Boundary): Boundary {
     boundary.fixed = mustWrap || commentsWrap(boundary);
     if (boundary.fixed) wrapBoundary(boundary);
-    if (boundary.style.wrap === 'ifMultiline') this.hasMultilineBoundaries = true;
+    if (boundary.style.wrapFollows === 'branch') this.hasBranchFollowers = true;
     this.boundaries.push(boundary);
     return boundary;
   }
@@ -567,9 +577,9 @@ export class LaidOutBlock {
       (style.preserveNewlines === 'always' && (hasNewline(next) || this.newlineAcrossSeparator(siblings, i)));
   }
 
-  // 'group' counts even without a width: another boundary in the block can wrap it.
+  // A group counts even without a width: another boundary in the block can wrap it.
   private canFitterWrap(style: BoundaryStyle): boolean {
-    return style.wrap === 'group' || ((style.wrap === 'fill' || style.alsoIfTooLong) && this.settings.width !== Infinity);
+    return style.wrapFollows === 'group' || (wrapsLongLines(style) && this.settings.width !== Infinity);
   }
 
   private joinSpacing(space: string, nextRole: Token['role'], next: Token) {
@@ -612,7 +622,7 @@ export class LaidOutBlock {
   private separatorStyle(separator: Token, side: 'before' | 'after'): BoundaryStyle | undefined {
     const { boundaries, separators } = this.boundaryStyles;
     const style = separators[separator.kind ?? '']?.[side] ?? (side === 'before' ? boundaries.beforeSeparator : boundaries.afterSeparator);
-    return style && this.isBelowMinimum ? { ...style, wrap: 'never' } : style;
+    return style && this.isBelowMinimum ? { ...style, wrap: 'never', wrapFollows: 'nothing' } : style;
   }
 
   // `a\n&& b` becomes `a &&\nb` if the style only wraps after `&&`. If the
@@ -648,17 +658,13 @@ function spaceText({ space }: BoundaryStyle, { spaceBefore }: Token): string {
   return hasSpace ? ' ' : '';
 }
 
-// Whether the rule only wraps a boundary because of wraps elsewhere.
-function onlyFollows(rule: Rule): boolean {
-  return rule === 'ifWrapped' || rule === 'ifMultiline';
-}
-
-function followsOthers(style: BoundaryStyle, next: Token): boolean {
-  return onlyFollows(style.wrap) || style.alsoIfWrapped || (style.preserveNewlines === 'ifWrapped' && hasNewline(next));
+// Whether any wrap in the block wraps the boundary too, unless that wrap does not count.
+function followsBlock(style: BoundaryStyle, next: Token): boolean {
+  return style.wrapFollows === 'block' || style.wrapFollows === 'branch' || (style.preserveNewlines === 'ifWrapped' && hasNewline(next));
 }
 
 function neverWraps(style: BoundaryStyle = defaults): boolean {
-  return style.wrap === 'never' && style.preserveNewlines === 'never' && !style.alsoIfWrapped && !style.alsoIfTooLong;
+  return style.wrap === 'never' && style.wrapFollows === 'nothing' && style.preserveNewlines === 'never';
 }
 
 const commentsOnly: BoundaryStyle = { ...defaults, preserveNewlines: 'always' };
@@ -667,18 +673,18 @@ const unstyledBlock: BoundaryStyles = { boundaries: {}, separators: {} };
 // Whether fitting may choose this wrap point. Other rules wrap without a choice.
 function isCandidate(boundary: Boundary): boolean {
   if (boundary.wrapped || boundary.forbidden) return false;
-  return (isChosenFreely(boundary.style) || boundary.style.alsoIfTooLong) && !isEndOfInput(boundary);
+  return wrapsLongLines(boundary.style) && !isEndOfInput(boundary);
 }
 
-function isChosenFreely({ wrap }: BoundaryStyle): boolean {
-  return wrap === 'fill' || wrap === 'group';
+function wrapsLongLines({ wrap }: BoundaryStyle): boolean {
+  return wrap === 'ifTooLong' || wrap === 'ifNothingElse';
 }
 
 function wrapBoundary(boundary: Boundary) {
   const { owner } = boundary;
   boundary.wrapped = true;
   owner.hasWrap = true;
-  if (boundary.style.indentWrapped !== 'ifIndented' || indents(boundary)) owner.isWrapped = true;
+  if (boundary.style.countsAsWrap || hasComments(boundary)) owner.isWrapped = true;
   const startsIndent = !owner.isIndented && indents(boundary);
   if (startsIndent) owner.isIndented = true;
   // With 'shared', an indent also depends on which boundaries are wrapped.
@@ -687,7 +693,11 @@ function wrapBoundary(boundary: Boundary) {
 
 function indents(boundary: Boundary): boolean {
   const { indentWrapped } = boundary.style;
-  return indentWrapped === 'always' || (indentWrapped === 'ifIndented' && !!boundary.next.commentsBefore?.length);
+  return indentWrapped === 'always' || (indentWrapped === 'ifIndented' && hasComments(boundary));
+}
+
+function hasComments({ next }: Boundary): boolean {
+  return !!next.commentsBefore?.length;
 }
 
 export function layout(root: Block, settings: Settings): LaidOutBlock {
@@ -715,7 +725,7 @@ function settlePreserved(leaves: Boundary[]): boolean {
     if (boundary.style.preserveNewlines === 'always') boundary.fixed = true;
     else boundary.followsWraps = true;
   }
-  return preserved.length > 0 && leaves.some(boundary => boundary.wrapped && !boundary.fixed && (!onlyFollows(boundary.style.wrap) || boundary.style.alsoIfTooLong));
+  return preserved.length > 0 && leaves.some(boundary => boundary.wrapped && !boundary.fixed && boundary.style.wrap !== 'never');
 }
 
 function isNewlyPreserved({ wrapped, fixed, followsWraps, style: { preserveNewlines } }: Boundary): boolean {
@@ -759,7 +769,7 @@ function wrapChoice(choice: Boundary): LaidOutBlock | null {
   const { owner } = choice;
   const { isWrapped: wasWrapped, hasWrap: hadWrap, isIndented: wasIndented } = owner;
   wrapBoundary(choice);
-  const mayHaveFollowers = !wasWrapped || !hadWrap || choice.style.wrap === 'group';
+  const mayHaveFollowers = !wasWrapped || !hadWrap || choice.style.wrapFollows === 'group';
   const outermost = mayHaveFollowers ? wrapTogether(owner) : null;
   return outermost ?? (owner.isIndented !== wasIndented ? owner : null);
 }
@@ -906,7 +916,7 @@ class Fitter implements Sink {
 
 // Whether to wrap the boundary only if there is nothing else to wrap.
 function isLastResort(boundary: Boundary, width: number): boolean {
-  return !isChosenFreely(boundary.style) || (boundary.style.onlyIfNextFits && !nextFits(boundary, width));
+  return boundary.style.wrap === 'ifNothingElse' || (boundary.style.onlyIfNextFits && !nextFits(boundary, width));
 }
 
 function indentWidth(indent: Indent, settings: Settings): number {
