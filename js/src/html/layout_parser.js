@@ -225,7 +225,9 @@ class Parser {
 
   start_tag(kind, space_before, allowed) {
     const open = this.advance();
-    return make_block(kind, [make_part(open.text, space_before, open.newlines), ...this.rest_of_tag(open)], allowed);
+    const has_attributes = /^<[^!]/.test(open.text); // unlike templating tags and `<!DOCTYPE`
+    const children = [make_part(open.text, space_before, open.newlines, undefined, 'open'), ...this.rest_of_tag(open)];
+    return make_block(has_attributes ? kind : 'html.otherTag', children, allowed);
   }
 
   // Whether an element is over at the end of its first tag.
@@ -240,7 +242,7 @@ class Parser {
     while (this.current !== open.closed && !this.at_end()) {
       const token = this.advance();
       const is_equals = token.type === TOKEN.EQUALS;
-      if (joins || is_equals) {
+      if (joins || (is_equals && parts.length)) {
         parts[parts.length - 1].text += token.text;
       } else {
         parts.push(make_part(token.text, true, token.newlines));
@@ -248,7 +250,8 @@ class Parser {
       joins = is_equals;
     }
     if (this.current === open.closed) {
-      parts.push(make_part(this.advance().text, open.closed.text === '/>', 0, 'forbid'));
+      const { text, newlines } = this.advance();
+      parts.push(make_part(text, text === '/>', newlines, undefined, 'close'));
     }
     return parts;
   }
@@ -273,13 +276,15 @@ class Parser {
     }
     const children = [tag];
     if (text) {
-      children.push(make_part(text, false, 0));
+      children.push(make_part(text, false, 0, 'forbid'));
     }
     if (!this.at_end()) {
-      children.push(this.closing_tag(false, undefined, 'close'));
+      children.push(this.closing_tag(false, 'forbid', 'close'));
     }
     const block = make_block(kind, children, allowed);
-    block.wrapInside = 'forbid';
+    if (this.options.unformatted.includes(tag_name(open))) {
+      block.wrapInside = 'forbid';
+    }
     return block;
   }
 

@@ -12,6 +12,28 @@ const { parse } = require('./layout_parser');
 const javascript = require('../javascript/layout_beautifier');
 const { Options: JavascriptOptions } = require('../javascript/options');
 
+// The aligned values of wrap_attributes need lines that start below the first attribute.
+function check_supported(options) {
+  if (options.wrap_attributes.includes('aligned')) {
+    throw new Error('Not supported by the HTML layout trial: wrap_attributes ' + options.wrap_attributes);
+  }
+}
+
+// The attributes of a tag, and the end of it.
+function create_tag_style(options) {
+  const is_forced = options.wrap_attributes.startsWith('force');
+  const is_expanded = options.wrap_attributes === 'force-expand-multiline';
+  const preserve = options.wrap_attributes === 'preserve' ? 'always' : 'never';
+  return {
+    indent: options.wrap_attributes_indent_size,
+    indentMode: 'shared', // with the element, which starts on the same line
+    minItems: Math.max(options.wrap_attributes_min_attrs, 0),
+    wrap: { afterOpen: is_expanded ? 'always' : 'ifTooLong', between: is_forced ? 'always' : 'ifTooLong' },
+    wrapFollows: { beforeClose: is_expanded ? 'block' : 'nothing' },
+    preserveNewlines: { afterOpen: preserve, between: preserve, beforeClose: preserve }
+  };
+}
+
 // Sections of templating tags. A middle tag, such as `{{else}}`, lines up with the
 // tags around the section.
 function create_section_style(preserve, around_middle) {
@@ -55,11 +77,18 @@ function create_frame_styles(options, preserve) {
 function create_styles(options) {
   const preserve = options.preserve_newlines ? 'always' : 'never';
   const block_section = create_section_style(preserve, 'always');
+  const tag = create_tag_style(options);
   return {
     root: { wrap: { between: 'ifTooLong' }, preserveNewlines: { between: preserve } },
-    'html.tag': { wrap: { between: 'ifTooLong' } },
+    'html.otherTag': { wrap: { afterOpen: 'ifTooLong', between: 'ifTooLong' } },
+    'html.tag': tag,
     // Its content is on the lines between its tags, or all on one line.
-    'html.blockTag': { wrap: { between: 'ifTooLong', after: 'ifTooLong' }, wrapFollows: { after: 'block' }, preserveNewlines: { after: preserve } },
+    'html.blockTag': {
+      ...tag,
+      wrap: { ...tag.wrap, after: 'ifTooLong' },
+      wrapFollows: { ...tag.wrapFollows, after: 'block' },
+      preserveNewlines: { ...tag.preserveNewlines, after: preserve }
+    },
     'html.block': {
       wrap: { before: 'always', after: 'always', between: 'ifTooLong', beforeClose: 'ifTooLong' },
       wrapFollows: { beforeClose: 'block' },
@@ -98,6 +127,7 @@ function embedded_styles({ indent, styles }) {
 
 function beautify(source_text, raw_options) {
   const options = new Options(raw_options);
+  check_supported(options);
   const js_options = new JavascriptOptions(raw_options);
   const source = source_text.replace(/\r\n?/g, '\n');
   const languages = {

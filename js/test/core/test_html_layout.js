@@ -198,6 +198,68 @@ describe('html layout', function() {
     });
   });
 
+  describe('attributes', () => {
+    const force = more => Object.assign({ wrap_attributes: 'force' }, more);
+    const expand = more => Object.assign({ wrap_attributes: 'force-expand-multiline' }, more);
+
+    it('wrap if the tag is too long', () => {
+      check('<div aa="1" bb="2" cc="3">x</div>', '<div aa="1" bb="2"\n    cc="3">x</div>', { wrap_line_length: 20 });
+    });
+
+    it('have a line each with force, except for the first', () => {
+      check('<div a="1" b="2" c><p>x</p></div>', '<div a="1"\n    b="2"\n    c>\n    <p>x</p>\n</div>', force());
+      check('<input a="1" b="2"/>', '<input a="1"\n    b="2" />', force());
+      check('<div a="1">x</div><br>', '<div a="1">x</div>\n<br>', force());
+    });
+
+    it('all have a line each with force-expand-multiline, and so does the end of the tag', () => {
+      check('<div a="1" b="2"><p>x</p></div>', '<div\n    a="1"\n    b="2"\n>\n    <p>x</p>\n</div>', expand());
+      check('<input a="1" b="2"/>', '<input\n    a="1"\n    b="2"\n/>', expand());
+      check('<div a="1">x</div><br>', '<div a="1">x</div>\n<br>', expand());
+    });
+
+    it('are only forced to wrap if there are enough of them', () => {
+      check('<b a="1" b="2" c="3">x</b> <i a="1" b="2">y</i>', '<b a="1"\n    b="2"\n    c="3">x</b> <i a="1" b="2">y</i>', force({ wrap_attributes_min_attrs: 3 }));
+      check('<div a="1">x</div>', '<div\n    a="1"\n>x</div>', expand({ wrap_attributes_min_attrs: 1 }));
+      // Fewer still wrap if the tag is too long, and then the end of the tag does too.
+      check('<div aa="1" bb="2" cc="3">x</div>', '<div aa="1" bb="2"\n    cc="3"\n>x</div>', expand({ wrap_attributes_min_attrs: 4, wrap_line_length: 20 }));
+    });
+
+    it('have their own indent', () => {
+      check('<div a="1" b="2"><p>x</p></div>', '<div a="1"\n        b="2">\n    <p>x</p>\n</div>', force({ wrap_attributes_indent_size: 8 }));
+    });
+
+    it('keep their lines with preserve', () => {
+      const preserve = more => Object.assign({ wrap_attributes: 'preserve' }, more);
+      const source = '<div\n    a="1"\n\n    b="2" c="3"\n>x</div>';
+      check(source, source, preserve());
+      check(source, '<div\n    a="1"\n    b="2" c="3"\n>x</div>', preserve({ preserve_newlines: false }));
+      check(source, '<div a="1" b="2" c="3">x</div>');
+    });
+
+    it('wrap in the tag of preformatted text, but not of an unformatted element', () => {
+      check('<pre a="1" b="2">x\n  y</pre>', '<pre a="1"\n    b="2">x\n  y</pre>', force());
+      check('<pre a="1" b="2"></pre>', '<pre a="1"\n    b="2"></pre>', force());
+      check('<pre a="1" b="2">x\n  y</pre>', '<pre a="1" b="2">x\n  y</pre>', force({ unformatted: ['pre'] }));
+    });
+
+    it('may start with "="', () => {
+      check('<a =b c="d">x</a>', '<a =b c="d">x</a>');
+      check('<div = b>x</div>', '<div =b>x</div>');
+    });
+
+    it('do not wrap in templating tags, or in a doctype', () => {
+      check('<!DOCTYPE html PUBLIC "a" "b">', '<!DOCTYPE html PUBLIC "a" "b">', expand());
+      check('{{#if a b c}}\n<p>x</p>\n{{/if}}', '{{#if a b c}}\n    <p>x</p>\n{{/if}}', expand());
+    });
+
+    it('cannot be aligned yet', () => {
+      for (const mode of ['force-aligned', 'aligned-multiple', 'preserve-aligned']) {
+        assert.throws(() => beautify('<p>x</p>', { wrap_attributes: mode }), new Error('Not supported by the HTML layout trial: wrap_attributes ' + mode));
+      }
+    });
+  });
+
   describe('tags and text', () => {
     it('never get a space where there was none', () => {
       check('<p>one<b>two</b>three <i> four </i>.</p>', '<p>one<b>two</b>three <i> four </i>.</p>');
