@@ -62,7 +62,7 @@ export type Space = typeof spaces[number];
 
 const preserveWords = ['never', 'always', 'ifWrapped'] as const;
 const indentWords = ['always', 'never', 'ifIndented'] as const;
-const indentModes = ['nested', 'shared', 'merged'] as const;
+const indentModes = ['nested', 'shared', 'merged', 'aligned'] as const;
 const wrapOrders = ['outermost', 'lastFit'] as const;
 
 const sideNames = ['before', 'after'] as const;
@@ -105,6 +105,8 @@ export interface BlockStyle extends BoundarySettings<BoundaryName> {
   // 'nested': add to the parent's indent, even if both open on one line.
   // 'shared': blocks that open on the same line share one indent.
   // 'merged': add an indent only if the parent block has not wrapped.
+  // 'aligned': lines start below what follows the opening token, or below the start of
+  // the block if it has none. This does not use `indent`.
   indentMode?: typeof indentModes[number];
   alwaysIndent?: boolean; // even if none of the block's own boundaries wrap
   // Use `before` for any boundary in the parent, unless its rule there is 'always', and
@@ -301,6 +303,14 @@ interface Boundary {
   followsWraps: boolean; // wraps along with any other boundary in the block
   wrapped: boolean; // change this only through wrapBoundary
   chosen: boolean; // wrapped by fitting, and not only because another boundary is
+  alignments: Alignment[] | null; // in the order of their offsets
+}
+
+// Where the lines of an 'aligned' block start: below this place in a boundary's text. It is
+// past the end of the text if a space comes first.
+interface Alignment {
+  block: LaidOutBlock;
+  offset: number;
 }
 
 // The styles, and what any of them asks for, so that the usual cases can skip work.
@@ -356,6 +366,7 @@ export class LaidOutBlock {
   private readonly boundaryBefore: Boundary | null; // null if it joins the text before it
   private hasBranchFollowers = false; // some boundary follows the branch
   indentVersion = 0;
+  private alignedColumn = 0; // see alignTo
   private rememberedIndent = 0;
   private rememberedVersion = -1;
 
@@ -396,6 +407,7 @@ export class LaidOutBlock {
     for (let i = this.children.length; i < source.length; i++) {
       const child = source[i];
       const boundary = i > 0 ? this.addBoundary(source, i) : this.boundaryBefore;
+      if (this.style.indentMode === 'aligned') this.addAlignment(i, boundary);
       if (isBlock(child)) {
         const block = new LaidOutBlock(child, this.settings, this, leaves, boundary);
         this.children.push(block);
@@ -410,6 +422,22 @@ export class LaidOutBlock {
       }
     }
     return null;
+  }
+
+  // Notes the place if the lines start below child i, which has not been added yet.
+  private addAlignment(i: number, boundary: Boundary | null) {
+    if (i !== (role(this.source[0]) === 'open' ? 1 : 0)) return;
+    const startsText = i === 0 && boundary;
+    const holder = startsText || this.leaves[this.leaves.length - 1];
+    const offset = startsText ? 0 : holder.text.length + (boundary?.space.length ?? 0);
+    (holder.alignments ??= []).push({ block: this, offset });
+  }
+
+  // For an 'aligned' block, as soon as it is known where on its line it starts.
+  alignTo(column: number) {
+    if (column === this.alignedColumn) return;
+    this.alignedColumn = column;
+    this.root.indentVersion++;
   }
 
   // True if any newline falls inside this block. A block where this is false
@@ -435,7 +463,7 @@ export class LaidOutBlock {
     for (; known && known.rememberedVersion !== indentVersion; known = known.startsFrom()) outdated.push(known);
     let indent = known?.rememberedIndent ?? 0;
     for (let block = outdated.pop(); block; block = outdated.pop()) {
-      indent += block.addedIndent();
+      indent = block.indentFrom(indent);
       block.rememberedIndent = indent;
       block.rememberedVersion = indentVersion;
     }
@@ -456,9 +484,11 @@ export class LaidOutBlock {
     return parent;
   }
 
-  private addedIndent(): number {
-    const merged = this.style.indentMode === 'merged' && this.parent?.isIndented;
-    return this.isIndented && !merged ? this.indent : 0;
+  // The indent of its lines, given the one it starts from.
+  private indentFrom(outer: number): number {
+    const { indentMode } = this.style;
+    if (!this.isIndented || (indentMode === 'merged' && this.parent?.isIndented)) return outer;
+    return indentMode === 'aligned' ? this.alignedColumn : outer + this.indent;
   }
 
   toString(): string {
@@ -529,7 +559,7 @@ export class LaidOutBlock {
     return {
       owner: this, index: 0, next, text: '', role: undefined, afterOpen: false,
       style: commentsOnly, space: '', forbidden: true, fixed: false,
-      followsWraps: false, wrapped: false, chosen: false,
+      followsWraps: false, wrapped: false, chosen: false, alignments: null,
     };
   }
 
@@ -566,6 +596,7 @@ export class LaidOutBlock {
       followsWraps,
       wrapped: false,
       chosen: false,
+      alignments: null,
     });
   }
 
@@ -835,6 +866,7 @@ interface Sink {
   text(text: string): void;
   lineComment(text: string): void;
   candidate(boundary: Boundary): void; // see isCandidate
+  alignment(block: LaidOutBlock, space: number): void; // after this much more space
   end?(): void; // after the last piece
   done: boolean; // set to stop early
 }
@@ -869,6 +901,7 @@ class Printer implements Sink {
 
   lineComment(text: string) { this.text(text); }
   candidate() {}
+  alignment() {}
 
   private indentText(columns: number): string {
     const { indent, indentText, baseIndent = '' } = this.settings;
@@ -911,6 +944,11 @@ class Fitter implements Sink {
   }
 
   lineComment() {}
+
+  // The printer needs the same columns, and by then they are all known.
+  alignment(block: LaidOutBlock, space: number) {
+    block.alignTo(Math.max(this.width + space - (this.settings.baseIndent?.length ?? 0), 0));
+  }
 
   candidate(boundary: Boundary) {
     const { width, wrapOrder } = this.settings;
@@ -1023,7 +1061,7 @@ function writeWithoutComments(boundary: Boundary, settings: Settings, sink: Sink
     if (isCandidate(boundary)) sink.candidate(boundary);
     if (boundary.index > 0) sink.text(isEndOfInput(boundary) ? '' : boundary.space);
   }
-  writeText(boundary.text, -1, sink);
+  writeBoundaryText(boundary, sink);
 }
 
 function writeWithComments(boundary: Boundary, comments: Comment[], settings: Settings, sink: Sink) {
@@ -1042,7 +1080,18 @@ function writeWithComments(boundary: Boundary, comments: Comment[], settings: Se
     else writeText(comment.text, comment.alignLines ? indent : -1, sink);
   });
   writeBoundary(last, boundary.next, lineIndent(boundary));
-  writeText(boundary.text, -1, sink);
+  writeBoundaryText(boundary, sink);
+}
+
+function writeBoundaryText({ text, alignments }: Boundary, sink: Sink) {
+  if (!alignments) return writeText(text, -1, sink);
+  let written = 0;
+  for (const { block, offset } of alignments) {
+    writeText(text.slice(written, offset), -1, sink);
+    sink.alignment(block, Math.max(offset - text.length, 0));
+    written = offset;
+  }
+  writeText(text.slice(written), -1, sink);
 }
 
 // The indent is for further lines of the text.

@@ -55,7 +55,7 @@ function randomSettings({ random, pick }: Random): Settings {
     return result;
   };
   const style = (beforeSeparator: Space): BlockStyle => ({
-    indentMode: pick(['nested', 'shared', 'merged']),
+    indentMode: pick(['nested', 'shared', 'merged', 'aligned']),
     beforeOverrides: random() < 0.05, wrappedBubbles: random() < 0.1, alwaysIndent: random() < 0.1, minItems: pick([0, 3]),
     ...byProperty({
       before: random() < 0.1 ? boundary('always') : undefined, after: random() < 0.1 ? boundary('always') : undefined,

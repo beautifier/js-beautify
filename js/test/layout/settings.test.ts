@@ -58,7 +58,7 @@ test('unknown names', () => {
 test('unknown words', () => {
   fails({ wrapOrder: 'innermost' }, 'Setting wrapOrder must be one of outermost, lastFit, not "innermost"');
   fails({ styles: { call: { space: { empty: true } } } }, 'Setting styles.call.space.empty must be one of never, always, fromToken, not true');
-  fails({ styles: { call: { indentMode: 'join' } } }, 'Setting styles.call.indentMode must be one of nested, shared, merged, not "join"');
+  fails({ styles: { call: { indentMode: 'join' } } }, 'Setting styles.call.indentMode must be one of nested, shared, merged, aligned, not "join"');
 });
 
 test('values of another type', () => {

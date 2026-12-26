@@ -120,6 +120,45 @@ check({
     });
 ```
 
+## Lines below the first item
+
+```js source
+total = add(first, second, {name: third});
+```
+
+With `aligned`, lines start below what follows the opening token, wherever that is.
+Blocks inside add their own indent to that.
+
+```json settings
+{
+  "styles": {
+    "call": {
+      "indentMode": "aligned",
+      "wrap": {
+        "afterSeparator": "always"
+      }
+    },
+    "object": {
+      "wrap": {
+        "afterOpen": "always",
+        "beforeClose": "always"
+      }
+    }
+  }
+}
+```
+
+```js output
+total = add(first,
+            second,
+            {
+                name: third
+            });
+```
+
+A closing token lines up with the start of the line that the block opens on, as in the
+other modes. In HTML, `wrap_attributes: force-aligned` uses this for the attributes of a tag.
+
 ## Operators inside brackets
 
 ```js source

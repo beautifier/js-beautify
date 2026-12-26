@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { layout } from '../../src/layout/index.ts';
 import { parse } from './parse.ts';
-import type { Block, BlockStyle, Follows, Node, Settings } from '../../src/layout/index.ts';
+import type { Block, BlockStyle, Follows, Node, Settings, Token } from '../../src/layout/index.ts';
 
 const keepsAfter: BlockStyle = { space: { afterSeparator: 'always' }, preserveNewlines: { afterSeparator: 'always' } };
 const keepsBefore: BlockStyle = { preserveNewlines: { beforeSeparator: 'always' } };
@@ -102,6 +102,21 @@ test('a line is only filled once what wraps before it, because of it, has wrappe
   assert.equal(format([{ text: 'long' }, list('list', [{ kind: 'inner', children: words('aa bb cc') }])], styles, at(12)), 'long(\n    aa bb cc\n)');
 });
 
+test('lines before a choice are measured again if it wraps something before them', () => {
+  const comma: Node = { text: ',', role: 'separator' };
+  const list = (kind: string, ...items: Node[]): Node => ({ kind, children: [{ text: '(', role: 'open' }, ...items, { text: ')', role: 'close' }] });
+  const source = [{ text: 'f' }, list('outer', list('inner', { text: 'aa' }, comma, { text: 'bb' }), comma, { text: 'd' }, comma, { text: 'cc' })];
+  const styles = (outer: BlockStyle): Record<string, BlockStyle> => ({
+    outer: { alwaysIndent: true, indent: 8, ...outer },
+    inner: { wrap: { afterSeparator: 'ifTooLong' } },
+  });
+  const group = { wrap: { afterOpen: 'ifTooLong', afterSeparator: 'ifTooLong' }, wrapFollows: { afterOpen: 'group', afterSeparator: 'group' } } as const;
+  assert.equal(format(source, styles(group), { width: 13 }), 'f(\n        (aa,\n            bb),\n        d,\n        cc)');
+  // These do not count as wraps, so they cannot be wrapped in place of the choice.
+  const uncounted = { wrap: { afterSeparator: 'ifTooLong' }, wrapFollows: { afterOpen: 'block', beforeSeparator: 'block' }, countsAsWrap: { afterOpen: false, beforeSeparator: false } } as const;
+  assert.equal(format(source, styles(uncounted), { width: 13 }), 'f(\n        (aa,\n            bb)\n        ,d\n        ,\n        cc)');
+});
+
 test('wraps that follow a choice are not kept if a preserved one makes it unnecessary', () => {
   const twice = (source: string, width: number, styles: Record<string, BlockStyle>, expected: string) => {
     const settings: Settings = { width, indent: 2, maxBlankLines: 1, wrapOrder: 'lastFit', styles };
@@ -135,6 +150,50 @@ test('an indent shared with a parent that starts a line', () => {
     object: { indentMode: 'shared', wrap: { afterOpen: 'always', beforeClose: 'always' } },
   };
   assert.equal(format([{ text: 'a' }, call], styles), 'a\n({\n    b\n},\n    c)');
+});
+
+const aligned = (wrap: BlockStyle['wrap'], more: BlockStyle = {}): Record<string, BlockStyle> => ({ tag: { indentMode: 'aligned', wrap, ...more } });
+const tag = (open: string, ...items: Node[]): Node => ({ kind: 'tag', children: [{ text: open, role: 'open' }, ...items, { text: '>', role: 'close' }] });
+const item = (text: string, more: Partial<Token> = {}): Node => ({ text, spaceBefore: 'prefer', ...more });
+
+test('aligned lines start below what follows the opening token', () => {
+  const each = aligned({ between: 'always' });
+  assert.equal(format([tag('<a', item('b'), item('c'))], each), '<a b\n   c>');
+  assert.equal(format([{ text: 'text ' }, tag('<a', item('b'), item('c'))], each), 'text <a b\n        c>');
+  assert.equal(format([tag('(', { text: 'b' }, { text: 'c' })], each), '(b\n c>');
+  assert.equal(format([tag('<a', item('b'), tag('(', { text: 'c' }, { text: 'd' }), item('e'))], each), '<a b\n   (c\n    d>\n   e>');
+  assert.equal(format([tag('<a', tag('(', { text: 'c' }, { text: 'd' }), item('e'))], each), '<a(c\n   d>\n  e>');
+});
+
+test('aligned lines of a block with no opening token start below the block', () => {
+  const words: Node = { kind: 'tag', children: [item('b'), item('c')] };
+  assert.equal(format([{ text: 'a =' }, words], aligned({ between: 'always' })), 'a = b\n    c');
+  assert.equal(format([{ text: 'a =' }, words], { root: { wrap: { between: 'always' } }, ...aligned({ between: 'always' }) }), 'a =\nb\nc');
+});
+
+test('an aligned block starts its lines at the same column if its first item wraps too', () => {
+  assert.equal(format([tag('<a', item('b'), item('c'))], aligned({ afterOpen: 'always', beforeClose: 'always' })), '<a\n   b c\n>');
+});
+
+test('aligned lines follow text and comments with newlines, and the indent of their line', () => {
+  const each = aligned({ between: 'always' });
+  assert.equal(format([{ text: '`x\n12`' }, tag('<a', item('b'), item('c'))], each), '`x\n12`<a b\n      c>');
+  assert.equal(format([tag('<a', item('b', { commentsBefore: [{ text: '/**/' }] }), item('c'))], each), '<a /**/ b\n   c>');
+  assert.equal(format([tag('<a', item('`x\n y`'), item('c'))], each, { baseIndent: '> ' }), '> <a `x\n y`\n>    c>');
+  const inner: Node = { kind: 'inner', children: [{ text: '{', role: 'open' }, tag('<a', item('b'), item('c')), { text: '}', role: 'close' }] };
+  const styles = { ...each, inner: { wrap: { afterOpen: 'always', beforeClose: 'always' } } as BlockStyle };
+  assert.equal(format([inner], styles), '{\n    <a b\n       c>\n}');
+  assert.equal(format([inner], styles, { baseIndent: '> ' }), '> {\n>     <a b\n>        c>\n> }');
+  assert.equal(format([inner], styles, { indentText: '\t' }), '{\n\t<a b\n\t   c>\n}');
+  assert.equal(format([{ text: '`\n`' }, tag('(', { text: 'b' }, { text: 'c' })], each, { baseIndent: '>>>> ' }), '>>>> `\n`(b\n>>>> c>');
+});
+
+test('a line that is too long wraps by its aligned indent', () => {
+  const styles = aligned({ between: 'ifTooLong' });
+  const source = [{ text: 'text ' }, tag('<a', item('bb'), item('cc'), item('dd'))];
+  assert.equal(format(source, styles, { width: 14, wrapOrder: 'lastFit' }), 'text <a bb cc\n        dd>');
+  assert.equal(format(source, styles, { width: 13, wrapOrder: 'lastFit' }), 'text <a bb cc\n        dd>');
+  assert.equal(format(source, styles, { width: 12, wrapOrder: 'lastFit' }), 'text <a bb\n        cc\n        dd>');
 });
 
 test('a forbidden wrap with a comment does not follow other wraps', () => {
