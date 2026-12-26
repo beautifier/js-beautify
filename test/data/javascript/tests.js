@@ -5746,6 +5746,23 @@ exports.test_data = {
           ]
         },
         {
+          comment: "import attributes",
+          unchanged: [
+            'import data from "./data.json" with { type: "json" };',
+            'import styles from "./styles.css" with { type: "css" }',
+            'import "./data.json" with { type: "json" };',
+            'export { data } from "./data.json" with { type: "json" };',
+            'export * from "./data.json" with { type: "json" };',
+            'import data from "./data.json" assert { type: "json" };',
+            'const data = await import("./data.json", { with: { type: "json" } });'
+          ]
+        },
+        {
+          comment: "with statement after a string is not import attributes",
+          input: 'import "module-name"\nwith (a) { b(); }',
+          output: 'import "module-name"\nwith(a) { b(); }'
+        },
+        {
           comment: "Issue #1393 - dynamic import()",
           unchanged: [
             'if (from < to) {',
