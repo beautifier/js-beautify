@@ -338,8 +338,8 @@ something else: there, the first item of a block sets where its lines start.
 
 JavaScript objects use this with `align_columns: values`, and so does the CSS trial. The
 option does nothing without `layout_engine`. [The design](../../../docs/layout/columns-design.md)
-compares the choices, and has what is not built: `ifAligned`, comments at the ends of
-lines, `=` and tables.
+compares the choices. It also has ideas that are not planned: `ifAligned`, comments at the
+ends of lines, `=` and tables.
 
 ## Several languages in one file
 

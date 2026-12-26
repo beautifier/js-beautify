@@ -26,7 +26,8 @@ after all wraps are decided. Off by default.**
   row of several lines ends the run.
 - A row much wider than the narrowest one is left out. The others still line up.
 - Padding never makes a line too long. A row that would be too long is left out.
-- A third choice beside on and off, `ifAligned`, aligns only runs that the source aligned.
+- A third choice beside on and off, `ifAligned`, could align only runs that the source
+  aligned. Not planned.
 
 ## What people asked for
 
@@ -212,7 +213,7 @@ the separator the one before it. A table needs a column for each position, which
 A run counts as aligned if two rows with different widths reach the same column in the source. Our own
 output passes that test, so formatting again changes nothing.
 
-**Proposal: `ifAligned`.**
+**Proposal: `ifAligned`,** if we ever add this.
 
 ## In the settings
 
@@ -248,7 +249,7 @@ The object defines the column. The `:` of each property aligns what follows it:
 
 `alignTo` with a name that no block defines does nothing.
 
-Not built yet:
+Not planned (see [the plan](#plan)):
 
 - `align` on a column: `always` or `ifAligned`.
 - `trailingComments` on a block: the column for comments at the ends of its lines. A comment is
@@ -267,7 +268,7 @@ has `"alignTo": { "before": "assign" }`. In CSS, the rule defines it for its dec
   with `alignTo` has to be kept.
 - Checks for the new settings.
 
-**Tokenizers and parsers:** `ifAligned` needs the number of spaces before a token in the
+**Tokenizers and parsers:** `ifAligned` would need the number of spaces before a token in the
 source. Tokens only have newlines now. The JavaScript parser has to mark the `:` of a
 property as a separator. `=` is one already.
 
@@ -280,25 +281,27 @@ will not line up on screen. perltidy has an option for that. I would leave it ou
 
 1. **Values in JavaScript objects and CSS rules,** `always` only, with the limit and the width. Built.
    CSS is only in the trial, since js-beautify does not use the engine for CSS.
-2. **`ifAligned`,** which needs the spaces from the source.
-3. **Comments at the ends of lines.**
-4. **`=` in assignments.** The groups are less clear: does `var a = 1` line up with `b.c = 2`?
-5. **Tables,** if someone asks.
 
-Each step is off until an option of js-beautify turns it on. For the options, one list
-in the manner of `brace_style`: `align_columns: "values,comments"`, and `"values,if-aligned"` to
-keep only what is there.
+The rest is **not planned**. js-beautify has none of it today, and few people have asked. These
+stay here as ideas:
+
+- **`ifAligned`,** which needs the spaces from the source.
+- **Comments at the ends of lines.**
+- **`=` in assignments.** The groups are less clear: does `var a = 1` line up with `b.c = 2`?
+- **Tables.**
+
+In js-beautify, `align_columns: "values"` turns step 1 on. It is off by default.
 
 Tests as for the earlier steps: random trees for lost text and for changes on a second
 run, and the sample files with columns off, which must not change.
 
 ## Decisions
 
-Step 1 follows the proposals below. `ifAligned` is not built, and still open.
+Step 1 follows the proposals below. The other proposals are not planned.
 
 | Question | Proposal |
 |----------|----------|
-| What goes first? | Values in objects and CSS. `ifAligned` next. |
+| What goes first? | Values in objects and CSS. `ifAligned` was next, now not planned. |
 | A row far wider than the others? | Leave it out, and align the rest. |
 | How far is too far? | 16 for values. To be tried on more code for comments. |
 | Does a value of several lines line up with the rows before it? | No, it ends the run. |
