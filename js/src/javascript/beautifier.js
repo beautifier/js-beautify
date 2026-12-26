@@ -1132,6 +1132,16 @@ Beautifier.prototype.handle_semicolon = function(current_token) {
   this.print_token(current_token);
 };
 
+// A quoted string cannot continue an expression, so after a line break it starts a statement:
+// a = b
+// "c".d()
+Beautifier.prototype.is_string_after_statement = function(current_token) {
+  return in_array(current_token.text.charAt(0), ['"', "'"]) && has_newline_before(current_token) &&
+    !is_expression(this._flags.mode) && !is_array(this._flags.mode) &&
+    ((this._flags.last_token.type === TOKEN.WORD && this._flags.last_token.text !== 'from') ||
+      reserved_array(this._flags.last_token, newline_restricted_tokens));
+};
+
 // Turns the first token of a template string into a STRING token for the whole template string,
 // and moves past the others. The code inside "${}" is not formatted, it only loses any spaces at
 // the end of a line, because tokens don't have those.
@@ -1155,6 +1165,9 @@ Beautifier.prototype.combine_template_string = function(start_token) {
 Beautifier.prototype.handle_string = function(current_token) {
   if (current_token.text.startsWith("`") && current_token.newlines === 0 && current_token.whitespace_before === '' && (current_token.previous.text === ')' || this._flags.last_token.type === TOKEN.WORD)) {
     //Conditional for detectign backtick strings
+  } else if (this.is_string_after_statement(current_token)) {
+    this.handle_whitespace_and_comments(current_token);
+    this.print_newline();
   } else if (this.start_of_statement(current_token)) {
     // The conditional starts the statement if appropriate.
     // One difference - strings want at least a space before
