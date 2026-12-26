@@ -86,6 +86,21 @@ test('minItems counts what is between separators, or each child if there are non
   assert.equal(format([pairs], styles(2)), 'a()\n    b\n    ,c');
 });
 
+test('a line is only filled once what wraps before it, because of it, has wrapped', () => {
+  const words = (text: string): Node[] => text.split(' ').map(word => ({ text: word, spaceBefore: 'prefer' }));
+  const list = (kind: string, children: Node[]): Node => ({ kind, children: [{ text: '(', role: 'open' }, ...children, { text: ')', role: 'close' }] });
+  const styles: Record<string, BlockStyle> = {
+    list: { wrap: { between: 'ifTooLong' }, wrapFollows: { afterOpen: 'block', beforeClose: 'block' } },
+    inner: { wrap: { between: 'ifTooLong' }, wrappedBubbles: true },
+  };
+  const at = (width: number): Partial<Settings> => ({ width, wrapOrder: 'lastFit' });
+  assert.equal(format([list('list', words('aaa bbb ccc ddd eee'))], styles, at(14)), '(\n    aaa bbb\n    ccc ddd\n    eee\n)');
+  // The block inside counts for the one around it, which then has the only wraps needed.
+  assert.equal(format([list('list', [{ kind: 'inner', children: words('aaa bbb ccc') }])], styles, at(12)), '(\n    aaa bbb\n        ccc\n)');
+  assert.equal(format([list('list', [{ kind: 'inner', children: words('aa bb cc') }])], styles, at(9)), '(\n    aa bb\n        cc\n)');
+  assert.equal(format([{ text: 'long' }, list('list', [{ kind: 'inner', children: words('aa bb cc') }])], styles, at(12)), 'long(\n    aa bb cc\n)');
+});
+
 test('a newline moves to the front of a separator that wraps there', () => {
   assert.equal(format([{ text: 'a' }, { text: ',', role: 'separator' }, { text: 'b', newlinesBefore: 1 }], { root: keepsBefore }), 'a\n,b');
 });

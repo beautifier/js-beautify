@@ -270,6 +270,12 @@ describe('html layout', function() {
       check('<div>some words that are too long</div>', '<div>\n    some words that\n    are too long\n</div>', { wrap_line_length: 20 });
     });
 
+    it('fill the lines that they have once the text is on its own lines', () => {
+      check('<div><p>Read <a href="/docs" class="link">the docs</a> first. With some other text the ends up causing a wrap?</p></div>',
+        '<div>\n    <p>\n        Read <a\n            href="/docs"\n            class="link"\n        >the docs</a> first. With some other text the ends\n        up causing a wrap?\n    </p>\n</div>', { wrap_line_length: 60, wrap_attributes: 'force-expand-multiline' });
+      check('<p>some <b>words that are</b> long</p>', '<p>\n    some <b>words that are</b> long\n</p>', { wrap_line_length: 35 });
+    });
+
     it('keep attributes, empty elements and blank lines', () => {
       check('<ul><li>one</li><li>two <a href="#"  id=x>y</a>.</li></ul>\n\n<input type="text" disabled><br/>',
         '<ul>\n    <li>one</li>\n    <li>two <a href="#" id=x>y</a>.</li>\n</ul>\n\n<input type="text" disabled><br />');

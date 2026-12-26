@@ -698,11 +698,15 @@ function wrapBoundary(boundary: Boundary) {
   const { owner } = boundary;
   boundary.wrapped = true;
   owner.hasWrap = true;
-  if (boundary.style.countsAsWrap || hasComments(boundary)) owner.isWrapped = true;
+  if (countsAsWrap(boundary)) owner.isWrapped = true;
   const startsIndent = !owner.isIndented && indents(boundary);
   if (startsIndent) owner.isIndented = true;
   // With 'shared', an indent also depends on which boundaries are wrapped.
   if (startsIndent || owner.features.sharedIndent) owner.root.indentVersion++;
+}
+
+function countsAsWrap(boundary: Boundary): boolean {
+  return boundary.style.countsAsWrap || hasComments(boundary);
 }
 
 function indents(boundary: Boundary): boolean {
@@ -767,14 +771,27 @@ function fit(leaves: Boundary[], settings: Settings) {
   for (;;) {
     const fitter = new Fitter(settings);
     write(leaves, start, settings, fitter);
-    const choice = fitter.choice;
-    if (!choice) return;
+    if (!fitter.choice) return;
+    const choice = firstToWrap(fitter.choice);
     // Lines before the changed block are already done, so go back no further
     // than the line it starts on.
     const changed = wrapChoice(choice);
     start = changed ? changed.firstLeaf : choice.index - 1;
     while (start > 0 && !leaves[start].wrapped) start--;
   }
+}
+
+// If wrapping the choice would also wrap a boundary before it, that one comes first: it
+// moves the text of the line, so the best place to wrap what is left may be another one.
+function firstToWrap(choice: Boundary): Boundary {
+  let first = choice;
+  let block: LaidOutBlock | null = countsAsWrap(choice) ? choice.owner : null;
+  while (block && !block.isWrapped) {
+    const follower = block.boundaries.find(boundary => boundary.followsWraps && !boundary.forbidden && countsAsWrap(boundary));
+    if (follower && follower.index < first.index) first = follower;
+    block = block.style.wrappedBubbles ? block.parent : null;
+  }
+  return first;
 }
 
 // Returns the outermost block that this changed beyond the boundary itself, if any.
