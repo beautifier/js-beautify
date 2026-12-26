@@ -63,6 +63,20 @@ function reserved_array(token, words) {
   return token && token.type === TOKEN.RESERVED && in_array(token.text, words);
 }
 
+function is_module_list(start_block) {
+  var keyword = start_block.previous;
+  if (keyword && keyword.text === 'type') {
+    keyword = keyword.previous;
+  }
+  return reserved_array(keyword, ['import', 'export']);
+}
+
+function is_module_from(token, next_token) {
+  var end_block = token.previous;
+  return token.text === 'from' && next_token.type === TOKEN.STRING &&
+    end_block && end_block.type === TOKEN.END_BLOCK && end_block.opened && is_module_list(end_block.opened);
+}
+
 // QML declarations such as `property var x`. These words on one line are never
 // valid JavaScript, so they can be kept together without affecting JavaScript.
 function is_qml_property_declaration(token) {
@@ -769,7 +783,7 @@ Beautifier.prototype.handle_start_block = function(current_token) {
     // arrow function: (param1, paramN) => { statements }
     this.set_mode(MODE.BlockStatement);
   } else if (in_array(this._flags.last_token.type, [TOKEN.EQUALS, TOKEN.START_EXPR, TOKEN.COMMA, TOKEN.OPERATOR]) ||
-    reserved_array(this._flags.last_token, ['return', 'throw', 'import', 'default'])
+    reserved_array(this._flags.last_token, ['return', 'throw', 'default']) || is_module_list(current_token)
   ) {
     // Detecting shorthand function syntax is difficult by scanning forward,
     //     so check the surrounding context.
@@ -885,7 +899,7 @@ Beautifier.prototype.handle_word = function(current_token) {
       current_token.type = TOKEN.WORD;
     } else if (current_token.text === 'import' && in_array(this._tokens.peek().text, ['(', '.'])) {
       current_token.type = TOKEN.WORD;
-    } else if (in_array(current_token.text, ['as', 'from']) && !this._flags.import_block) {
+    } else if (in_array(current_token.text, ['as', 'from']) && !this._flags.import_block && !is_module_from(current_token, this._tokens.peek())) {
       current_token.type = TOKEN.WORD;
     } else if (this._flags.mode === MODE.ObjectLiteral) {
       var next_token = this._tokens.peek();
@@ -1040,7 +1054,8 @@ Beautifier.prototype.handle_word = function(current_token) {
   }
 
   if (reserved_array(current_token, line_starters) && this._flags.last_token.text !== ')') {
-    if (this._flags.inline_frame || this._flags.last_token.text === 'else' || this._flags.last_token.text === 'export' || is_qml_property_declaration(current_token)) {
+    if (this._flags.inline_frame || this._flags.last_token.text === 'else' || this._flags.last_token.text === 'export' || is_qml_property_declaration(current_token) ||
+      (this._flags.last_token.text === 'as' && current_token.text === 'default')) {
       prefix = 'SPACE';
     } else {
       prefix = 'NEWLINE';
