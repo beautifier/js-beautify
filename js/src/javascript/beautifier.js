@@ -246,6 +246,8 @@ Beautifier.prototype.create_flags = function(flags_base, mode) {
     alignment: 0,
     line_indent_level: flags_base ? flags_base.line_indent_level : next_indent_level,
     start_line_index: this._output.get_line_number(),
+    ternary_argument: false,
+    ternary_indented: false,
     ternary_depth: 0
   };
   return next_flags;
@@ -449,6 +451,12 @@ Beautifier.prototype.print_newline = function(force_newline, preserve_statement_
 
 Beautifier.prototype.print_token_line_indentation = function(current_token) {
   if (this._output.just_added_newline()) {
+    // An inline branch can contain a multiline call or object. Wait for a
+    // line break in the argument itself, ignoring a nested block's closing brace.
+    if (this._flags.ternary_argument && !this._flags.ternary_indented && current_token.type !== TOKEN.END_BLOCK) {
+      this._flags.ternary_indented = true;
+      this.indent();
+    }
     if (this._options.keep_array_indentation &&
       current_token.newlines &&
       (current_token.text === '[' || is_array(this._flags.mode))) {
@@ -712,6 +720,7 @@ Beautifier.prototype.handle_end_expr = function(current_token) {
     this.restore_mode();
   }
 
+  this.end_ternary_argument();
   this.handle_whitespace_and_comments(current_token);
 
   if (this._flags.multiline_frame) {
@@ -1192,7 +1201,24 @@ Beautifier.prototype.handle_equals = function(current_token) {
   this._output.space_before_token = true;
 };
 
+Beautifier.prototype.end_ternary_argument = function() {
+  if (this._flags.ternary_indented) {
+    // A chained method may have already taken back the continuation indent.
+    if (this._flags.indentation_level > this._flags.parent.indentation_level + 1) {
+      this.deindent();
+    }
+    this._flags.line_indent_level = this._flags.indentation_level;
+    this._flags.ternary_indented = false;
+  }
+  this._flags.ternary_argument = false;
+};
+
 Beautifier.prototype.handle_comma = function(current_token) {
+  // An async arrow in a branch opens its own statement.
+  if (this._flags.mode === MODE.Statement && this._flags.parent.ternary_indented) {
+    this.restore_mode();
+  }
+  this.end_ternary_argument();
   this.handle_whitespace_and_comments(current_token, true);
 
   this.print_token(current_token);
@@ -1332,6 +1358,13 @@ Beautifier.prototype.handle_operator = function(current_token) {
       in_ternary = true;
     }
   } else if (current_token.text === '?') {
+    // Indent the continuation of a manually split argument until the next
+    // comma or closing parenthesis. Leave automatic wrapping unchanged.
+    if (this._flags.mode === MODE.Expression && this._flags.multiline_frame &&
+      this._flags.ternary_depth === 0 &&
+      this._options.preserve_newlines && !this._options.wrap_line_length) {
+      this._flags.ternary_argument = true;
+    }
     this._flags.ternary_depth += 1;
   }
 

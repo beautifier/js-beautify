@@ -92,6 +92,8 @@ class BeautifierFlags:
         self.alignment = 0
         self.line_indent_level = 0
         self.start_line_index = 0
+        self.ternary_argument = False
+        self.ternary_indented = False
         self.ternary_depth = 0
 
     def apply_base(self, flags_base, added_newline):
@@ -402,6 +404,15 @@ class Beautifier:
 
     def print_token_line_indentation(self, current_token):
         if self._output.just_added_newline():
+            # An inline branch can contain a multiline call or object. Wait for a
+            # line break in the argument itself, ignoring a nested block's closing brace.
+            if (
+                self._flags.ternary_argument
+                and not self._flags.ternary_indented
+                and current_token.type != TOKEN.END_BLOCK
+            ):
+                self._flags.ternary_indented = True
+                self.indent()
             line = self._output.current_line
             if (
                 self._options.keep_array_indentation
@@ -743,6 +754,7 @@ class Beautifier:
         while self._flags.mode == MODE.Statement:
             self.restore_mode()
 
+        self.end_ternary_argument()
         self.handle_whitespace_and_comments(current_token)
 
         if self._flags.multiline_frame:
@@ -1362,7 +1374,20 @@ class Beautifier:
         self.print_token(current_token)
         self._output.space_before_token = True
 
+    def end_ternary_argument(self):
+        if self._flags.ternary_indented:
+            # A chained method may have already taken back the continuation indent.
+            if self._flags.indentation_level > self._flags.parent.indentation_level + 1:
+                self.deindent()
+            self._flags.line_indent_level = self._flags.indentation_level
+            self._flags.ternary_indented = False
+        self._flags.ternary_argument = False
+
     def handle_comma(self, current_token):
+        # An async arrow in a branch opens its own statement.
+        if self._flags.mode == MODE.Statement and self._flags.parent.ternary_indented:
+            self.restore_mode()
+        self.end_ternary_argument()
         self.handle_whitespace_and_comments(current_token, True)
 
         self.print_token(current_token)
@@ -1528,6 +1553,16 @@ class Beautifier:
                 self._flags.ternary_depth -= 1
                 in_ternary = True
         elif current_token.text == "?":
+            # Indent the continuation of a manually split argument until the next
+            # comma or closing parenthesis. Leave automatic wrapping unchanged.
+            if (
+                self._flags.mode == MODE.Expression
+                and self._flags.multiline_frame
+                and self._flags.ternary_depth == 0
+                and self._options.preserve_newlines
+                and not self._options.wrap_line_length
+            ):
+                self._flags.ternary_argument = True
             self._flags.ternary_depth += 1
 
         # let's handle the operator_position option prior to any conflicting
