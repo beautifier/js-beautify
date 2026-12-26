@@ -48,10 +48,9 @@ function create_section_style(preserve, around_middle) {
   };
 }
 
-// The content of an optional wrapper, without the sections around it.
-function create_body_style(preserve, rule, indent) {
+// The content of a frame, without the edges around it.
+function create_body_style(preserve, rule) {
   return {
-    ...indent,
     wrap: { afterOpen: rule, between: 'ifTooLong', beforeClose: rule },
     preserveNewlines: { empty: preserve, afterOpen: preserve, between: preserve, beforeClose: preserve },
     wrappedBubbles: true
@@ -59,15 +58,22 @@ function create_body_style(preserve, rule, indent) {
 }
 
 function create_frame_styles(options, preserve) {
+  const styles = {
+    'html.blockFrame': { indent: 0, wrap: { before: 'always', after: 'always' }, preserveNewlines: { before: preserve, after: preserve } },
+    'html.inlineFrame': { indent: 0, wrappedBubbles: true }
+  };
+  const bodies = {
+    'html.blockBody': create_body_style(preserve, 'always'),
+    'html.textBody': { ...create_body_style(preserve, 'ifTooLong'), wrapFollows: { afterOpen: 'block', beforeClose: 'block' } },
+    'html.inlineBody': create_body_style(preserve, 'ifTooLong')
+  };
   // Not in Options, since only this trial has it.
   const indent = options._get_boolean('indent_optional_wrappers', true) ? {} : { indent: 0 };
-  return {
-    'html.blockFrame': { indent: 0, wrap: { before: 'always', after: 'always' }, preserveNewlines: { before: preserve, after: preserve } },
-    'html.inlineFrame': { indent: 0, wrappedBubbles: true },
-    'html.blockBody': create_body_style(preserve, 'always', indent),
-    'html.textBody': { ...create_body_style(preserve, 'ifTooLong', indent), wrapFollows: { afterOpen: 'group', beforeClose: 'group' } },
-    'html.inlineBody': create_body_style(preserve, 'ifTooLong', indent)
-  };
+  for (const [kind, style] of Object.entries(bodies)) {
+    styles[kind] = style;
+    styles[`${kind}.optional`] = { ...style, ...indent };
+  }
+  return styles;
 }
 
 function create_styles(options) {
@@ -103,6 +109,7 @@ function create_styles(options) {
       wrap: { before: 'always', after: 'always', afterOpen: 'always', between: 'ifTooLong', beforeClose: 'always' },
       preserveNewlines: { ...block_section.preserveNewlines, before: preserve, after: preserve }
     },
+    'html.blockEdge': { ...block_section, wrap: { afterOpen: 'always', between: 'ifTooLong', beforeClose: 'always' } },
     'html.embedded': {
       wrap: { before: 'always', after: 'always', between: 'always', beforeClose: 'always' },
       preserveNewlines: { before: preserve, after: preserve, between: preserve }

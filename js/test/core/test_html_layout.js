@@ -166,7 +166,7 @@ describe('html layout', function() {
       check('{% if a %}<div>{% endif %}<p>x</p>{% if a %}</div>{% endif %}', '{% if a %}<div>{% endif %}\n    <p>x</p>\n{% if a %}</div>{% endif %}');
       check('{% if a %}<div>{% endif %}x{% if a %}</div>{% endif %}', '{% if a %}<div>{% endif %}x{% if a %}</div>{% endif %}');
       check('{% if a %}<div>{% endif %} some words that are too long {% if a %}</div>{% endif %}',
-        '{% if a %}<div>{% endif %}\n    some words that\n    are too long\n{% if a %}</div>{% endif %}', { wrap_line_length: 42 });
+        '{% if a %}<div>{% endif %}\n    some words that are too long\n{% if a %}</div>{% endif %}', { wrap_line_length: 42 });
     });
 
     it('can hold others of the same element, and have different conditions', () => {
@@ -194,7 +194,80 @@ describe('html layout', function() {
 
     it('need both edges, in the same element', () => {
       check('{% if a %}<div>{% endif %}\nx\n</div>', '{% if a %}\n<div>\n    {% endif %}\n    x\n</div>');
-      check('<ul>\n{% if a %}<div>{% endif %}\nx\n</ul>\n{% if a %}</div>{% endif %}', '<ul>\n    {% if a %}<div>{% endif %}\n        x\n</ul>\n{% if a %}</div>{% endif %}');
+      check('<ul>\n{% if a %}<div>{% endif %}\nx\n</ul>\n{% if a %}</div>{% endif %}', '<ul>\n    {% if a %}\n    <div>\n        {% endif %}\n        x\n</ul>\n{% if a %}</div>{% endif %}');
+    });
+  });
+
+  describe('sections where every branch opens an element', () => {
+    const start = '{% if a %}<div class="w">{% else %}<div>{% endif %}';
+
+    it('start one element, which a closing tag ends', () => {
+      check(`<section>\n${start}\ntext\n</div>\n<p>after</p>\n</section>`, `<section>\n    ${start}\n        text\n    </div>\n    <p>after</p>\n</section>`);
+      check(`<section>${start}<p>x</p></div><p>after</p></section>`, `<section>\n    ${start}\n        <p>x</p>\n    </div>\n    <p>after</p>\n</section>`);
+      check('{{#if a}}<div class="w">{{else}}<div>{{/if}}\n<p>x</p>\n</div>\n<p>y</p>', '{{#if a}}<div class="w">{{else}}<div>{{/if}}\n    <p>x</p>\n</div>\n<p>y</p>');
+    });
+
+    it('can have a line for each tag, more branches, and other elements', () => {
+      check('{% if a %}\n<div class="w">\n{% elif b %}\n<div class="v">\n{% else %}\n<h2>t</h2>\n<div>\n{% endif %}\n<p>x</p>\n</div>\n<p>y</p>',
+        '{% if a %}\n    <div class="w">\n{% elif b %}\n    <div class="v">\n{% else %}\n    <h2>t</h2>\n    <div>\n{% endif %}\n    <p>x</p>\n</div>\n<p>y</p>');
+      check('{% if a %}{% if b %}<div b>{% else %}<div c>{% endif %}{% else %}<div>{% endif %}\n<p>x</p>\n</div>\ny',
+        '{% if a %}{% if b %}<div b>{% else %}<div c>{% endif %}{% else %}<div>{% endif %}\n    <p>x</p>\n</div>\ny');
+    });
+
+    it('can open different elements, if a section closes them', () => {
+      check('<ul>\n{% if a %}<a href="b">{% else %}<span>{% endif %}\nc\n{% if a %}</a>{% else %}</span>{% endif %}\n</ul>',
+        '<ul>\n    {% if a %}<a href="b">{% else %}<span>{% endif %}\n        c\n    {% if a %}</a>{% else %}</span>{% endif %}\n</ul>');
+      check('<p>x {% if a %}<b>{% else %}<i>{% endif %}c{% if a %}</b>{% else %}</i>{% endif %}, d</p>', '<p>x {% if a %}<b>{% else %}<i>{% endif %}c{% if a %}</b>{% else %}</i>{% endif %}, d</p>');
+    });
+
+    it('can close an element that starts outside', () => {
+      check('<div>\n<p>x</p>\n{% if a %}\n<p>y</p>\n</div>\n{% else %}\n</div>\n{% endif %}\n<p>z</p>',
+        '<div>\n    <p>x</p>\n{% if a %}\n    <p>y</p>\n    </div>\n{% else %}\n    </div>\n{% endif %}\n<p>z</p>');
+    });
+
+    it('can be inside each other', () => {
+      check(`${start}\n<div>\n${start}\nx\n</div>\n</div>\n</div>\n<p>y</p>`, `${start}\n    <div>\n        ${start}\n            x\n        </div>\n    </div>\n</div>\n<p>y</p>`);
+    });
+
+    it('treat whitespace as in one element', () => {
+      check(`${start} x </div>`, `${start}x</div>`);
+      check(`a${start}some words that are too long</div>b`, `a\n${start}\n    some words that are too long\n</div>\nb`, { wrap_line_length: 60 });
+      check('a{% if a %}<b>{% else %}<b c>{% endif %} x </b>d', 'a{% if a %}<b>{% else %}<b c>{% endif %} x </b>d');
+    });
+
+    it('keep a space that shows beside other content in a branch', () => {
+      check('<div>x {% if a %}y</div>{% else %}</div>{% endif %}z', '<div>x {% if a %}y</div>{% else %}</div>{% endif %}\nz');
+      check('<div>x {% if a %}</div>{% else %}</div>{% endif %}', '<div>x{% if a %}</div>{% else %}</div>{% endif %}');
+      check('x{% if a %}y<div>{% else %}<div>{% endif %} z</div>', 'x{% if a %}y<div>{% else %}<div>{% endif %}z</div>');
+      check('{% if a %}<div>y{% else %}<div>{% endif %} z</div>', '{% if a %}<div>y{% else %}<div>{% endif %} z</div>');
+      check('<div>x{% if a %}</div>{% else %}</div>y{% endif %}z', '<div>x{% if a %}</div>{% else %}</div>y{% endif %}z');
+    });
+
+    it('can wrap beside the tag of a block element in a branch, but not of an inline one', () => {
+      check('<div>x{% if a %}</div>{% else %}words</div>{% endif %}', '<div>\n    x{% if a %}</div>{% else %}words\n    </div>\n{% endif %}', { wrap_line_length: 32 });
+      check('<b>x{% if a %}</b>{% else %}words</b>{% endif %}', '<b>x{% if a %}</b>{% else %}words</b>{% endif %}', { wrap_line_length: 32 });
+    });
+
+    it('are found past elements that are not HTML inside', () => {
+      check('{% if a %}<style>{{ b }}</b><div></style><div>{% else %}<div>{% endif %}<p>x</p></div>',
+        '{% if a %}\n    <style>{{ b }}</b><div></style>\n    <div>\n{% else %}\n    <div>\n{% endif %}\n    <p>x</p>\n</div>');
+    });
+
+    it('indent their content whatever indent_optional_wrappers says', () => {
+      check(`${start}<p>x</p></div>`, `${start}\n    <p>x</p>\n</div>`, { indent_optional_wrappers: false });
+    });
+
+    it('do not change others: a branch that opens none, or two, and ends that do not fit', () => {
+      for (const source of [
+          '{% if a %}<b>{% else %}<b><i>{% endif %}x</b>',
+          '{% if a %}<b>{% else %}<i>{% endif %}x</b>',
+          '{% if a %}<b>{% else %}c{% endif %}x</b>',
+          '{% if a %}<b>{% else %}<b c>{% endif %}x{% if a %}</b>{% endif %}',
+          '<b>{% if a %}<i>{% else %}<i c>{% endif %}x</b></i>',
+          '<b>{% if a %}<i>{% endif %}{% if b %}</b>{% endif %}{% if a %}</i>{% endif %}',
+        ]) {
+        check(source, source);
+      }
     });
   });
 
