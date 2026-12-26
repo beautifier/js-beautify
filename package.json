@@ -20,7 +20,12 @@
     "js/lib/*.js",
     "js/lib/unpackers/",
     "js/index.js",
-    "js/src/"
+    "js/src/",
+    "!js/src/core/template_tags.js",
+    "!js/src/html/layout_*.js",
+    "!js/src/layout/README.md",
+    "!js/src/layout/index.ts",
+    "!js/src/layout/sections.js"
   ],
   "scripts": {
     "test:ui": "playwright test -c test/ui"
