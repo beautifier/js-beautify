@@ -1147,7 +1147,14 @@ class Beautifier:
         ):
             prefix = "SPACE"
         elif self._flags.last_token.type == TOKEN.STRING:
-            prefix = "NEWLINE"
+            # import data from 'data.json' with { type: 'json' }
+            if (
+                current_token.text in ["with", "assert"]
+                and self._tokens.peek().text == "{"
+            ):
+                prefix = "SPACE"
+            else:
+                prefix = "NEWLINE"
         elif (
             self._flags.last_token.type == TOKEN.RESERVED
             or self._flags.last_token.type == TOKEN.WORD
