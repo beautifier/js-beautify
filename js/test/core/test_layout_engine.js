@@ -359,6 +359,12 @@ describe('layout engine', function() {
     check('{b', '{\n    b', { brace_style: 'collapse,preserve-inline' });
   });
 
+  it('accepts a label with no statement after it', () => {
+    check('if (a) l: else b', 'if (a) l:\nelse b');
+    check('switch (a) { case 1: l:\n// c\ndefault: }', 'switch (a) {\n    case 1:\n        l:\n        // c\n    default:\n}');
+    check('a:, function() {}', 'a:\n    , function() {}', { comma_first: true });
+  });
+
   it('starts a property on a new line if the comma is missing', () => {
     check('x = {\na: 1\nb: 2 }', 'x = {\n    a: 1\n    b: 2\n}');
     check('x = {a: 1\nin b}', 'x = {\n    a: 1 in b\n}', { preserve_newlines: false });

@@ -108,8 +108,11 @@ class Expression {
   }
 
   finish() {
+    const last = this.nodes[this.nodes.length - 1];
     if (this.ends_preserved(this.parser.current)) {
-      this.nodes[this.nodes.length - 1].wrapAfter = 'require';
+      last.wrapAfter = 'require';
+    } else if (last && last.text === ':') { // a label with nothing after it, in broken code
+      last.wrapAfter = undefined;
     }
     return this.nodes;
   }
@@ -308,7 +311,7 @@ class Expression {
     const parser = this.parser;
     const colon = parser.take(false, 'forbid');
     const stays = !parser.at_text('{') || parser.options.brace_style !== 'expand' || parser.is_inline();
-    if (stays && parser.current.type !== TOKEN.EOF) { // comments may wrap there
+    if (stays && !never_starts_item(parser.current)) {
       colon.wrapAfter = 'forbid';
     }
     if (this.is_statement) {
