@@ -300,6 +300,7 @@ interface Boundary {
   fixed: boolean; // wraps before any fitting is done
   followsWraps: boolean; // wraps along with any other boundary in the block
   wrapped: boolean; // change this only through wrapBoundary
+  chosen: boolean; // wrapped by fitting, and not only because another boundary is
 }
 
 // The styles, and what any of them asks for, so that the usual cases can skip work.
@@ -528,7 +529,7 @@ export class LaidOutBlock {
     return {
       owner: this, index: 0, next, text: '', role: undefined, afterOpen: false,
       style: commentsOnly, space: '', forbidden: true, fixed: false,
-      followsWraps: false, wrapped: false,
+      followsWraps: false, wrapped: false, chosen: false,
     };
   }
 
@@ -564,6 +565,7 @@ export class LaidOutBlock {
       fixed: false,
       followsWraps,
       wrapped: false,
+      chosen: false,
     });
   }
 
@@ -747,7 +749,7 @@ function settlePreserved(leaves: Boundary[]): boolean {
     if (boundary.style.preserveNewlines === 'always') boundary.fixed = true;
     else boundary.followsWraps = true;
   }
-  return preserved.length > 0 && leaves.some(boundary => boundary.wrapped && !boundary.fixed && boundary.style.wrap !== 'never');
+  return preserved.length > 0 && leaves.some(boundary => boundary.chosen && !boundary.fixed);
 }
 
 function isNewlyPreserved({ wrapped, fixed, followsWraps, style: { preserveNewlines } }: Boundary): boolean {
@@ -764,7 +766,7 @@ function undoWraps(leaves: Boundary[], owners: LaidOutBlock[]) {
     }
   }
   for (const boundary of leaves) {
-    boundary.wrapped = false;
+    boundary.wrapped = boundary.chosen = false;
     if (boundary.fixed) wrapBoundary(boundary);
   }
 }
@@ -777,6 +779,7 @@ function fit(leaves: Boundary[], settings: Settings) {
     write(leaves, start, settings, fitter);
     if (!fitter.choice) return;
     const choice = firstToWrap(fitter.choice);
+    choice.chosen = true;
     // Lines before the changed block are already done, so go back no further
     // than the line it starts on.
     const changed = wrapChoice(choice);

@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { layout } from '../../src/layout/index.ts';
+import { parse } from './parse.ts';
 import type { Block, BlockStyle, Follows, Node, Settings } from '../../src/layout/index.ts';
 
 const keepsAfter: BlockStyle = { space: { afterSeparator: 'always' }, preserveNewlines: { afterSeparator: 'always' } };
@@ -99,6 +100,26 @@ test('a line is only filled once what wraps before it, because of it, has wrappe
   assert.equal(format([list('list', [{ kind: 'inner', children: words('aaa bbb ccc') }])], styles, at(12)), '(\n    aaa bbb\n        ccc\n)');
   assert.equal(format([list('list', [{ kind: 'inner', children: words('aa bb cc') }])], styles, at(9)), '(\n    aa bb\n        cc\n)');
   assert.equal(format([{ text: 'long' }, list('list', [{ kind: 'inner', children: words('aa bb cc') }])], styles, at(12)), 'long(\n    aa bb cc\n)');
+});
+
+test('wraps that follow a choice are not kept if a preserved one makes it unnecessary', () => {
+  const twice = (source: string, width: number, styles: Record<string, BlockStyle>, expected: string) => {
+    const settings: Settings = { width, indent: 2, maxBlankLines: 1, wrapOrder: 'lastFit', styles };
+    assert.equal(layout(parse(source), settings).toString(), expected);
+    assert.equal(layout(parse(expected), settings).toString(), expected);
+  };
+  // Found by random cases, and shortened. The source is not valid code.
+  twice('{ext"*eta};gammaDelta(et]/*c/]).gammaDelta/c', 40, {
+    root: { wrapFollows: { between: 'branch' } },
+    object: { wrap: { beforeClose: 'ifTooLong' }, wrapFollows: { afterOpen: 'branch' } },
+    binary: { space: { afterSeparator: 'always' } },
+    chain: { wrap: { afterSeparator: 'ifTooLong' }, space: { afterSeparator: 'always' }, preserveNewlines: { afterSeparator: 'always' } },
+  }, '{ext " * eta};\ngammaDelta(et] / * c / ]).\n  gammaDelta / c');
+  twice('*"text".beta(beta,*/)text")x=a;', 40, {
+    call: { minItems: 3, wrap: { afterSeparator: 'always' }, wrapFollows: { afterOpen: 'branch' } },
+    binary: { space: { afterSeparator: 'always' } },
+    chain: { wrapFollows: { afterSeparator: 'branch' }, space: { afterSeparator: 'always' }, preserveNewlines: { afterSeparator: 'always' } },
+  }, '* "text".\n  beta(beta, * / ) text ") x = a;');
 });
 
 test('a newline moves to the front of a separator that wraps there', () => {
