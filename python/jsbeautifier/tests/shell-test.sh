@@ -162,6 +162,17 @@ test_cli_js_beautify()
         cleanup 1
     }
 
+    # ensure --wrap-line-length accepts a value, the same as -w
+    echo 'var x = 1111111 + 2222222 + 3333333;' > $TEST_TEMP/js-beautify-wrap.js
+    $CLI_SCRIPT -w 30 $TEST_TEMP/js-beautify-wrap.js > $TEST_TEMP/js-beautify-wrap-w.js
+    for wrap_option in "--wrap-line-length 30" "--wrap-line-length=30"; do
+        $CLI_SCRIPT $wrap_option $TEST_TEMP/js-beautify-wrap.js | diff -q $TEST_TEMP/js-beautify-wrap-w.js - || {
+            $CLI_SCRIPT $wrap_option $TEST_TEMP/js-beautify-wrap.js
+            echo "[$CLI_SCRIPT_NAME $wrap_option] Output should be the same as with -w 30."
+            cleanup 1
+        }
+    done
+
     # ensure eol processed correctly
     $CLI_SCRIPT -o $TEST_TEMP/js-beautify-n-dash.js --indent-size 2 --eol '\n' $TEST_TEMP/js-beautify-n.js
     $CLI_SCRIPT -o $TEST_TEMP/js-beautify-rn-dash.js --indent-size 2 --eol '\r\n' $TEST_TEMP/js-beautify-n.js
