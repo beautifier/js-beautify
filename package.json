@@ -87,6 +87,7 @@
     "@codemirror/view": "^6.44.3",
     "@lezer/highlight": "^1.2.5",
     "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
     "ansi-regex": "^6.6.0",
     "benchmark": "^2.1.4",
     "jquery": "^4.1.0",

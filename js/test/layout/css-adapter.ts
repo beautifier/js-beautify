@@ -1,7 +1,9 @@
 // Builds a layout tree from CSS (and simple Less and Sass), and turns
 // js-beautify's CSS options into layout settings. A trial.
 import type { Block, BlockStyle, Comment, Node, Settings, Token } from '../../src/layout/index.ts';
-import { Tokenizer, TOKEN } from '../../src/css/tokenizer.js';
+import { createRequire } from 'node:module';
+
+const { Tokenizer, TOKEN } = createRequire(import.meta.url)('../../src/css/tokenizer.js');
 
 export type JsbOptions = Record<string, unknown>;
 
@@ -204,8 +206,8 @@ export function cssSettingsFor(options: JsbOptions): Settings | undefined {
     separators: { combinator: { space: { before: combinator, after: combinator } } },
   };
   const align = options.align_columns === 'values';
-  const columns = align ? { value: { maxPadding: 16 } } : {};
-  const declaration = align ? { ...run, separators: { ...run.separators, colon: { alignTo: { after: 'value' }, space: { after: 'always' }, preserveNewlines: { after: 'always' } } } } as BlockStyle : run;
+  const columns: BlockStyle['columns'] = align ? { value: { maxPadding: 16 } } : {};
+  const declaration: BlockStyle = align ? { ...run, separators: { ...run.separators, colon: { alignTo: { after: 'value' }, space: { after: 'always' }, preserveNewlines: { after: 'always' } } } } : run;
   return {
     width: Infinity,
     indent: Number(options.indent_size ?? 4),
