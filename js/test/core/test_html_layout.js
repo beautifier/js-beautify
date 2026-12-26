@@ -253,10 +253,41 @@ describe('html layout', function() {
       check('{{#if a b c}}\n<p>x</p>\n{{/if}}', '{{#if a b c}}\n    <p>x</p>\n{{/if}}', expand());
     });
 
-    it('cannot be aligned yet', () => {
-      for (const mode of ['force-aligned', 'aligned-multiple', 'preserve-aligned']) {
-        assert.throws(() => beautify('<p>x</p>', { wrap_attributes: mode }), new Error('Not supported by the HTML layout trial: wrap_attributes ' + mode));
-      }
+    describe('that are aligned', () => {
+      const align = (mode, more) => Object.assign({ wrap_attributes: mode }, more);
+      const all = ['force-aligned', 'aligned-multiple', 'preserve-aligned'];
+
+      it('line up with the first one', () => {
+        check('<div a="1" b="2" c><p>x</p></div>', '<div a="1"\n     b="2"\n     c>\n    <p>x</p>\n</div>', align('force-aligned'));
+        check('<div><input a="1" b="2"/></div>', '<div><input a="1"\n            b="2" /></div>', align('force-aligned'));
+        check('<div><p>Read <a b="1" c="2">d</a>.</p></div>', '<div>\n    <p>Read <a b="1"\n               c="2">d</a>.</p>\n</div>', align('force-aligned'));
+      });
+
+      it('wrap if the tag is too long', () => {
+        for (const mode of all.slice(1)) {
+          check('<div aa="1" bb="2" cc="3">x</div>', '<div aa="1" bb="2"\n     cc="3">x</div>', align(mode, { wrap_line_length: 20 }));
+          check('<div aa="1" bb="2" cc="3">x</div>', '<div aa="1" bb="2" cc="3">x</div>', align(mode));
+        }
+      });
+
+      it('leave the first one with its tag, since a wrap there would not make room', () => {
+        for (const mode of all) {
+          check('<p>some text <a href="/docs">x</a></p>', '<p>\n    some text\n    <a href="/docs">x</a>\n</p>', align(mode, { wrap_line_length: 24 }));
+        }
+      });
+
+      it('keep their lines with preserve-aligned', () => {
+        check('<div\n  a="1"\n\n  b="2" c="3"\n>x</div>', '<div\n     a="1"\n\n     b="2" c="3"\n>x</div>', align('preserve-aligned'));
+      });
+
+      it('are only forced to wrap if there are enough of them', () => {
+        check('<b a="1" b="2">x</b>', '<b a="1" b="2">x</b>', align('force-aligned', { wrap_attributes_min_attrs: 3 }));
+      });
+
+      it('do not use the indent of attributes, and use spaces after the tabs', () => {
+        check('<div a="1" b="2">x</div>', '<div a="1"\n     b="2">x</div>', align('force-aligned', { wrap_attributes_indent_size: 8 }));
+        check('<div><p a="1" b="2">x</p></div>', '<div>\n\t<p a="1"\n\t   b="2">x</p>\n</div>', align('force-aligned', { indent_with_tabs: true }));
+      });
     });
   });
 

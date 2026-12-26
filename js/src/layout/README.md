@@ -98,7 +98,7 @@ For the whole tree:
 For a kind of block, besides its boundaries:
 
 - `indent`
-- `indentMode`: `nested`, `shared` or `merged`
+- `indentMode`: `nested`, `shared`, `merged` or `aligned`
 - `alwaysIndent`: add the indent even if none of the block's own boundaries wrap.
   js-beautify does this inside `if (...)`, to set that code apart from the body
 - `minItems`: with fewer items, `always` acts as `ifTooLong` at the boundaries that the
@@ -242,8 +242,8 @@ The types are in [index.ts](index.ts).
 | `raw` output, unknown tokens                | a token with any text in it      |
 
 The JavaScript adapter uses all of these, and js-beautify's own tests cover them. In the
-HTML trial, `wrap_attributes: force` is `always`, and `wrap_attributes_min_attrs` is
-`minItems`. The `aligned` values need [columns](#to-do-columns) that are set by position.
+HTML trial, `wrap_attributes: force` is `always`, `wrap_attributes_min_attrs` is
+`minItems`, and the `aligned` values are `indentMode: aligned`.
 
 If the braces of `brace_preserve_inline` do not stay on one line after all, the adapter
 parses again with them as ordinary braces, and lays that out.
@@ -313,13 +313,14 @@ Checked against each project's docs or source in December 2026.
 
 ## To do: columns
 
-Not built. This replaces the earlier idea of an `align` setting.
+`indentMode: aligned` covers the simplest case: the lines of a block start at one column,
+set by its first item. The rest is not built.
 
 A block can define named columns, and any block or token inside it, at any depth,
 can align to one. Two kinds are needed:
 
-- **Set by position:** the column is wherever a given token lands. Arguments
-  under the first argument, or HTML attributes under the first attribute.
+- **Set by position:** the column is wherever a given token lands. `aligned` does this
+  for the first item only.
 - **Set by the widest row:** the column is far enough right for every row that
   uses it. Values after `:` in an object, or trailing comments.
 
@@ -416,6 +417,22 @@ the text wraps. js-beautify adds a level for the `<p>` too:
 <p>Read <a href="/docs"
     class="link">the docs</a> first.</p>
 ```
+
+**Aligned attributes line up wherever the tag is.** js-beautify counts from the start of
+the line, so they only line up if the tag starts it. With `wrap_attributes: force-aligned`:
+
+```html
+<!-- js-beautify -->
+<p>Read <a href="/docs"
+       class="link">the docs</a> first.</p>
+
+<!-- the trial -->
+<p>Read <a href="/docs"
+           class="link">the docs</a> first.</p>
+```
+
+The first attribute also stays with its tag if the line is too long, since a line of its own
+would start at the same column. js-beautify wraps it.
 
 ## Not built yet
 

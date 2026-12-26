@@ -12,23 +12,19 @@ const { parse } = require('./layout_parser');
 const javascript = require('../javascript/layout_beautifier');
 const { Options: JavascriptOptions } = require('../javascript/options');
 
-// The aligned values of wrap_attributes need lines that start below the first attribute.
-function check_supported(options) {
-  if (options.wrap_attributes.includes('aligned')) {
-    throw new Error('Not supported by the HTML layout trial: wrap_attributes ' + options.wrap_attributes);
-  }
-}
-
 // The attributes of a tag, and the end of it.
 function create_tag_style(options) {
   const is_forced = options.wrap_attributes.startsWith('force');
   const is_expanded = options.wrap_attributes === 'force-expand-multiline';
-  const preserve = options.wrap_attributes === 'preserve' ? 'always' : 'never';
+  const is_aligned = options.wrap_attributes.includes('aligned');
+  const preserve = options.wrap_attributes.startsWith('preserve') ? 'always' : 'never';
+  // If aligned, the first attribute has the same column on a line of its own.
+  const wrap_first = is_aligned ? 'never' : 'ifTooLong';
   return {
     indent: options.wrap_attributes_indent_size,
-    indentMode: 'shared', // with the element, which starts on the same line
+    indentMode: is_aligned ? 'aligned' : 'shared', // shared with the element, which starts on the same line
     minItems: Math.max(options.wrap_attributes_min_attrs, 0),
-    wrap: { afterOpen: is_expanded ? 'always' : 'ifTooLong', between: is_forced ? 'always' : 'ifTooLong' },
+    wrap: { afterOpen: is_expanded ? 'always' : wrap_first, between: is_forced ? 'always' : 'ifTooLong' },
     wrapFollows: { beforeClose: is_expanded ? 'block' : 'nothing' },
     preserveNewlines: { afterOpen: preserve, between: preserve, beforeClose: preserve }
   };
@@ -127,7 +123,6 @@ function embedded_styles({ indent, styles }) {
 
 function beautify(source_text, raw_options) {
   const options = new Options(raw_options);
-  check_supported(options);
   const js_options = new JavascriptOptions(raw_options);
   const source = source_text.replace(/\r\n?/g, '\n');
   const languages = {
