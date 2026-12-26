@@ -241,9 +241,9 @@ The types are in [index.ts](index.ts).
 | `newline_restricted_tokens`                 | `wrapBefore: 'forbid'` on the token after it |
 | `raw` output, unknown tokens                | a token with any text in it      |
 
-The JavaScript adapter uses all of these, and js-beautify's own tests cover them. HTML's
-`wrap_attributes` has no place yet: `force` could be `always`, but `aligned` needs
-[columns](#to-do-columns).
+The JavaScript adapter uses all of these, and js-beautify's own tests cover them. In the
+HTML trial, `wrap_attributes: force` is `always`, and `wrap_attributes_min_attrs` is
+`minItems`. The `aligned` values need [columns](#to-do-columns) that are set by position.
 
 If the braces of `brace_preserve_inline` do not stay on one line after all, the adapter
 parses again with them as ordinary braces, and lays that out.
@@ -382,6 +382,40 @@ cross elements, as above, are not built.
 **Needed in this engine later:** settings for each language where they are now
 shared by the whole tree (`width`, `maxBlankLines`, `wrapOrder`), and block kinds
 that cannot clash, since CSS and JavaScript both have a "block".
+
+## To review later
+
+Choices in the HTML trial that differ from js-beautify. They stay for now.
+
+**Text that wraps goes on its own lines.** js-beautify keeps the start and end of the text
+next to the tags. This changes the output for many pages. With `wrap_attributes: force`:
+
+```html
+<!-- js-beautify -->
+<p>Read <a href="/docs"
+        class="link">the docs</a> first. With some
+    other text</p>
+
+<!-- the trial -->
+<p>
+    Read <a href="/docs"
+        class="link">the docs</a> first. With some
+    other text
+</p>
+```
+
+**Attributes that wrap are one level in from the line their tag is on**, if nothing else in
+the text wraps. js-beautify adds a level for the `<p>` too:
+
+```html
+<!-- js-beautify -->
+<p>Read <a href="/docs"
+        class="link">the docs</a> first.</p>
+
+<!-- the trial -->
+<p>Read <a href="/docs"
+    class="link">the docs</a> first.</p>
+```
 
 ## Not built yet
 
