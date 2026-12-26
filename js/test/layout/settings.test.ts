@@ -35,6 +35,8 @@ test('every setting there is', () => {
         wrappedBubbles: true,
         separators: { comma: { wrap: { before: 'never', after: 'ifTooLong' }, blankLines: { after: 0 } } },
         minItems: 2,
+        alignTo: { afterSeparator: 'value' },
+        columns: { value: { maxPadding: 16 }, other: {} },
       },
       item: { indentMode: 'shared' },
       list: { indentMode: 'merged' },
@@ -53,6 +55,7 @@ test('unknown names', () => {
   fails({ styles: { call: { wrap: { afterOpener: 'ifTooLong' } } } }, 'Unknown setting: styles.call.wrap.afterOpener');
   fails({ styles: { call: { separators: { comma: { wrap: { afterSeparator: 'ifTooLong' } } } } } }, 'Unknown setting: styles.call.separators.comma.wrap.afterSeparator');
   fails({ styles: { call: { toString: 1 } } }, 'Unknown setting: styles.call.toString');
+  fails({ styles: { call: { columns: { value: { padding: 1 } } } } }, 'Unknown setting: styles.call.columns.value.padding');
 });
 
 test('unknown words', () => {
@@ -66,7 +69,8 @@ test('values of another type', () => {
   fails({ width: NaN }, 'Setting width must be a number, 0 or more, not NaN');
   fails({ styles: { call: { indent: -1 } } }, 'Setting styles.call.indent must be a number, 0 or more, not -1');
   fails({ styles: { call: { countsAsWrap: { before: 'always' } } } }, 'Setting styles.call.countsAsWrap.before must be true or false, not "always"');
-  fails({ baseIndent: 4 }, 'Setting baseIndent must be a string, not 4');
+  fails({ styles: { call: { alignTo: { afterOpen: true } } } }, 'Setting styles.call.alignTo.afterOpen must be a string, not true');
+  fails({ baseIndent: 4 },'Setting baseIndent must be a string, not 4');
   fails({ styles: { call: { wrap: 'always' } } }, 'Setting styles.call.wrap must be an object, not "always"');
   fails({ styles: { call: null } }, 'Setting styles.call must be an object, not null');
 });

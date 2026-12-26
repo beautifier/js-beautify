@@ -30,7 +30,8 @@ export function parse(source: string, keepIndent = false): Block {
   function sequence(stop: string): Node[] {
     const nodes: Node[] = [];
     while (texts[i] && !stop.includes(texts[i])) {
-      nodes.push('=:;'.includes(texts[i]) ? token() : binary(0));
+      if (texts[i] === ':') nodes.push({ ...token('separator'), kind: 'colon' });
+      else nodes.push('=;'.includes(texts[i]) ? token() : binary(0));
     }
     return nodes;
   }

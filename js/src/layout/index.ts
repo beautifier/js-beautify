@@ -91,6 +91,17 @@ interface BoundarySettings<Name extends string> {
   // When a line is too long, skip this boundary if what follows would not fit on a
   // line of its own either, unless there is nothing else to wrap. For `=`.
   onlyIfNextFits?: Partial<Record<Name, boolean>>;
+  // The name of a column. What follows the boundary lines up with the same place in the
+  // lines above and below. See BlockStyle.columns.
+  alignTo?: Partial<Record<Name, string>>;
+}
+
+// Rows are lines next to each other that each hold one whole child of the block, or more,
+// and one boundary for the column. The widest row sets the place.
+export interface Column {
+  // A row that is wider than the narrowest one by more than this is left out, and the
+  // others line up without it. So is one that would become too long. Default: no limit.
+  maxPadding?: number;
 }
 
 // The boundaries are:
@@ -121,6 +132,9 @@ export interface BlockStyle extends BoundarySettings<BoundaryName> {
   // acts as 'ifTooLong'. The items are what is between its separators, or if it has none,
   // each child other than its brackets.
   minItems?: number;
+  // By name, for `alignTo` in this block or in those inside it that have no column of that
+  // name themselves. Padding never makes a line wrap.
+  columns?: Record<string, Column>;
 }
 
 export interface Settings {
@@ -186,6 +200,7 @@ function boundaryChecks(names: readonly string[]): Record<keyof BoundaryStyle, C
     indentWrapped: forEachName(isOneOf(indentWords)),
     blankLines: forEachName(isNumber),
     onlyIfNextFits: forEachName(isBoolean),
+    alignTo: forEachName(isString),
   };
 }
 
@@ -198,6 +213,7 @@ const styleChecks: Record<keyof BlockStyle, Check> = {
   wrappedBubbles: isBoolean,
   separators: anyName(named(boundaryChecks(sideNames))),
   minItems: isNumber,
+  columns: anyName(named({ maxPadding: isNumber })),
 };
 
 const settingsChecks: Record<keyof Settings, Check> = {
@@ -231,6 +247,7 @@ interface BoundaryStyle {
   indentWrapped: typeof indentWords[number];
   blankLines: number;
   onlyIfNextFits: boolean;
+  alignTo: string; // empty for none
 }
 
 // The settings of one kind of block, grouped by boundary instead of by property.
@@ -249,6 +266,7 @@ const defaults: BoundaryStyle = {
   indentWrapped: 'always',
   blankLines: 0,
   onlyIfNextFits: false,
+  alignTo: '',
 };
 const properties = Object.keys(defaults) as (keyof BoundaryStyle)[];
 
@@ -287,7 +305,7 @@ function withoutAlways({ boundaries, separators }: BoundaryStyles): BoundaryStyl
 
 // The boundary before a child, owned by the block that holds the child. The first
 // one is before the whole input, for comments at the start. Where
-// nothing can ever cause a wrap there is no Boundary: the text on each side is
+// nothing can ever cause a wrap or padding there is no Boundary: the text on each side is
 // joined into one piece.
 interface Boundary {
   owner: LaidOutBlock;
@@ -297,7 +315,7 @@ interface Boundary {
   role: Token['role']; // role of the child after the boundary
   afterOpen: boolean;
   style: BoundaryStyle; // from the settings, and shared with other boundaries
-  space: string; // printed if the boundary does not wrap
+  space: string; // printed if the boundary does not wrap; includes padding, once that is known
   forbidden: boolean;
   fixed: boolean; // wraps before any fitting is done
   followsWraps: boolean; // wraps along with any other boundary in the block
@@ -578,7 +596,7 @@ export class LaidOutBlock {
     const followsWraps = followsBlock(style, next);
     const forbidden = allowed === FORBID;
     const mayWrap = !forbidden && (followsWraps || this.canFitterWrap(style));
-    if (!mustWrap && !mayWrap && !next.commentsBefore?.length) {
+    if (!mustWrap && !mayWrap && joinsText(style, next)) {
       this.joinSpacing(space, childRole, next);
       return null;
     }
@@ -714,6 +732,11 @@ function followsBlock(style: BoundaryStyle, next: Token): boolean {
   return style.wrapFollows === 'block' || style.wrapFollows === 'branch' || (style.preserveNewlines === 'ifWrapped' && hasNewline(next));
 }
 
+// Whether the text on each side of a boundary that cannot wrap may become one piece.
+function joinsText({ alignTo }: BoundaryStyle, { commentsBefore }: Token): boolean {
+  return !alignTo && !commentsBefore?.length;
+}
+
 function neverWraps(style: BoundaryStyle = defaults): boolean {
   return style.wrap === 'never' && style.wrapFollows === 'nothing' && style.preserveNewlines === 'never';
 }
@@ -765,9 +788,82 @@ export function layout(root: Block, settings: Settings): LaidOutBlock {
   for (;;) {
     for (const owner of owners) wrapTogether(owner);
     fit(leaves, settings);
-    if (!settlePreserved(leaves)) return result;
+    if (!settlePreserved(leaves)) break;
     undoWraps(leaves, owners);
     result.indentVersion++;
+  }
+  alignColumns(leaves, settings);
+  return result;
+}
+
+// Pads the boundaries that align to a column. The wraps are final by now, so that padding
+// cannot cause one, which could move the column again.
+function alignColumns(leaves: Boundary[], settings: Settings) {
+  const names = new Set(Object.values(settings.styles).flatMap(style => Object.keys(style.columns ?? {})));
+  for (const name of names) for (const run of findRuns(leaves, settings, name)) padRun(run, name, settings.width);
+}
+
+// A line that is a row for one column.
+interface Row {
+  owner: LaidOutBlock; // the block with the column
+  line: number;
+  width: number; // of the whole line
+  boundary: Boundary; // the one to pad
+  column: number; // where it ends
+}
+
+// Groups of rows on lines next to each other, in the same block.
+function findRuns(leaves: Boundary[], settings: Settings, name: string): Row[][] {
+  const runs: Row[][] = [];
+  let previous: Row | undefined;
+  for (const row of findRows(leaves, settings, name)) {
+    if (previous?.owner === row.owner && previous.line === row.line - 1) runs[runs.length - 1].push(row);
+    else runs.push([row]);
+    previous = row;
+  }
+  return runs;
+}
+
+function findRows(leaves: Boundary[], settings: Settings, name: string): Row[] {
+  const meter = new LineMeter(settings);
+  const starts = leaves.filter(boundary => boundary.wrapped || boundary.index === 0);
+  const rows = starts.flatMap((start, i) => readRow(leaves.slice(start.index, starts[i + 1]?.index), starts[i + 1], name, meter));
+  meter.end();
+  for (const row of rows) row.width = meter.widths[row.line];
+  return rows;
+}
+
+// Measures what is from one wrap to the next. Returns a row, or nothing if it is not one.
+function readRow([start, ...rest]: Boundary[], next: Boundary | undefined, name: string, meter: LineMeter): Row[] {
+  const { owner } = start;
+  writeBoundary(start, owner.settings, meter);
+  const { line } = meter;
+  writeBoundaryText(start, meter);
+  const rows: Row[] = [];
+  for (const boundary of rest) {
+    writeBoundary(boundary, owner.settings, meter);
+    if (isCellOf(owner, boundary, name)) rows.push({ owner, line, width: 0, boundary, column: meter.width });
+    writeBoundaryText(boundary, meter);
+  }
+  const staysInside = meter.line === line && (!next || next.owner === owner);
+  return staysInside && rows.length === 1 ? rows : [];
+}
+
+function isCellOf(owner: LaidOutBlock, boundary: Boundary, name: string): boolean {
+  if (boundary.style.alignTo !== name || hasComments(boundary)) return false;
+  let block: LaidOutBlock | null = boundary.owner;
+  while (block && !block.style.columns?.[name]) block = block.parent;
+  return block === owner;
+}
+
+function padRun(run: Row[], name: string, width: number) {
+  const { maxPadding = Infinity } = run[0].owner.style.columns![name];
+  const columns = run.map(row => row.column);
+  const narrowest = columns.reduce((a, b) => Math.min(a, b));
+  const widest = columns.reduce((a, b) => b - narrowest <= maxPadding ? Math.max(a, b) : a, narrowest);
+  for (const { boundary, column, width: rowWidth } of run) {
+    const padding = widest - column;
+    if (padding > 0 && rowWidth + padding <= width) boundary.space += ' '.repeat(padding);
   }
 }
 
@@ -990,6 +1086,32 @@ class Fitter implements Sink {
   }
 }
 
+// Measures each line as the Fitter does.
+class LineMeter implements Sink {
+  done = false;
+  line = 0;
+  width: number; // of the line so far
+  widths: number[] = []; // of the lines before it
+  private settings: Settings;
+
+  constructor(settings: Settings) {
+    this.settings = settings;
+    this.width = indentWidth(0, settings);
+  }
+
+  newline(indent: Indent) {
+    this.end();
+    this.line++;
+    this.width = indent === -1 ? 0 : indentWidth(indent, this.settings);
+  }
+
+  text(text: string) { this.width += text.length; }
+  lineComment() {}
+  candidate() {}
+  alignment() {}
+  end() { this.widths.push(this.width); }
+}
+
 // Whether to wrap the boundary only if there is nothing else to wrap.
 function isLastResort(boundary: Boundary, width: number): boolean {
   return boundary.style.wrap === 'ifNothingElse' || (boundary.style.onlyIfNextFits && !nextFits(boundary, width));
@@ -1045,12 +1167,17 @@ function lineIndent(boundary: Boundary): Indent {
 // Writes out the text and the boundaries, from the given leaf on.
 function write(leaves: Boundary[], start: number, settings: Settings, sink: Sink) {
   for (let index = start; index < leaves.length && !sink.done; index++) {
-    const boundary = leaves[index];
-    const comments = boundary.next.commentsBefore;
-    if (comments?.length) writeWithComments(boundary, comments, settings, sink);
-    else writeWithoutComments(boundary, settings, sink);
+    writeBoundary(leaves[index], settings, sink);
+    writeBoundaryText(leaves[index], sink);
   }
   sink.end?.();
+}
+
+// Everything up to the text after the boundary.
+function writeBoundary(boundary: Boundary, settings: Settings, sink: Sink) {
+  const comments = boundary.next.commentsBefore;
+  if (comments?.length) writeWithComments(boundary, comments, settings, sink);
+  else writeWithoutComments(boundary, settings, sink);
 }
 
 // The usual case, kept fast.
@@ -1061,26 +1188,24 @@ function writeWithoutComments(boundary: Boundary, settings: Settings, sink: Sink
     if (isCandidate(boundary)) sink.candidate(boundary);
     if (boundary.index > 0) sink.text(isEndOfInput(boundary) ? '' : boundary.space);
   }
-  writeBoundaryText(boundary, sink);
 }
 
 function writeWithComments(boundary: Boundary, comments: Comment[], settings: Settings, sink: Sink) {
   const last = comments.length;
   const newlines = newlinePositions(boundary, comments);
   const candidate = isCandidate(boundary) ? optionalPosition(boundary, comments) : -1;
-  const writeBoundary = (i: number, piece: Comment | Token, indent: Indent) => {
+  const writePosition = (i: number, piece: Comment | Token, indent: Indent) => {
     if (i === candidate) sink.candidate(boundary);
     if (newlines.includes(i)) writeNewlines(boundary, piece, i === newlines[0], indent, settings, sink);
     else if (boundary.index > 0 || i > 0) sink.text(spacing(boundary, comments, i));
   };
   comments.forEach((comment, i) => {
     const indent = comment.sourceIndent ?? boundary.owner.innerIndent;
-    writeBoundary(i, comment, indent);
+    writePosition(i, comment, indent);
     if (comment.toEndOfLine) sink.lineComment(comment.text);
     else writeText(comment.text, comment.alignLines ? indent : -1, sink);
   });
-  writeBoundary(last, boundary.next, lineIndent(boundary));
-  writeBoundaryText(boundary, sink);
+  writePosition(last, boundary.next, lineIndent(boundary));
 }
 
 function writeBoundaryText({ text, alignments }: Boundary, sink: Sink) {

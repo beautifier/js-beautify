@@ -57,6 +57,7 @@ function randomSettings({ random, pick }: Random): Settings {
   const style = (beforeSeparator: Space): BlockStyle => ({
     indentMode: pick(['nested', 'shared', 'merged', 'aligned']),
     beforeOverrides: random() < 0.05, wrappedBubbles: random() < 0.1, alwaysIndent: random() < 0.1, minItems: pick([0, 3]),
+    columns: random() < 0.5 ? { value: { maxPadding: pick([undefined, 2]) } } : undefined, alignTo: random() < 0.2 ? { [pick(['beforeSeparator', 'afterSeparator', 'afterOpen', 'beforeClose'])]: 'value' } : undefined,
     ...byProperty({
       before: random() < 0.1 ? boundary('always') : undefined, after: random() < 0.1 ? boundary('always') : undefined,
       afterOpen: boundary('never'), beforeSeparator: boundary(beforeSeparator), afterSeparator: boundary('always'), beforeClose: boundary('never'), between: boundary('fromToken'),
@@ -68,6 +69,7 @@ function randomSettings({ random, pick }: Random): Settings {
     styles: {
       root: byProperty({ between: boundary('always'), beforeClose: boundary('never') }),
       call: style('never'), object: style('never'), array: style('never'), binary: style('always'), chain: style('never'),
+      item: { separators: { colon: { alignTo: { [pick(['before', 'after'])]: pick(['value', 'none']) } } } },
     },
   };
 }
@@ -100,5 +102,21 @@ test('formatting twice gives the same result as once', () => {
     if (keepIndent) settings.width = Infinity;
     const once = layout(parse(source, keepIndent), settings).toString();
     assert.equal(layout(parse(once, keepIndent), settings).toString(), once, `seed ${seed}`);
+  }
+});
+
+test('columns change nothing but spaces within lines, and make no line too long', () => {
+  for (let seed = 0; seed < runs; seed++) {
+    const random = generator(seed);
+    const source = randomSource(random);
+    const settings = randomSettings(random);
+    const styles = Object.fromEntries(Object.entries(settings.styles).map(([kind, style]) => [kind, { ...style, columns: undefined }]));
+    const [aligned, plain] = [settings, { ...settings, styles }].map(s => layout(parse(source), s).toString().split('\n'));
+    assert.equal(aligned.length, plain.length, `seed ${seed}`);
+    aligned.forEach((line, i) => {
+      assert.equal(line.search(/\S/), plain[i].search(/\S/), `seed ${seed}`);
+      assert.equal(line.replace(/ /g, ''), plain[i].replace(/ /g, ''), `seed ${seed}`);
+      if (line !== plain[i]) assert.ok(line.replace(/ ?\/\/.*/, '').length <= settings.width, `seed ${seed}`);
+    });
   }
 });

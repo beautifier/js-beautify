@@ -9,6 +9,7 @@ output, and a test checks them.
 | [Boundary rules](boundary-rules.md) | `wrap`, `wrapFollows` and `space` |
 | [Separators and closers](separators-and-closers.md) | comma last and first, operators, method chains, where `)` goes |
 | [Indents](indents.md) | `nested`, `shared`, `merged`, `alwaysIndent`, `indentWrapped` |
+| [Columns](columns.md) | `columns`, `alignTo` and `maxPadding` |
 | [Newlines from the source](newlines.md) | `preserveNewlines`, `maxBlankLines`, `blankLines` |
 | [Comments](comments.md) | what settings do, and do not do, to comments |
 | [Rules in the tree](tree-rules.md) | `forbid` and `require`, which beat settings, and `avoid` and `prefer`, which do not |
