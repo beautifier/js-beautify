@@ -686,6 +686,15 @@ Beautifier.prototype.handle_comma = function(token) {
   }
 };
 
+// True for the "+" in the LESS merge features "property+: value" and "property+_: value"
+Beautifier.prototype.is_merge_operator = function(token) {
+  var next = token.next;
+  if (next.text === '_' && !next.full_whitespace_before) {
+    next = next.next;
+  }
+  return token.text === '+' && next.type === TOKEN.COLON && !next.block_ahead;
+};
+
 Beautifier.prototype.handle_operator = function(token) {
   var next = this._tokens.peek();
   if (this._parenLevel > 0 && (token.text === '>' || token.text === '<') &&
@@ -704,7 +713,7 @@ Beautifier.prototype.handle_operator = function(token) {
     // handle combinator spacing
     // QUIRK: ">" may also be a comparison, so "$a > 2" becomes "$a >2" without
     // space_around_combinator
-    if (this._options.space_around_combinator) {
+    if (this._options.space_around_combinator && !this.is_merge_operator(token)) {
       this._output.space_before_token = true;
       this.print_token(token);
       this._output.space_before_token = true;

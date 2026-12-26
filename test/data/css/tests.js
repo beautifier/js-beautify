@@ -285,6 +285,26 @@ exports.test_data = {
           unchanged: 'a >= b {}'
         },
         { unchanged: 'a>=b {}' },
+        {
+          comment: 'LESS merge features are not combinators',
+          input: 'a{transition+:color 1s;transform+_:scale(2)}',
+          output: [
+            'a {',
+            '    transition+: color 1s;',
+            '    transform+_: scale(2)',
+            '}'
+          ]
+        },
+        {
+          input: 'a{b+:hover{color:red}}',
+          output: [
+            'a {',
+            '    b{{space}}+{{space}}:hover {',
+            '        color: red',
+            '    }',
+            '}'
+          ]
+        },
         { unchanged: '@if $a >= 2 {}' },
         { unchanged: '@if $a>=2 {}' },
         { unchanged: '@else if $a >= 2 {}' },
