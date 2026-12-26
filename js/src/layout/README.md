@@ -314,7 +314,8 @@ Checked against each project's docs or source in December 2026.
 ## To do: columns
 
 `indentMode: aligned` covers the simplest case: the lines of a block start at one column,
-set by its first item. The rest is not built.
+set by its first item. The rest is not built. [A design](../../../docs/layout/columns-design.md)
+compares the choices, and what other tools do.
 
 A block can define named columns, and any block or token inside it, at any depth,
 can align to one. Two kinds are needed:
@@ -331,9 +332,8 @@ foo(alpha,          a = {
                     };
 ```
 
-To work out: padding uses up width, so it affects which boundaries wrap, and a wrap
-can move a column. Widest-row columns also need a limit, so that one long row
-does not push every other row far to the right.
+The design covers the second kind. It adds the padding after the wraps are decided, and
+leaves a very wide row out of its column.
 
 ## Several languages in one file
 
