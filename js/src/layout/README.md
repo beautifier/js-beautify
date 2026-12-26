@@ -384,9 +384,8 @@ outer one, like any other comments.
 Their tags have to be allowed between any two tokens of the other languages, and
 inside one, as in `class="a {{b}}"`. [The design](../../../docs/layout/templating-design.md)
 makes a tag a token, and a section that nests a block. The HTML trial does that for
-Handlebars and Django. It also does it for sections that cross elements, as above, if each
-branch has the start or the end of one element, or nothing. Other crossing sections are not
-built.
+Handlebars and Django. It also does it for sections that cross elements, as above, if it is
+clear which elements each section starts and ends.
 
 **Needed in this engine later:** settings for each language where they are now
 shared by the whole tree (`width`, `maxBlankLines`, `wrapOrder`), and block kinds

@@ -1,9 +1,8 @@
 # Templating tags in the layout engine
 
 A design, tested with throwaway prototypes. Three parts of [the plan](#plan) are built, in
-the HTML trial only, for Handlebars and Django: sections that nest,
-[optional wrappers](#optional-wrappers), and sections with one tag of an element in every
-branch. Nothing else is.
+the HTML trial only, for Handlebars and Django: sections that nest, sections that cross
+elements, and a setting for [optional wrappers](#optional-wrappers). Nothing else is.
 [The layout notes](../../js/src/layout/README.md) explain boundary, wrap point, wrap and block.
 
 ## Recommendation
@@ -91,12 +90,18 @@ How the HTML parser finds frames:
    branches that each open a `<div>` open *one* element. A missing `else` does nothing.
 4. An element whose closing tag may be left out, such as `<li>`, ends with its branch.
 
-The HTML trial builds frames with one body: each branch of an edge has one tag of the
-element, or none. Two edges fit if they have the same names in the same order, so `<a>` or
-`<span>` can start an element that `</a>` or `</span>` ends. If every branch has the same tag,
-the section fits a plain tag too. Where a tag may end an element or not, the elements it may
-end, and those inside them, get no frame. The body also ends with an empty token, which
-lines up the last edge with the first.
+The HTML trial builds these frames. It is stricter in step 3, and does not need step 4:
+
+- Two edges fit if they have the same names in the same order, so `<a>` or `<span>` can
+  start an element that `</a>` or `</span>` ends. If every branch has the same tag, the
+  section fits a plain tag too.
+- If branches have the same number of tags, each of those is an element with an end of its
+  own. If not, as in H15, they count as one.
+- A section that starts what it ends, as in H4, may also do nothing.
+- Where a tag may end an element or not, the elements it may end, and those inside them, get
+  no frame.
+
+A body also ends with an empty token, which lines up the next edge with the first.
 
 **JavaScript and CSS** do not get frames. A section stays ordinary tokens if its two tags
 are in different blocks, as today. If a section has several branches, and one of them has
@@ -338,8 +343,7 @@ The first section was on one line in 314 of them (87%). The searches were for `<
 wrapper, the page has no block element there to hide a new space. The same goes for other
 frames, on a side where a branch has text between the tag and the edge of the section.
 
-**Not covered**, and laid out as before: a wrapper with two elements in one section, or with
-its end tag outside a section.
+**Not covered**, and laid out as before: a wrapper with its end tag outside a section.
 
 ## Wraps and spaces
 
@@ -444,9 +448,7 @@ style, since the CSS beautifier has no support for tags at all.
 1. **Sections that nest, in the HTML trial.** Built. The tag reader for Handlebars and Django,
    and the helper. Crossing sections stay as they were. Useful alone: 630 of the 646 real
    templates need nothing more.
-2. **Frames in HTML,** with random tests for lost text and changed whitespace. Optional
-   wrappers of one element, and branches that each open or close one, are built. Still to do:
-   several elements in one section, and sections that close one element and open the next.
+2. **Frames in HTML,** with random tests for lost text and changed whitespace. Built.
 3. **JavaScript:** statements, properties and items; then kept source. Fix the runs that
    were not stable first.
 4. **CSS:** tags in the tokenizer, not placeholders.
