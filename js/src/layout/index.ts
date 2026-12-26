@@ -380,8 +380,7 @@ export class LaidOutBlock {
       this.indent = 0;
       boundaryBefore = this.startBoundary(firstToken(block));
     }
-    const boundaryStyles = this.features.boundaryStyles.get(block.kind) ?? unstyledBlock;
-    this.boundaryStyles = boundaryStyles.withFewItems && hasFewItems(block, this.style) ? boundaryStyles.withFewItems : boundaryStyles;
+    this.boundaryStyles = boundaryStylesFor(block, this.style, this.features);
     this.isIndented = this.style.alwaysIndent ?? false;
     this.leaves = leaves;
     this.firstLeaf = boundaryBefore ? leaves.length : leaves.length - 1;
@@ -652,6 +651,11 @@ export class LaidOutBlock {
     return !token.commentsBefore?.length && hasNewline(token) &&
       neverWraps(this.boundaryStyle(previous, previousRole, next, nextRole));
   }
+}
+
+function boundaryStylesFor(block: Block, style: BlockStyle, features: Features): BoundaryStyles {
+  const styles = features.boundaryStyles.get(block.kind) ?? unstyledBlock;
+  return styles.withFewItems && hasFewItems(block, style) ? styles.withFewItems : styles;
 }
 
 function hasFewItems({ children }: Block, { minItems = 0 }: BlockStyle): boolean {
