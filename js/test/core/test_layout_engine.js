@@ -396,6 +396,60 @@ describe('layout engine', function() {
     check('test("a", function() { b(); });', 'test("a", function()\n{\n    b();\n});', { brace_style: 'expand' });
   });
 
+  describe('align_columns', () => {
+    const values = { align_columns: 'values' };
+    const object = (...lines) => ['x = {', ...lines.map(line => '    ' + line), '}'].join('\n');
+
+    it('lines up the values of an object', () => {
+      check('x = {a: 1, port: b, "c-d": [1, 2], [e]: f(1)}', object('a:     1,', 'port:  b,', '"c-d": [1, 2],', '[e]:   f(1)'), values);
+      check_twice(object('a: -1,', 'bc: d ? e : f, // g', 'h: {},', 'i: "j:k"'), object('a:  -1,', 'bc: d ? e : f, // g', 'h:  {},', 'i:  "j:k"'), values);
+    });
+
+    it('is off by default', () => {
+      check('x = {a: 1, port: 2}', object('a: 1,', 'port: 2'));
+      check('x = {a: 1, port: 2}', object('a: 1,', 'port: 2'), { align_columns: 'none' });
+    });
+
+    it('starts again after a function, a method or a shorthand', () => {
+      const lines = ['a:   1,', 'bcd: 2,', 'longer: function() {', '    e();', '},', 'f:  3,', 'gh: 4,', 'i,', 'j() {},', 'k:   5,', 'lmn: 6'];
+      check_twice(object(...lines), object(...lines), values);
+    });
+
+    it('gives an object inside another its own column', () => {
+      const lines = ['a: {', '    b:   1,', '    cde: 2', '},', 'f:   3,', 'ghi: 4'];
+      check_twice(object(...lines), object(...lines), values);
+    });
+
+    it('works with braces that stay on one line', () => {
+      const options = { brace_style: 'collapse,preserve-inline', ...values };
+      check_twice(object('a: { b: 1, cde: 2 },', 'fgh: { i: 3 }'), object('a:   { b: 1, cde: 2 },', 'fgh: { i: 3 }'), options);
+      check('f({ a: 1, bcd: { e: 2 } })', 'f({ a: 1, bcd: { e: 2 } })', options);
+    });
+
+    it('works with other styles of braces and commas', () => {
+      check_twice(object('a: 1', ', bcd: 2', ', e: 3'), object('a:     1', ', bcd: 2', ', e:   3'), { comma_first: true, ...values });
+      check_twice(object('a: 1,', 'bcd: 2,', 'e:', '{', '    f: 3', '}'), object('a:   1,', 'bcd: 2,', 'e:', '{', '    f: 3', '}'), { brace_style: 'expand', ...values });
+      check('x = {a: 1, bcd: 2}', 'x = {\n\ta:   1,\n\tbcd: 2\n}', { indent_with_tabs: true, ...values });
+    });
+
+    it('leaves out a very long name, and a line that would be too long', () => {
+      const name = 'a'.repeat(18);
+      check(`x = {b: 1, ${name}: 2, cd: 3}`, object('b:  1,', `${name}: 2,`, 'cd: 3'), values);
+      check(`x = {b: 1, ${name.slice(1)}: 2, cd: 3}`, object('b:                 1,', `${name.slice(1)}: 2,`, 'cd:                3'), values);
+      check('x = {b: "12345", cde: 1}', object('b: "12345",', 'cde: 1'), { wrap_line_length: 16, ...values });
+      check('x = {b: "12345", cde: 1}', object('b:   "12345",', 'cde: 1'), { wrap_line_length: 17, ...values });
+    });
+
+    it('does not touch other colons', () => {
+      const source = 'switch (a) {\n    case 1:\n        b;\n    case 234:\n        c;\n}\nd: e;\nfgh: i;';
+      check_twice(source, source, values);
+    });
+
+    it('rejects other values', () => {
+      assert.throws(() => js('a', { layout_engine: true, align_columns: 'all' }), /align_columns/);
+    });
+  });
+
   describe('code nested 10,000 levels deep', () => {
     const depth = 10000;
     const nest = (open, inner, close) => open.repeat(depth) + inner + close.repeat(depth);

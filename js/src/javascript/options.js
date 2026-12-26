@@ -77,6 +77,9 @@ function Options(options) {
   this.comma_first = this._get_boolean('comma_first');
   this.operator_position = this._get_selection('operator_position', validPositionValues);
 
+  // Only the layout engine has this one.
+  this.align_values = this._get_selection_list('align_columns', ['none', 'values']).indexOf('values') !== -1;
+
   // For testing of beautify preserve:start directive
   this.test_output_raw = this._get_boolean('test_output_raw');
 

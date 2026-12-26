@@ -67,6 +67,17 @@ test('CSS is split as in js-beautify', () => {
   assert.equal(format('a[b |= "c"][d $="e"]{}', {}), 'a[b|="c"][d$="e"] {}');
 });
 
+test('CSS values line up with align_columns', () => {
+  const lines = (...rows: string[]) => ['a {', ...rows.map(row => '    ' + row), '}'].join('\n');
+  const source = 'a{color:red;--b:1px 2px;margin:0;b{c:d;width:1px}top:0;left:0}';
+  const nested = ['', 'b {', '    c:     d;', '    width: 1px', '}', ''];
+  const expected = lines('color:  red;', '--b:    1px 2px;', 'margin: 0;', ...nested, 'top:  0;', 'left: 0');
+  assert.equal(format(source, { align_columns: 'values' }).replace(/ +$/gm, ''), expected.replace(/ +$/gm, ''));
+  assert.equal(format(format(source, { align_columns: 'values' }), { align_columns: 'values' }), format(source, { align_columns: 'values' }));
+  assert.equal(format('a{b:c;de:f}', {}), lines('b: c;', 'de: f'));
+  assert.equal(format('$a:1;$bcd:2;', { align_columns: 'values' }), '$a:   1;\n$bcd: 2;');
+});
+
 test('broken CSS does not stop the trial', () => {
   assert.doesNotThrow(() => format('(~$x):[$x~=@{', {}));
   assert.doesNotThrow(() => format('(@media grid:["t"/{){url(@y', {}));

@@ -103,6 +103,8 @@ For a kind of block, besides its boundaries:
   js-beautify does this inside `if (...)`, to set that code apart from the body
 - `minItems`: with fewer items, `always` acts as `ifTooLong` at the boundaries that the
   block owns. The items are what is between its separators, or each child if it has none
+- `columns`: by name, for `alignTo` at boundaries in this block or inside it. `maxPadding`
+  limits the spaces that a row can get: see [Columns](#columns)
 - `beforeOverrides`, `wrappedBubbles` and `separators`: see below
 
 A setting with an unknown name or value is an error, which names it:
@@ -143,7 +145,7 @@ The boundaries are `afterOpen`, `beforeSeparator`, `afterSeparator`, `beforeClos
 | `indentWrapped` | `always`, `never`, `ifIndented` | `always` |
 
 `countsAsWrap` (default `true`) and `onlyIfNextFits` (default `false`) are `true` or
-`false`. `blankLines` is a number.
+`false`. `blankLines` is a number. `alignTo` is the name of a column.
 
 A boundary that a property leaves out has the default, and so does everything in a block
 kind with no style at all.
@@ -259,7 +261,7 @@ Once settings are applied, most boundaries can never wrap. The engine joins the 
 across those, and keeps a record (`Boundary`) only for the rest: about 44% of boundaries in js-beautify's
 benchmark files at width 80, and 8-13% with no width limit. A boundary is joined if the tree forbids a
 wrap, or `wrap` is `never` (or there is no width limit) and `wrapFollows` is `nothing`,
-nothing such as `require` or `preserveNewlines` forces one, and there are no comments. This depends on the
+nothing such as `require` or `preserveNewlines` forces one, and there are no comments and no `alignTo`. This depends on the
 settings, so joined text cannot be reused with different ones.
 
 Ideas for later:
@@ -311,29 +313,33 @@ Checked against each project's docs or source in December 2026.
   a block that never wraps adds nothing. Lines store no indent of their own.
 - Tokens and blocks carry properties saying how they may be laid out.
 
-## To do: columns
+## Columns
 
-`indentMode: aligned` covers the simplest case: the lines of a block start at one column,
-set by its first item. The rest is not built. [A design](../../../docs/layout/columns-design.md)
-compares the choices, and what other tools do.
-
-A block can define named columns, and any block or token inside it, at any depth,
-can align to one. Two kinds are needed:
-
-- **Set by position:** the column is wherever a given token lands. `aligned` does this
-  for the first item only.
-- **Set by the widest row:** the column is far enough right for every row that
-  uses it. Values after `:` in an object, or trailing comments.
+`columns` on a block defines columns by name. `alignTo` at a boundary lines up what follows
+it with the same place in the lines above and below:
 
 ```js
-foo(alpha,          a = {
-    beta,               b:      1, // one
-    gamma);             longer: 2, // two
-                    };
+{
+    host:    'localhost',
+    port:    8080,
+    retries: 3
+}
 ```
 
-The design covers the second kind. It adds the padding after the wraps are decided, and
-leaves a very wide row out of its column.
+- The column is that of the nearest block around the boundary that has one of that name.
+- A **row** is a line that starts in that block and holds one boundary for the column. If it
+  goes on to another line, it is not a row.
+- A **run** is rows on lines next to each other. The widest row in a run sets the place.
+- A row is left out if it is wider than the narrowest by more than `maxPadding`, or if the
+  padding would make it too long.
+
+Padding is added after all wraps are decided, so it cannot cause one. `indentMode: aligned` is
+something else: there, the first item of a block sets where its lines start.
+
+JavaScript objects use this with `align_columns: values`, and so does the CSS trial. The
+option does nothing without `layout_engine`. [The design](../../../docs/layout/columns-design.md)
+compares the choices, and has what is not built: `ifAligned`, comments at the ends of
+lines, `=` and tables.
 
 ## Several languages in one file
 

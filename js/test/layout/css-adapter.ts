@@ -184,6 +184,7 @@ const supported = new Set([
   'indent_size', 'selector_separator_newline', 'newline_between_rules', 'preserve_newlines', 'max_preserve_newlines',
   'space_around_combinator', 'space_around_selector_separator', 'brace_style', 'end_with_newline', 'selector_separator',
   'keep_array_indentation', // only affects JavaScript
+  'align_columns',
 ]);
 
 export function cssSettingsFor(options: JsbOptions): Settings | undefined {
@@ -202,6 +203,9 @@ export function cssSettingsFor(options: JsbOptions): Settings | undefined {
     preserveNewlines: { afterSeparator: 'always' },
     separators: { combinator: { space: { before: combinator, after: combinator } } },
   };
+  const align = options.align_columns === 'values';
+  const columns = align ? { value: { maxPadding: 16 } } : {};
+  const declaration = align ? { ...run, separators: { ...run.separators, colon: { alignTo: { after: 'value' }, space: { after: 'always' }, preserveNewlines: { after: 'always' } } } } as BlockStyle : run;
   return {
     width: Infinity,
     indent: Number(options.indent_size ?? 4),
@@ -209,6 +213,7 @@ export function cssSettingsFor(options: JsbOptions): Settings | undefined {
     wrapOrder: 'lastFit',
     styles: {
       root: {
+        columns,
         wrap: { between: 'always', beforeClose: options.end_with_newline ? 'always' : 'never' },
         preserveNewlines: { between: 'always', beforeClose: 'always' },
       },
@@ -219,6 +224,7 @@ export function cssSettingsFor(options: JsbOptions): Settings | undefined {
       },
       conditionalRule: { wrap: { after: 'always' }, preserveNewlines: { after: 'always' }, blankLines: { after: blankLines } },
       block: {
+        columns,
         wrap: { before: options.brace_style === 'expand' ? 'always' : 'never', afterOpen: 'always', between: 'always', beforeClose: 'always' },
         space: { before: 'always' },
         preserveNewlines: { afterOpen: 'always', between: 'always', beforeClose: 'always' },
@@ -226,8 +232,8 @@ export function cssSettingsFor(options: JsbOptions): Settings | undefined {
       },
       selectors: { ...run, wrap: { afterSeparator: separatorNewline }, indentWrapped: { afterSeparator: 'never' } },
       atPrelude: run,
-      declaration: run,
-      gridDeclaration: { ...run, preserveNewlines: { afterSeparator: 'always', between: 'always' } },
+      declaration,
+      gridDeclaration: { ...declaration, preserveNewlines: { afterSeparator: 'always', between: 'always' } },
       parens: run,
       map: separatorNewline === 'always' ? {
         wrap: { afterOpen: 'always', afterSeparator: 'always', beforeClose: 'always' },

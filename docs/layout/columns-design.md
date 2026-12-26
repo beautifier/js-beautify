@@ -1,6 +1,7 @@
 # Columns in the layout engine
 
-A design. Nothing here is built, and I wrote the examples by hand.
+A design. Step 1 of [the plan](#plan) is built: values in JavaScript objects and in the CSS
+trial. I wrote the examples here by hand. [Others](examples/columns.md) come from the engine.
 [The layout notes](../../js/src/layout/README.md) explain boundary, wrap and block.
 
 A column lines up part of several lines. Each of those lines is a *row*:
@@ -223,15 +224,9 @@ The object defines the column. The `:` of each property aligns what follows it:
     "object": {
       "columns": {
         "value": {
-          "align": "always",
           "maxPadding": 16
-        },
-        "comment": {
-          "align": "ifAligned",
-          "maxPadding": 24
         }
-      },
-      "trailingComments": "comment"
+      }
     },
     "property": {
       "separators": {
@@ -246,14 +241,18 @@ The object defines the column. The `:` of each property aligns what follows it:
 }
 ```
 
-- `columns`: on a block. Its names are up to the language. `align` is `never`, `always` or `ifAligned`.
+- `columns`: on a block. Its names are up to the language.
 - `alignTo`: for a boundary, like `wrap` and `space`. It names a column of the nearest block
   around it that has one of that name. So an object inside an object has its own columns, and a
   boundary can be any depth inside a row.
-- `trailingComments`: the column for comments at the ends of the block's lines. A comment is
-  not a boundary, so `alignTo` cannot name it.
 
 `alignTo` with a name that no block defines does nothing.
+
+Not built yet:
+
+- `align` on a column: `always` or `ifAligned`.
+- `trailingComments` on a block: the column for comments at the ends of its lines. A comment is
+  not a boundary, so `alignTo` cannot name it.
 
 For `=`, the block that holds the statements defines the column, and the `assign` separator
 has `"alignTo": { "before": "assign" }`. In CSS, the rule defines it for its declarations.
@@ -279,7 +278,8 @@ will not line up on screen. perltidy has an option for that. I would leave it ou
 
 ## Plan
 
-1. **Values in JavaScript objects and CSS rules,** `always` only, with the limit and the width.
+1. **Values in JavaScript objects and CSS rules,** `always` only, with the limit and the width. Built.
+   CSS is only in the trial, since js-beautify does not use the engine for CSS.
 2. **`ifAligned`,** which needs the spaces from the source.
 3. **Comments at the ends of lines.**
 4. **`=` in assignments.** The groups are less clear: does `var a = 1` line up with `b.c = 2`?
@@ -294,7 +294,7 @@ run, and the sample files with columns off, which must not change.
 
 ## Decisions
 
-Open:
+Step 1 follows the proposals below. `ifAligned` is not built, and still open.
 
 | Question | Proposal |
 |----------|----------|

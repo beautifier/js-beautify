@@ -88,6 +88,9 @@ function create_list_styles(options, separators) {
   };
 }
 
+// A name that needs more padding than this gets none, and the others line up without it.
+const max_padding = 16;
+
 function create_brace_styles(options) {
   const preserve = always_if(options.preserve_newlines);
   const comma_boundary = comma_boundary_of(options);
@@ -106,6 +109,8 @@ function create_brace_styles(options) {
     indentWrapped: { before: 'ifIndented' },
     countsAsWrap: { before: false }
   };
+  // On one line or not, each object has its own column.
+  const columns = options.align_values ? { value: { maxPadding: max_padding } } : {};
   const inline = {
     wrap: { afterOpen: 'ifNothingElse' },
     wrapFollows: { afterOpen: 'branch', between: 'branch', beforeClose: 'branch' },
@@ -117,6 +122,7 @@ function create_brace_styles(options) {
     switchBlock: options.jslint_happy ? { ...block, indent: 0 } : block,
     object: {
       ...block,
+      columns,
       wrap: { ...block.wrap, ...for_boundary(comma_boundary, 'always') },
       space: { before: 'always', afterSeparator: 'always' },
       preserveNewlines: { ...block.preserveNewlines, ...for_boundary(comma_boundary, preserve) }
@@ -124,6 +130,7 @@ function create_brace_styles(options) {
     inlineBlock: inline,
     inlineObject: {
       ...inline,
+      columns,
       wrapFollows: { ...inline.wrapFollows, afterSeparator: 'branch' },
       space: { ...inline.space, afterSeparator: 'always' }
     }
@@ -149,7 +156,7 @@ function create_statement_styles(options, separators) {
     case: lines,
     caseWithBlock: { ...lines, indent: 0 },
     caseLabel: code,
-    property: code,
+    property: options.align_values ? { separators: { ...separators, colon: { alignTo: { after: 'value' } } } } : code,
     item: { ...code, indentMode: 'merged', wrappedBubbles: true },
     bodyStatement: { ...code, indentMode: 'merged' },
     clause: { wrap: { between: 'ifTooLong' }, preserveNewlines: { between: preserve } },
