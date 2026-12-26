@@ -587,7 +587,17 @@ class Tokenizer(BaseTokenizer):
             (
                 previous_token.type == TOKEN.RESERVED
                 and previous_token.text
-                in {"return", "case", "throw", "else", "do", "typeof", "yield"}
+                in {
+                    "return",
+                    "case",
+                    "throw",
+                    "else",
+                    "do",
+                    "typeof",
+                    "yield",
+                    "break",
+                    "continue",
+                }
             )
             or (
                 previous_token.type == TOKEN.END_EXPR

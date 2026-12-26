@@ -203,6 +203,82 @@ exports.test_data = {
         unchanged: 'for (; ~x; ~y) {}'
       }]
     }, {
+      name: "Preserve line breaks after return, break, continue and yield",
+      description: "A line break after these keywords ends the statement",
+      matrix: [{
+        options: [{ name: "preserve_newlines", value: "true" }]
+      }, {
+        options: [{ name: "preserve_newlines", value: "false" }]
+      }],
+      tests: [{
+        input: 'function f() { return\n[1, 2].forEach(g) }',
+        output: 'function f() {\n    return\n    [1, 2].forEach(g)\n}'
+      }, {
+        input: 'function f() { if (a) return\n(b || c)() }',
+        output: 'function f() {\n    if (a) return\n    (b || c)()\n}'
+      }, {
+        unchanged: 'if (a) return\n[b]\nelse return\n(c)'
+      }, {
+        input: 'return\n{ a: 1 }',
+        output: 'return\n{\n    a: 1\n}'
+      }, {
+        unchanged: 'return\n`a`'
+      }, {
+        unchanged: 'return\n"a"'
+      }, {
+        unchanged: 'return\n/a/.test(b)'
+      }, {
+        unchanged: 'return\n-a'
+      }, {
+        unchanged: 'return\n+a'
+      }, {
+        unchanged: 'if (a) return\n-b'
+      }, {
+        unchanged: 'return\n--a'
+      }, {
+        input: 'return\n/* note */ [a]',
+        output: 'return\n/* note */\n[a]'
+      }, {
+        input: 'while (a) { break\n[b].c() }',
+        output: 'while (a) {\n    break\n    [b].c()\n}'
+      }, {
+        input: 'while (a) { continue\n(b)() }',
+        output: 'while (a) {\n    continue\n    (b)()\n}'
+      }, {
+        input: 'switch (a) {\ncase 1:\nbreak\n(b)\n}',
+        output: 'switch (a) {\n    case 1:\n        break\n        (b)\n}'
+      }, {
+        input: 'function* f() { yield\n[a]\nyield\n(b) }',
+        output: 'function* f() {\n    yield\n    [a]\n    yield\n    (b)\n}'
+      }, {
+        input: 'function* f() { yield\n-a }',
+        output: 'function* f() {\n    yield\n    -a\n}'
+      }, {
+        input: 'while (a) { break\n/b  c/.test(d) }',
+        output: 'while (a) {\n    break\n    /b  c/.test(d)\n}'
+      }, {
+        input: 'while (a) { continue\n/b  c/.test(d) }',
+        output: 'while (a) {\n    continue\n    /b  c/.test(d)\n}'
+      }, {
+        input: 'if (a) return\n[[b, c], [d, e]].f()',
+        output: 'if (a) return\n[\n    [b, c],\n    [d, e]\n].f()'
+      }, {
+        input: 'a = [yield\n, b]',
+        output: 'a = [yield, b]'
+      }, {
+        input: 'a = (yield\n)',
+        output: 'a = (yield)'
+      }, {
+        input: 'return {\na: 1 }',
+        output: 'return {\n    a: 1\n}'
+      }, {
+        unchanged: 'return [a]'
+      }, {
+        unchanged: 'return /* note */ [a]'
+      }, {
+        unchanged: 'yield [a]'
+      }]
+    }, {
       name: "Bitwise not inside arrays without preserved newlines",
       options: [{ name: "preserve_newlines", value: "false" }],
       tests: [{

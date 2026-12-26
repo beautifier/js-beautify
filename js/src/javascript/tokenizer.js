@@ -419,7 +419,7 @@ Tokenizer.prototype._allow_regexp_or_xml = function(previous_token) {
     this._is_postfix_increment(previous_token)) {
     return false;
   }
-  return (previous_token.type === TOKEN.RESERVED && in_array(previous_token.text, ['return', 'case', 'throw', 'else', 'do', 'typeof', 'yield'])) ||
+  return (previous_token.type === TOKEN.RESERVED && in_array(previous_token.text, ['return', 'case', 'throw', 'else', 'do', 'typeof', 'yield', 'break', 'continue'])) ||
     (previous_token.type === TOKEN.END_EXPR && previous_token.text === ')' &&
       previous_token.opened && previous_token.opened.previous.type === TOKEN.RESERVED && in_array(previous_token.opened.previous.text, ['if', 'while', 'for'])) ||
     (in_array(previous_token.type, [TOKEN.COMMENT, TOKEN.START_EXPR, TOKEN.START_BLOCK, TOKEN.START,

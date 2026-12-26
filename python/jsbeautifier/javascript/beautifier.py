@@ -504,7 +504,41 @@ class Beautifier:
             )
         )
 
+    def is_after_ended_statement(self, current_token):
+        # A line break after break, continue, return or yield ends the statement:
+        # return
+        # [a, b].forEach(c)
+        return (
+            reserved_array(
+                self._flags.last_token, ["break", "continue", "return", "yield"]
+            )
+            and has_newline_before(current_token)
+            and (
+                current_token.type
+                in [
+                    TOKEN.START_EXPR,
+                    TOKEN.START_BLOCK,
+                    TOKEN.STRING,
+                    TOKEN.START_TEMPLATE_STRING,
+                ]
+                or current_token.text in ["+", "-", "!", "~"]
+            )
+        )
+
+    def start_after_ended_statement(self, current_token):
+        if not self.is_after_ended_statement(current_token):
+            return False
+        last_token = self._flags.last_token
+        self.handle_whitespace_and_comments(current_token)
+        self.print_newline()
+        # print_newline can close the statement, whose parent has an older last_token
+        self._flags.last_token = last_token
+        return True
+
     def start_of_statement(self, current_token):
+        if self.start_after_ended_statement(current_token):
+            return True
+
         start = False
         start = start or (
             reserved_array(self._flags.last_token, ["var", "let", "const"])
@@ -777,7 +811,9 @@ class Beautifier:
             self._flags.do_while = False
 
     def handle_start_block(self, current_token):
-        self.handle_whitespace_and_comments(current_token)
+        after_ended_statement = self.start_after_ended_statement(current_token)
+        if not after_ended_statement:
+            self.handle_whitespace_and_comments(current_token)
 
         # Check if this is a BlockStatement that should be treated as a
         # ObjectLiteral
@@ -789,7 +825,7 @@ class Beautifier:
         ):
             self.set_mode(MODE.BlockStatement)
             self._flags.in_case_statement = True
-        elif self._flags.case_body:
+        elif self._flags.case_body or after_ended_statement:
             self.set_mode(MODE.BlockStatement)
         elif second_token is not None and (
             (
@@ -1449,6 +1485,7 @@ class Beautifier:
             in [TOKEN.START_BLOCK, TOKEN.START_EXPR, TOKEN.EQUALS, TOKEN.OPERATOR]
             or self._flags.last_token.text in Tokenizer.line_starters
             or self._flags.last_token.text == ","
+            or self.is_after_ended_statement(current_token)
         )
 
         # Remember prefix unary operators so that no line wrap is ever inserted
