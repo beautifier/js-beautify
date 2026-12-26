@@ -621,6 +621,32 @@ test_cli_check()
     cleanup
 }
 
+test_cli_encoding()
+{
+    CLI_SCRIPT=$1
+    echo Testing $CLI_SCRIPT with a system encoding other than UTF-8...
+
+    setup_temp
+    # the second byte of "Á" doesn't exist in cp1252
+    echo '/* Á é € 漢 */' > $TEST_TEMP/unicode.txt
+
+    # like a pipe or redirect on Windows
+    export PYTHONIOENCODING=cp1252
+
+    $CLI_SCRIPT --end-with-newline $TEST_TEMP/unicode.txt | diff $TEST_TEMP/unicode.txt - || {
+        echo "[$CLI_SCRIPT file] Stdout should be UTF-8."
+        cleanup 1
+    }
+
+    cat $TEST_TEMP/unicode.txt | $CLI_SCRIPT --end-with-newline - | diff $TEST_TEMP/unicode.txt - || {
+        echo "[$CLI_SCRIPT -] Stdin should be read as UTF-8 and stdout should be UTF-8."
+        cleanup 1
+    }
+
+    unset PYTHONIOENCODING
+    cleanup
+}
+
 test_cli_selector_separator()
 {
     CSS_CLI=$1
@@ -655,6 +681,9 @@ main() {
     test_cli_js_beautify "$SCRIPT_DIR/../../../tools/python-dev js-beautify"
 
     test_cli_check "$SCRIPT_DIR/../../../tools/python-dev js-beautify" "$SCRIPT_DIR/../../../tools/python-dev css-beautify"
+
+    test_cli_encoding "$SCRIPT_DIR/../../../tools/python-dev js-beautify"
+    test_cli_encoding "$SCRIPT_DIR/../../../tools/python-dev css-beautify"
 
     echo ----------------------------------------
     echo $0 - PASSED.
