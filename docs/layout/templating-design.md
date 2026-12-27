@@ -3,7 +3,8 @@
 A design, tested with throwaway prototypes. Part of [the plan](#plan) is built, for
 Handlebars and Django only. The HTML trial has sections that nest, sections that cross
 elements, and a setting for [optional wrappers](#optional-wrappers). JavaScript has
-[sections and kept source](#javascript-as-built). Nothing else is built.
+[sections and kept source](#javascript-as-built), and so does [the CSS trial](#css-as-built).
+Nothing else is built.
 [The layout notes](../../js/src/layout/README.md) explain boundary, wrap point, wrap and block.
 
 ## Recommendation
@@ -134,6 +135,21 @@ decides where each tag stands before the parser reads the code:
 Source is only kept if a section has several branches and its brackets match again before
 the end of what is around it. If not, its tags stay ordinary tokens.
 
+### CSS, as built
+
+The CSS trial works like JavaScript, with fewer cases. `js/test/layout/css-tags.ts` decides
+where each tag stands:
+
+- A section is a block if each branch ends with a `;` or a `}`, or if the section is the last
+  thing in its block. A newline does not end a declaration.
+- A section with rules in it gets blank lines around it, as a rule does.
+- A tag in a selector or a value keeps the spaces and newlines of the source. Spaces between
+  selectors have a meaning, so none are added or lost there.
+- A tag alone on its line, such as `{% include %}` or `{{ styles }}`, stays there.
+- Source is kept if each branch opens a block, up to where that block closes.
+- `#{{ id }}` is a `#` and a value, not the start of `#{`.
+- In strings and unquoted urls, tags are text. They can hold quotes and brackets of their own.
+
 ## Results
 
 Each input ran through the prototype and through js-beautify at `b72e7e27`, with
@@ -163,7 +179,7 @@ Each input ran through the prototype and through js-beautify at `b72e7e27`, with
 | J11 | `"a" + {% if b %} "b" + {% endif %} "c"` | poor | the lines of the source, indented |
 | C1, C2, C3 | CSS values, declarations, rules | **breaks the file** | right |
 | C4 | `@media {` and `}` in different sections | **breaks the file** | valid, crossed |
-| C5 | a section inside a selector list | **breaks the file** | valid, ugly |
+| C5 | a section inside a selector list | **breaks the file** | the spaces of the source |
 
 Real output:
 
@@ -330,6 +346,13 @@ formatted twice, for a reason that has nothing to do with tags. It lost no text 
 in 30,000 broken scripts. About 550 of those broken ones changed again, and about 290 of
 30,000 broken scripts with no tags.
 
+The CSS trial was checked with 10,000 random stylesheets with tags. All kept their text and
+were stable. Each was also rendered with every mix of its conditions, before and after. One
+differed, by a space after a `:`, because the script had written a tag that starts a comment.
+Of 20,000 broken stylesheets, none lost text and one was not stable, without tags. The 18
+styles with tags in the sample pages kept their text and were stable. The current beautifier
+adds spaces inside the tags of 16 of those.
+
 The prototypes use a small HTML reader of their own, the real JavaScript tokenizer and
 parser with a few changes, and the trial CSS adapter with placeholders.
 
@@ -405,15 +428,16 @@ a space. I expect it to matter only in inline text.
 **The engine: nothing.** `indentWrapped: 'never'`, `separators`, `wrappedBubbles`,
 `forbid` and empty tokens were enough.
 
-**Two helpers beside `nodes.js`.** `js/src/layout/frames.js` finds the frames in a list of
+**Three helpers beside `nodes.js`.** `js/src/layout/section_tokens.js` finds sections in a flat list
+of tokens, and where kept source ends, for JavaScript and CSS. `js/src/layout/frames.js` finds the frames in a list of
 tags, for any language with elements. `js/src/layout/sections.js`, about 75 lines, knows
 `open`, `middle` and `close`, and no language: `pair_tags(tags)` finds partners, and
 `group_sections(children, make_section)` folds siblings into blocks.
 
 **One tag reader, `js/src/core/template_reader.js`.** It finds where a tag ends, and
-`template_tags.js` beside it says what kind of tag that is. The tokenizers of HTML and
-JavaScript both ask it first, except inside strings. Each has a `layout_tokenizer.js`, which
-leaves the tokenizer of the current beautifier as it is.
+`template_tags.js` beside it says what kind of tag that is. The tokenizers of HTML,
+JavaScript and CSS ask it first, except inside strings. Each language has a
+`layout_tokenizer.js`, which leaves the tokenizer of the current beautifier as it is.
 
 **Tokenizers** return a tag as a token, and stop a word at a section tag. Today
 `{% if a %}x` is one word in HTML, and `{{#if a}}b` one name in JavaScript.
@@ -481,7 +505,7 @@ style, since the CSS beautifier has no support for tags at all.
    templates need nothing more.
 2. **Frames in HTML,** with random tests for lost text and changed whitespace. Built.
 3. **JavaScript:** statements, properties and items, and kept source. Built.
-4. **CSS:** tags in the tokenizer, not placeholders.
+4. **CSS, in the trial:** tags in the tokenizer, not placeholders. Built.
 5. **ERB, PHP, Smarty, Angular,** and the options. For ERB and PHP, first measure on real
    templates how often the rules misread a tag.
 
