@@ -1,8 +1,9 @@
 # Templating tags in the layout engine
 
-A design, tested with throwaway prototypes. Three parts of [the plan](#plan) are built, in
-the HTML trial only, for Handlebars and Django: sections that nest, sections that cross
-elements, and a setting for [optional wrappers](#optional-wrappers). Nothing else is.
+A design, tested with throwaway prototypes. Part of [the plan](#plan) is built, for
+Handlebars and Django only. The HTML trial has sections that nest, sections that cross
+elements, and a setting for [optional wrappers](#optional-wrappers). JavaScript has
+[sections and kept source](#javascript-as-built). Nothing else is built.
 [The layout notes](../../js/src/layout/README.md) explain boundary, wrap point, wrap and block.
 
 ## Recommendation
@@ -107,6 +108,32 @@ A body also ends with an empty token, which lines up the next edge with the firs
 are in different blocks, as today. If a section has several branches, and one of them has
 unmatched brackets, keep the source from there to where the brackets match again.
 
+### JavaScript, as built
+
+With `layout_engine` on and the language in `templating`, `js/src/javascript/parser_tags.js`
+decides where each tag stands before the parser reads the code:
+
+| Place | Which tags | Layout |
+|-------|------------|--------|
+| section | each branch holds whole statements, properties or items | a block, with its content indented |
+| alone | in no section, or in one that crosses, between statements or properties | a line of its own, or beside code as in the source |
+| in an expression | all others | the source's spaces and newlines, and no indent of its own |
+
+- A branch is whole if it ends with a separator, or if what follows the section ends the
+  statement, property or item. A newline, a `}` or a word such as `var` ends a statement
+  too. So `{% if a %}b(){% endif %} + c` is an expression.
+- Sections around the items of a call or an array stay on one line if the source has them
+  there. Those around statements and properties never do.
+- Code after a tag follows the code before it, and each branch follows what is before its
+  section. That is how `/` is a division in `a {% if b %} / 2{% endif %}`, and starts a
+  regular expression in `{% else %}/x/`.
+- `{% if not forloop.last %},{% endif %}` counts as a comma.
+- A Django tag with no `end` tag anywhere in the file, such as `{% url "a" %}`, is a value.
+- Tags in strings, template strings, comments and regular expressions are text.
+
+Source is only kept if a section has several branches and its brackets match again before
+the end of what is around it. If not, its tags stay ordinary tokens.
+
 ## Results
 
 Each input ran through the prototype and through js-beautify at `b72e7e27`, with
@@ -133,7 +160,7 @@ Each input ran through the prototype and through js-beautify at `b72e7e27`, with
 | J4 | `if (x) {` and `}` in different sections | crossed | the same |
 | J5, J9 | each branch opens a brace | rest of the file too deep | source kept, rest right |
 | J7 | `x = {% if a %}1{% else %}2{% endif %}` | unchanged | unchanged |
-| J11 | `"a" + {% if b %} "b" + {% endif %} "c"` | poor | the same |
+| J11 | `"a" + {% if b %} "b" + {% endif %} "c"` | poor | the lines of the source, indented |
 | C1, C2, C3 | CSS values, declarations, rules | **breaks the file** | right |
 | C4 | `@media {` and `}` in different sections | **breaks the file** | valid, crossed |
 | C5 | a section inside a selector list | **breaks the file** | valid, ugly |
@@ -298,6 +325,11 @@ hold a block half open, and that is not worth it.
   formatted twice. Without their tags, none did. The one I read had a tag at the end of an
   expression with no `;`.
 
+The JavaScript engine, as built, had one of 60,000 random scripts with tags change again when
+formatted twice, for a reason that has nothing to do with tags. It lost no text there or
+in 30,000 broken scripts. About 550 of those broken ones changed again, and about 290 of
+30,000 broken scripts with no tags.
+
 The prototypes use a small HTML reader of their own, the real JavaScript tokenizer and
 parser with a few changes, and the trial CSS adapter with placeholders.
 
@@ -378,11 +410,10 @@ tags, for any language with elements. `js/src/layout/sections.js`, about 75 line
 `open`, `middle` and `close`, and no language: `pair_tags(tags)` finds partners, and
 `group_sections(children, make_section)` folds siblings into blocks.
 
-**One tag reader, `js/src/core/template_tags.js`.** Given the text of a tag, it returns the
-kind and name. Finding where a tag ends is still up to each tokenizer: the HTML trial does it in
-`js/src/html/layout_tokenizer.js`, which leaves the tokenizer of the current beautifier as
-it is. When JavaScript needs tags too, move that part into `js/src/core`, so that
-every tokenizer on the stack asks it first, except inside strings.
+**One tag reader, `js/src/core/template_reader.js`.** It finds where a tag ends, and
+`template_tags.js` beside it says what kind of tag that is. The tokenizers of HTML and
+JavaScript both ask it first, except inside strings. Each has a `layout_tokenizer.js`, which
+leaves the tokenizer of the current beautifier as it is.
 
 **Tokenizers** return a tag as a token, and stop a word at a section tag. Today
 `{% if a %}x` is one word in HTML, and `{{#if a}}b` one name in JavaScript.
@@ -449,8 +480,7 @@ style, since the CSS beautifier has no support for tags at all.
    and the helper. Crossing sections stay as they were. Useful alone: 630 of the 646 real
    templates need nothing more.
 2. **Frames in HTML,** with random tests for lost text and changed whitespace. Built.
-3. **JavaScript:** statements, properties and items; then kept source. Fix the runs that
-   were not stable first.
+3. **JavaScript:** statements, properties and items, and kept source. Built.
 4. **CSS:** tags in the tokenizer, not placeholders.
 5. **ERB, PHP, Smarty, Angular,** and the options. For ERB and PHP, first measure on real
    templates how often the rules misread a tag.
@@ -464,13 +494,13 @@ Made:
 | Indent sections by default? | Yes, for each language where that is reliable. Handlebars and Django pair their tags by name, and are. ERB and PHP have to show it first. |
 | After an optional wrapper, does the content indent (H3)? | Yes, in every language, with a setting to turn it off. Built. |
 | What does the first step cover? | Only sections that nest, in the HTML trial. |
+| Keep the source when JavaScript branches have unmatched brackets? | Yes. Otherwise the rest of the file goes wrong. Built. |
 
 Open:
 
 | Question | Proposal |
 |----------|----------|
 | Is H4 good enough, with the loop at the row's indent? | Yes. Anything better needs special cases. |
-| Keep the source when JavaScript branches have unmatched brackets? | Yes. Today the rest of the file goes wrong. |
 | Give JavaScript and CSS frames too? | No. |
 | Does the helper go in the layout folder? | Yes, and step 1 put it there. It knows no language, and other adapters need it. |
 | Are tags on in scripts and styles of a page by default? | Yes, with the page's `templating`. |
@@ -478,6 +508,5 @@ Open:
 
 ## Not tested
 
-Smarty; a script or style with tags inside a page, in one tree; Handlebars raw blocks
-(`{{{{raw}}}}`); real templates for anything but Django and Jinja; width limits in
-JavaScript; speed. Reading each tag once should cost little, but that is a guess.
+Smarty; a style with tags inside a page, in one tree; Handlebars raw blocks
+(`{{{{raw}}}}`); real templates in ERB, PHP or Angular.
