@@ -5564,6 +5564,41 @@ exports.test_data = {
         { unchanged: 'a = 0b01_0011_0000_1111n;' }
       ]
     }, {
+      name: "Issue 1579 - brace_style none,preserve-inline keeps the newline before an inline object argument",
+      description: "",
+      options: [
+        { name: "brace_style", value: "'none,preserve-inline'" }
+      ],
+      tests: [{
+          unchanged: [
+            'myFunc("myString",',
+            "    { myProp: true },",
+            "    andSoOn());"
+          ]
+        },
+        {
+          unchanged: [
+            "myFunc(",
+            "    { a: 1 },",
+            "    { b: 2 });"
+          ]
+        },
+        {
+          unchanged: [
+            'myFunc("myString", { myProp: true },',
+            "    andSoOn());"
+          ]
+        },
+        {
+          unchanged: [
+            "arr = [",
+            "    { a: 1 },",
+            "    { b: 2 }",
+            "];"
+          ]
+        }
+      ]
+    }, {
       //Relies on the tab being four spaces as default for the tests
       name: "brace_style ,preserve-inline tests",
       description: "brace_style *,preserve-inline varying different brace_styles",

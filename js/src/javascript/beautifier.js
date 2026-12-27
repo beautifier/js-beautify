@@ -817,7 +817,9 @@ Beautifier.prototype.handle_start_block = function(current_token) {
       this.print_newline(false, true);
     }
   } else { // collapse || inline_frame
-    if (is_array(this._previous_flags.mode) && (this._flags.last_token.type === TOKEN.START_EXPR || this._flags.last_token.type === TOKEN.COMMA)) {
+    // "none" also keeps the newline before an inline block that is a function argument
+    if ((is_array(this._previous_flags.mode) || (this._options.brace_style === "none" && current_token.newlines)) &&
+      (this._flags.last_token.type === TOKEN.START_EXPR || this._flags.last_token.type === TOKEN.COMMA)) {
       if (this._flags.last_token.type === TOKEN.COMMA || this._options.space_in_paren) {
         this._output.space_before_token = true;
       }
