@@ -9,6 +9,7 @@ const { layout } = require('../layout');
 const { run_nested } = require('../layout/nesting');
 const { Options } = require('./options');
 const { Tokenizer } = require('./tokenizer');
+const { Tokenizer: TagTokenizer } = require('./layout_tokenizer');
 const { parse } = require('./parser');
 
 // Fails rather than quietly ignoring an option.
@@ -49,6 +50,7 @@ function create_separators(options) {
     arrow: assign,
     dot,
     callDot: { ...dot, wrap: { before: options.break_chained_methods ? 'always' : 'ifTooLong' } },
+    tag: { preserveNewlines: { before: preserve, after: preserve } }, // see parser_tags.js
     otherOperator: { ...assign, preserveNewlines: { before: preserve, after: preserve } },
     operator: {
       wrap: { before: before_operator ? 'ifTooLong' : 'never', after: after_operator ? 'ifTooLong' : 'never' },
@@ -165,9 +167,39 @@ function create_statement_styles(options, separators) {
   };
 }
 
+// Sections of templating tags. A middle tag, such as `{{else}}`, lines up with the
+// tags around the section.
+function create_section_style(style, preserve, wrap) {
+  const both = { before: wrap, after: wrap };
+  const keep = { before: preserve, after: preserve };
+  const inside = { empty: preserve, afterOpen: preserve, between: preserve, beforeClose: preserve };
+  return {
+    ...style,
+    wrap: { ...style.wrap, ...both, afterOpen: wrap, between: wrap, beforeClose: wrap === 'always' ? wrap : 'never' },
+    wrapFollows: { beforeClose: 'block' },
+    space: { ...style.space, afterOpen: 'fromToken', beforeClose: 'fromToken', empty: 'fromToken' },
+    preserveNewlines: { ...style.preserveNewlines, ...keep, ...inside },
+    separators: {
+      ...style.separators,
+      'section.middle': { wrap: both, preserveNewlines: keep, indentWrapped: { before: 'never' } }
+    }
+  };
+}
+
+function create_section_styles(options, { object, call }) {
+  const preserve = always_if(options.preserve_newlines);
+  return {
+    'section.block': create_section_style({}, preserve, 'always'),
+    'section.object': create_section_style({ ...object, columns: {}, beforeOverrides: false }, preserve, 'always'),
+    'section.items': create_section_style({ ...call, wrappedBubbles: true }, preserve, 'ifTooLong')
+  };
+}
+
 function create_settings(options, first_indent = '') {
   const indent_text = options.indent_with_tabs ? options.indent_char : options.indent_char.repeat(options.indent_size);
   const separators = create_separators(options);
+  const brace_styles = create_brace_styles(options);
+  const list_styles = create_list_styles(options, separators);
   return {
     width: Math.max(options.wrap_line_length, 0) || Infinity,
     indent: options.indent_size,
@@ -178,14 +210,18 @@ function create_settings(options, first_indent = '') {
     wrapOrder: 'lastFit',
     styles: {
       ...create_statement_styles(options, separators),
-      ...create_brace_styles(options),
-      ...create_list_styles(options, separators)
+      ...brace_styles,
+      ...list_styles,
+      ...create_section_styles(options, { ...brace_styles, ...list_styles })
     }
   };
 }
 
 function parse_source(source_text, options, expanded) {
-  const tokenizer = new Tokenizer(source_text, options);
+  const { templating } = options;
+  const may_have_tags = templating.includes('django') || templating.includes('handlebars');
+  const AnyTokenizer = may_have_tags && /{[{%#]/.test(source_text) ? TagTokenizer : Tokenizer;
+  const tokenizer = new AnyTokenizer(source_text, options);
   tokenizer.start();
   return parse(tokenizer, options, / preserve:start /.test(source_text), expanded);
 }

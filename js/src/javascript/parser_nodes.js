@@ -10,10 +10,59 @@ const { TokenStream } = require('../core/tokenstream');
 const { make_token } = require('../layout/nodes');
 const { TOKEN } = require('./tokenizer');
 
+const object_prefixes = new Set(['get', 'set', '...']);
+const key_types = new Set([TOKEN.STRING, TOKEN.START_TEMPLATE_STRING, TOKEN.WORD, TOKEN.RESERVED]);
+const labelled = new Set(['do', 'for', 'if', 'switch', 'try', 'while', 'with']);
 const no_comments = { comments: undefined, swallowed: 0 };
 
 function is_word(token) {
   return token.type === TOKEN.WORD || token.type === TOKEN.RESERVED;
+}
+
+function is_closer(token) {
+  return token.type === TOKEN.END_EXPR || token.type === TOKEN.END_BLOCK || token.type === TOKEN.EOF;
+}
+
+function starts_labelled(token) {
+  return token.type === TOKEN.RESERVED && labelled.has(token.text);
+}
+
+// If the token that many places ahead starts a template string, the place of
+// the token that ends it. Otherwise the same place.
+function end_of_template(peek, offset) {
+  let depth = 0;
+  for (let token = peek(offset); token; token = peek(++offset)) {
+    if (token.type === TOKEN.START_TEMPLATE_STRING) {
+      depth++;
+    } else if (token.type === TOKEN.END_TEMPLATE_STRING) {
+      depth--;
+    }
+    if (depth <= 0) {
+      break;
+    }
+  }
+  return offset;
+}
+
+// For a `{`: whether what follows can only be in an object. `peek` returns the token
+// that many places after it.
+function looks_like_object(peek) {
+  const next = peek(1);
+  if (is_closer(next)) {
+    return false;
+  }
+  const last = end_of_template(peek, 1); // of the first item
+  const second = peek(last + 1);
+  if (!second) {
+    return false;
+  }
+  if (second.text === ':' && starts_labelled(peek(last + 2))) {
+    return false; // `{ a: for (...) ... }`
+  }
+  if ((second.text === ':' || second.text === ',') && key_types.has(next.type)) {
+    return true;
+  }
+  return object_prefixes.has(next.text) && is_word(second);
 }
 
 // The indentation a token keeps if it starts a line, as it did in the source.
@@ -122,8 +171,12 @@ function source_text(token) {
 }
 
 // The token and its comments, as they were in the source.
+function source_text_of(token) {
+  return comments_of(token).map(source_text).join('') + source_text(token);
+}
+
 function make_source_token(token) {
-  return make_token(comments_of(token).map(source_text).join('') + source_text(token), 0, false);
+  return make_token(source_text_of(token), 0, false);
 }
 
 // No settings name these kinds, so nothing changes how the blocks print.
@@ -173,11 +226,16 @@ function merge_preserved(tokens) {
 module.exports = {
   comments_as_tokens,
   convert_comments,
+  end_of_template,
   follows_newline,
+  is_closer,
   is_on_new_line,
   is_word,
+  looks_like_object,
   make_source_token,
   merge_preserved,
   print_as_is,
-  source_indent
+  source_indent,
+  source_text_of,
+  starts_labelled
 };
