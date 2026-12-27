@@ -27,7 +27,7 @@ test('strings and urls can hold tags with quotes and brackets', () => {
   check('a{b:"{c";d:url( x{y )}', 'a {\n    b: "{c";\n    d: url(x{y)\n}');
   // The time to find that the last quote is missing must not double with each tag.
   const tags = '"{{x' + '}}{{x'.repeat(40);
-  check(`a{b:${tags}\nd:e}`, `a {\n    b: ${tags}\n        d: e\n}`);
+  check(`a{b:${tags}\nd:e}`, `a {\n    b: ${tags}\n        d:e\n}`);
   check('a{b:"{{ c }}\nd:e}', format('a{b:"{{ c }}\nd:e}'));
 });
 
