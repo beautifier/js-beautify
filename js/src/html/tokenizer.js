@@ -33,6 +33,7 @@ var BASETOKEN = require('../core/tokenizer').TOKEN;
 var Directives = require('../core/directives').Directives;
 var TemplatablePattern = require('../core/templatablepattern').TemplatablePattern;
 var Pattern = require('../core/pattern').Pattern;
+var javascript = require('../javascript/tokenizer');
 
 var TOKEN = {
   TAG_OPEN: 'TK_TAG_OPEN',
@@ -247,20 +248,18 @@ Tokenizer.prototype._read_control_flows = function(c, open_token) {
       return token;
     }
 
-    var opening_parentheses_count = resulting_string.endsWith('(') ? 1 : 0;
-    var closing_parentheses_count = 0;
-    // The opening brace of the control flow is where the number of opening and closing parentheses equal
-    // e.g. @if({value: true} !== null) { 
-    while (!(resulting_string.endsWith('{') && opening_parentheses_count === closing_parentheses_count)) {
-      var next_char = this._input.next();
-      if (next_char === null) {
-        break;
-      } else if (next_char === '(') {
-        opening_parentheses_count++;
-      } else if (next_char === ')') {
-        closing_parentheses_count++;
+    if (resulting_string.endsWith('(')) {
+      // Let the expression tokenizer distinguish literal parentheses from syntax.
+      if (!this._expression_tokenizer) {
+        this._expression_tokenizer = new javascript.Tokenizer(this._input, { templating: [] });
       }
-      resulting_string += next_char;
+      this._input.back();
+      var expression_tokenizer = this._expression_tokenizer;
+      resulting_string = resulting_string.slice(0, -1) + this._input.capture(function() {
+        expression_tokenizer.tokenize_from_current(function(current) {
+          return current.type === javascript.TOKEN.END_EXPR && current.text === ')' && current.opened && !current.parent;
+        });
+      }) + this._input.readUntilAfter(/\{/g);
     }
     token = this._create_token(TOKEN.CONTROL_FLOW_OPEN, resulting_string);
   } else if (c === '}' && open_token && open_token.type === TOKEN.CONTROL_FLOW_OPEN) {

@@ -4924,6 +4924,56 @@ exports.test_data = {
       ]
     }, {
       input: [
+        '@if (label === "(") {',
+        '<p>Match</p>',
+        '} @else {',
+        '<p>Other</p>',
+        '}',
+        '<p>After</p>'
+      ],
+      output: [
+        '@if (label === "(") {',
+        '    <p>Match</p>',
+        '} @else {',
+        '    <p>Other</p>',
+        '}',
+        '<p>After</p>'
+      ]
+    }, {
+      input: [
+        '@if (matches("a \\\\" )")) {',
+        '<p>Match</p>',
+        '}'
+      ],
+      output: [
+        '@if (matches("a \\\\" )")) {',
+        '    <p>Match</p>',
+        '}'
+      ]
+    }, {
+      input: [
+        '@if (label === `outer ${format({ value: `it\\\'s (` })}` || label === \\\'(\\\') {',
+        '<p>Match</p>',
+        '}'
+      ],
+      output: [
+        '@if (label === `outer ${format({ value: `it\\\'s (` })}` || label === \\\'(\\\') {',
+        '    <p>Match</p>',
+        '}'
+      ]
+    }, {
+      input: [
+        '@if (/[\\\'(]/.test(label) && count / 2 > 0) {',
+        '<p>Match</p>',
+        '}'
+      ],
+      output: [
+        '@if (/[\\\'(]/.test(label) && count / 2 > 0) {',
+        '    <p>Match</p>',
+        '}'
+      ]
+    }, {
+      input: [
         '@if( {value: true}; as val) {',
         '<div>',
         '@defer {',
