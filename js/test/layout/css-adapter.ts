@@ -1,9 +1,13 @@
 // Builds a layout tree from CSS (and simple Less and Sass), and turns
 // js-beautify's CSS options into layout settings. A trial.
 import type { Block, BlockStyle, Comment, Node, Settings, Token } from '../../src/layout/index.ts';
+import type { TaggedToken } from './css-tags.ts';
 import { createRequire } from 'node:module';
+import { placeTags } from './css-tags.ts';
 
-const { Tokenizer, TOKEN } = createRequire(import.meta.url)('../../src/css/tokenizer.js');
+const require = createRequire(import.meta.url);
+const { Tokenizer, TOKEN } = require('../../src/css/tokenizer.js');
+const { Tokenizer: TagTokenizer } = require('../../src/css/layout_tokenizer.js');
 
 export type JsbOptions = Record<string, unknown>;
 
@@ -16,6 +20,8 @@ interface CssToken {
   previous: CssToken;
   next: CssToken | null;
   closed: CssToken | null;
+  tag?: TaggedToken['tag'];
+  is_tag?: boolean; // undefined for ordinary CSS, and false for a value
 }
 
 // The last token of what has to stay in one piece: an interpolation such as
@@ -23,25 +29,36 @@ interface CssToken {
 function lastOfPiece(token: CssToken): CssToken {
   if (token.type === TOKEN.INTERPOLATION_OPEN) return token.closed ?? token;
   const { next } = token;
-  const isOperator = next?.text && !next.full_whitespace_before && /^([~|^$*<>=!]=|=<)$/.test(token.text + next.text);
+  const isOperator = next?.text && next.is_tag === undefined && !next.full_whitespace_before && /^([~|^$*<>=!]=|=<)$/.test(token.text + next.text);
   return isOperator ? next : token;
 }
 
 // A string without its last quote ends with its line, and so does an unclosed url.
 function isUnfinished({ type, text, previous, next }: CssToken): boolean {
   if (next!.type === TOKEN.EOF) return false;
-  if (type === TOKEN.STRING) return !/^(["'])(?:\\[^]|(?!\1)[^\\])*\1$/.test(text);
+  // A tag in it may have quotes of its own.
+  if (type === TOKEN.STRING) return !/^(["'])(?:{{.*?}}|{%.*?%}|{#.*?#}|\\[^]|(?!\1)[^\\])*\1$/.test(text);
   return type === TOKEN.WORD && next!.type !== TOKEN.PAREN_CLOSE && previous.type === TOKEN.PAREN_OPEN &&
     !previous.full_whitespace_before && previous.previous.text.toLowerCase() === 'url';
 }
 
+const commentTypes = new Set([TOKEN.COMMENT, TOKEN.BLOCK_COMMENT]);
+
+// The templating languages whose tags are read.
+const languagesOf = (templating: string[]) => templating.filter(name => name === 'django' || name === 'handlebars');
+
 // The end of the input is an empty token, which holds any comments before it.
-export function tokenizeCss(source: string): Token[] {
-  const tokens: Token[] = [];
+export function tokenizeCss(source: string, templating: string[] = []): TaggedToken[] {
+  const languages = languagesOf(templating);
+  const tokens: TaggedToken[] = [];
+  let end = 0;
   let commentsBefore: Comment[] = [];
-  let token: CssToken | null = new Tokenizer(source).tokenize().next();
+  const tokenizer = languages.length ? new TagTokenizer(source, languages) : new Tokenizer(source);
+  let token: CssToken | null = tokenizer.tokenize().next();
   while (token) {
-    const { type } = token;
+    const { type, tag, is_tag: isTag } = token;
+    const start = end;
+    const textStart = start + token.full_whitespace_before.length;
     const newlinesBefore = type === TOKEN.EOF ? 0 : token.newlines;
     const spaceBefore = token.full_whitespace_before ? 'prefer' : 'avoid';
     const last = lastOfPiece(token);
@@ -50,10 +67,11 @@ export function tokenizeCss(source: string): Token[] {
       token = token.next!;
       text += token.full_whitespace_before + token.text;
     }
-    if (type === TOKEN.COMMENT || type === TOKEN.BLOCK_COMMENT) {
+    end = textStart + text.length;
+    if (commentTypes.has(type)) {
       commentsBefore.push({ text: text.trimEnd(), newlinesBefore, toEndOfLine: type === TOKEN.COMMENT });
     } else {
-      tokens.push({ text, newlinesBefore, spaceBefore, commentsBefore, wrapAfter: type !== TOKEN.EOF && isUnfinished(token) ? 'require' : undefined });
+      tokens.push({ text, newlinesBefore, spaceBefore, commentsBefore, wrapAfter: type !== TOKEN.EOF && isUnfinished(token) ? 'require' : undefined, tag, isTag: !!isTag, isValue: isTag === false, start, textStart, end });
       commentsBefore = [];
     }
     token = token.next;
@@ -68,8 +86,9 @@ const attributeOperators = new Set(['=', '~=', '|=', '^=', '$=', '*=']);
 const nestedAtRules = new Set(['@page', '@font-face', '@keyframes', '@media', '@supports', '@document']);
 const conditional = new Set(['@media', '@supports', '@document']);
 
-export function parseCss(source: string): Block {
-  const tokens = tokenizeCss(source);
+export function parseCss(source: string, templating: string[] = []): Block {
+  const found = tokenizeCss(source, templating);
+  const tokens = languagesOf(templating).length ? placeTags(found, source) : found;
   let i = 0;
 
   // js-beautify gives every block comment its own line, and any comment that
@@ -86,16 +105,52 @@ export function parseCss(source: string): Block {
   const at = (...texts: string[]) => texts.includes(tokens[i].text);
   const take = (extra: Partial<Token> = {}): Token => ({ ...tokens[i++], ...extra });
 
+  // Up to the end of the block, or of the branch of a section.
   function statements(): Node[] {
     const nodes: Node[] = [];
-    while (!at('}', '')) nodes.push(statement());
+    while (!at('}', '') && !atSectionEnd()) {
+      const follows = isTagAlone(nodes[nodes.length - 1]);
+      const node = tokens[i].place ? placedTag() : statement();
+      if (follows && node.kind === 'rule') node.kind = 'ruleAfterTag';
+      nodes.push(node);
+    }
     return nodes;
   }
+
+  function atSectionEnd(): boolean {
+    const { place, tag } = tokens[i];
+    return place === 'section' && tag!.kind !== 'open';
+  }
+
+  const isTagAlone = (node?: Node) => node?.kind === 'tag';
+
+  function placedTag(): Node {
+    return tokens[i].place === 'section' ? section() : { kind: 'tag', children: [loneTag()] };
+  }
+
+  // It stays beside the code that it was beside, but not beside what starts a block.
+  function loneTag(): Token {
+    const { newlinesBefore, commentsBefore } = tokens[i];
+    const isFirst = i === 0 || tokens[i - 1].text === '{' || (tokens[i - 1].place === 'section' && tokens[i - 1].tag!.kind !== 'close');
+    const isBeside = !isFirst && !newlinesBefore && !commentsBefore!.length;
+    return take({ wrapBefore: isBeside ? 'forbid' : undefined });
+  }
+
+  function section(): Block {
+    const children: Node[] = [take({ role: 'open' }), ...statements()];
+    while (atSectionEnd() && tokens[i].tag!.kind === 'middle') {
+      children.push(take({ role: 'separator', kind: 'section.middle' }), ...statements());
+    }
+    if (atSectionEnd()) children.push(take({ role: 'close' }));
+    return { kind: children.some(isRule) ? 'section.rules' : 'section', children };
+  }
+
+  const isRule = ({ kind }: Node) => ['rule', 'ruleAfterTag', 'conditionalRule', 'section.rules', 'kept'].includes(kind!);
 
   // Looks ahead to see whether this ends with a block or a semicolon.
   function opensBlock(): boolean {
     let depth = 0;
-    for (let n = i; tokens[n].text; n++) {
+    for (let n = i; tokens[n].text && !tokens[n].place && !tokens[n].isKept; n++) {
       const { text } = tokens[n];
       if (text === '(') depth++;
       if (text === ')') depth = Math.max(depth - 1, 0);
@@ -108,6 +163,7 @@ export function parseCss(source: string): Block {
 
   function statement(): Node {
     const first = tokens[i].text;
+    if (tokens[i].isKept) return { kind: 'kept', children: [take()] };
     if (opensBlock()) {
       const isAtRule = first.startsWith('@') && !nestedAtRules.has(first);
       const kind = conditional.has(first) ? 'conditionalRule' : 'rule';
@@ -131,9 +187,15 @@ export function parseCss(source: string): Block {
     const nodes: Node[] = [];
     let inValue = false;
     let glued = false;
-    while (!at('{', '}', ';', '')) {
+    while (!at('{', '}', ';', '') && !tokens[i].place && !tokens[i].isKept) {
       const { text } = tokens[i];
       if (text === ')' && context === 'item') break;
+      if (tokens[i].isTag) {
+        const follows = (nodes[nodes.length - 1] as Token)?.kind === 'colon';
+        nodes.push(take({ role: 'separator', kind: 'tag', ...(follows && { spaceBefore: 'prefer' }) }));
+        glued = false;
+        continue;
+      }
       if (text === ',') {
         if (context === 'item') break;
         nodes.push(take({ role: 'separator', kind: 'comma' }));
@@ -150,7 +212,7 @@ export function parseCss(source: string): Block {
         // `@name: value` as a parameter
         const isDefault = context === 'item' && nodes.length === 2 && (nodes[1] as Token).text === ':' &&
           (nodes[0] as Token).text?.startsWith('@');
-        const isSpaced = tokens[i].spaceBefore === 'prefer' || text === '!' || isDefault;
+        const isSpaced = tokens[i].spaceBefore === 'prefer' || (text === '!' && !tokens[i - 1]?.isTag) || isDefault;
         const spaceBefore = isSpaced && !glued ? 'prefer' : 'avoid';
         // A Sass map: `$name: (key: value, ...)`
         const isMap = inValue && nodes.length === 2 && (nodes[0] as Token).text?.startsWith('$');
@@ -186,7 +248,7 @@ const supported = new Set([
   'indent_size', 'selector_separator_newline', 'newline_between_rules', 'preserve_newlines', 'max_preserve_newlines',
   'space_around_combinator', 'space_around_selector_separator', 'brace_style', 'end_with_newline', 'selector_separator',
   'keep_array_indentation', // only affects JavaScript
-  'align_columns',
+  'align_columns', 'templating',
 ]);
 
 export function cssSettingsFor(options: JsbOptions): Settings | undefined {
@@ -203,11 +265,29 @@ export function cssSettingsFor(options: JsbOptions): Settings | undefined {
   const run: BlockStyle = {
     space: { ...bracket, afterSeparator: 'always' },
     preserveNewlines: { afterSeparator: 'always' },
-    separators: { combinator: { space: { before: combinator, after: combinator } } },
+    separators: {
+      combinator: { space: { before: combinator, after: combinator } },
+      tag: { preserveNewlines: { before: 'always', after: 'always' }, indentWrapped: { before: 'never', after: 'never' } }, // see css-tags.ts
+    },
   };
   const align = options.align_columns === 'values';
   const columns: BlockStyle['columns'] = align ? { value: { maxPadding: 16 } } : {};
   const declaration: BlockStyle = align ? { ...run, separators: { ...run.separators, colon: { alignTo: { after: 'value' }, space: { after: 'always' }, preserveNewlines: { after: 'always' } } } } : run;
+  const apart = (count: number): BlockStyle => ({
+    wrap: { before: 'always', after: 'always' },
+    preserveNewlines: { before: 'always', after: 'always' },
+    blankLines: { before: count, after: count },
+  });
+  const rule = apart(blankLines);
+  // Of templating tags, around rules or declarations.
+  const section: BlockStyle = {
+    columns,
+    wrap: { afterOpen: 'always', between: 'always', beforeClose: 'always' },
+    preserveNewlines: { empty: 'always', afterOpen: 'always', between: 'always', beforeClose: 'always' },
+    separators: {
+      'section.middle': { wrap: { before: 'always', after: 'always' }, preserveNewlines: { before: 'always', after: 'always' }, indentWrapped: { before: 'never' } },
+    },
+  };
   return {
     width: Infinity,
     indent: Number(options.indent_size ?? 4),
@@ -219,10 +299,16 @@ export function cssSettingsFor(options: JsbOptions): Settings | undefined {
         wrap: { between: 'always', beforeClose: options.end_with_newline ? 'always' : 'never' },
         preserveNewlines: { between: 'always', beforeClose: 'always' },
       },
-      rule: {
-        wrap: { before: 'always', after: 'always' },
-        preserveNewlines: { before: 'always', after: 'always' },
-        blankLines: { before: blankLines, after: blankLines },
+      rule,
+      ruleAfterTag: { ...rule, blankLines: { after: blankLines } },
+      kept: rule,
+      tag: { wrap: { before: 'always', after: 'always' }, preserveNewlines: { before: 'always', after: 'always' } },
+      section,
+      'section.rules': {
+        ...section,
+        wrap: { ...section.wrap, ...rule.wrap },
+        preserveNewlines: { ...section.preserveNewlines, ...rule.preserveNewlines },
+        blankLines: rule.blankLines,
       },
       conditionalRule: { wrap: { after: 'always' }, preserveNewlines: { after: 'always' }, blankLines: { after: blankLines } },
       block: {
