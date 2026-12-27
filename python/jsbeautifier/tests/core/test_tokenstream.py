@@ -26,9 +26,26 @@ class TestTokenStream(unittest.TestCase):
         self.assertIs(self.stream.next(), self.second)
         self.assertFalse(self.stream.hasNext())
         self.assertFalse(self.stream.isEmpty())
+        self.assertIsNone(self.stream.peek())
+        self.assertIsNone(self.stream.peek(0))
         with self.assertRaises(StopIteration):
             self.stream.next()
         self.assertIs(self.stream.peek(-1), self.second)
+
+    def test_add_after_consumption(self):
+        third = Token("TK_WORD", "third")
+        self.stream.add(self.first)
+        self.assertIs(self.stream.next(), self.first)
+        with self.assertRaises(StopIteration):
+            self.stream.next()
+
+        self.stream.add(self.second)
+        self.assertTrue(self.stream.hasNext())
+        self.stream.add(third)
+        self.assertIs(self.stream.peek(), self.second)
+        self.assertIs(self.stream.next(), self.second)
+        self.assertIs(self.stream.next(), third)
+        self.assertFalse(self.stream.hasNext())
 
     def test_peek(self):
         self.stream.add(self.first)
@@ -40,6 +57,7 @@ class TestTokenStream(unittest.TestCase):
         self.assertIs(self.stream.next(), self.first)
         self.assertIs(self.stream.peek(-1), self.first)
         self.assertIs(self.stream.peek(), self.second)
+        self.assertIs(self.stream.peek(0), self.second)
         self.assertIsNone(self.stream.peek(1))
         self.assertIs(self.stream.next(), self.second)
 
