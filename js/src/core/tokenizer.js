@@ -40,7 +40,7 @@ var TOKEN = {
 };
 
 var Tokenizer = function(input_string, options) {
-  this._input = new InputScanner(input_string);
+  this._input = input_string instanceof InputScanner ? input_string : new InputScanner(input_string);
   this._options = options || {};
   this.__tokens = null;
 
@@ -50,6 +50,10 @@ var Tokenizer = function(input_string, options) {
 
 Tokenizer.prototype.tokenize = function() {
   this._input.restart();
+  return this.tokenize_from_current();
+};
+
+Tokenizer.prototype.tokenize_from_current = function(stop) {
   this.__tokens = new TokenStream();
 
   this._reset();
@@ -88,6 +92,9 @@ Tokenizer.prototype.tokenize = function() {
     previous.next = current;
 
     this.__tokens.add(current);
+    if (stop && stop(current)) {
+      break;
+    }
     previous = current;
   }
 

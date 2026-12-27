@@ -40,6 +40,13 @@ InputScanner.prototype.restart = function() {
   this.__position = 0;
 };
 
+// Return the original input consumed by a reader that uses this scanner.
+InputScanner.prototype.capture = function(read) {
+  var start = this.__position;
+  read();
+  return this.__input.substring(start, this.__position);
+};
+
 InputScanner.prototype.back = function() {
   if (this.__position > 0) {
     this.__position -= 1;
