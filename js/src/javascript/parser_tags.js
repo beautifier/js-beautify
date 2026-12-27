@@ -7,6 +7,7 @@
 'use strict';
 
 const { Token } = require('../core/token');
+const { end_of_split, find_tags, is_part, merge_parts } = require('../layout/section_tokens');
 const { TOKEN } = require('./tokenizer');
 const { is_on_new_line, looks_like_object, source_text_of } = require('./parser_nodes');
 
@@ -155,12 +156,6 @@ class TagPlaces {
   constructor(tokens) {
     this.tokens = tokens;
     this.count = 0; // of what is known about the tags
-    this.positions = new Map(); // of each tag. Those in preserved code have none
-    tokens.forEach((token, i) => {
-      if (token.tag) {
-        this.positions.set(token.tag, i);
-      }
-    });
   }
 
   // The place of the last code before one place, but not before another.
@@ -246,20 +241,6 @@ class TagPlaces {
     return (holds === 'statement' || holds === 'object') && this.is_after_whole(position) && this.is_before_whole(position);
   }
 
-  // The places of the tags of the section that starts there, in order.
-  section_tags(position) {
-    const { tag } = this.tokens[position];
-    const end = this.positions.get(tag.closer);
-    const result = [];
-    for (let i = position; i <= end; i++) {
-      const other = this.tokens[i].tag;
-      if (other === tag || i === end || (other && other.opener === tag)) {
-        result.push(i);
-      }
-    }
-    return result;
-  }
-
   // Whether a section holds whole statements, properties or items.
   holds_whole(tags) {
     const { inside } = this.tokens[tags[0]];
@@ -290,7 +271,7 @@ class TagPlaces {
   // Sets the `place` of each tag that is not part of an expression: 'section', if it
   // becomes a block with the others of its section, or 'alone'.
   find() {
-    const tags = this.find_tags();
+    const tags = find_tags(this.tokens, token => token.type === TOKEN.TAG);
     let count;
     do { // what has a place can mean that what is beside it is complete
       count = this.count;
@@ -298,47 +279,10 @@ class TagPlaces {
     } while (this.count > count);
   }
 
-  // Returns the first tag of each section, and the tags that are in none. The first
-  // tag has the `section`: the places of all its tags, and whether it crosses anything.
-  find_tags() {
-    const result = []; // { position, section, outer }, where outer is a section
-    const open = [];
-    const in_section = new Set();
-    this.tokens.forEach((token, i) => {
-      if (token.type !== TOKEN.TAG || in_section.has(i)) {
-        return;
-      }
-      while (open.length && last_of(last_of(open).tags) < i) {
-        open.pop();
-      }
-      const outer = last_of(open);
-      const section = this.section_at(i, outer);
-      result.push({ position: i, section, outer });
-      if (section) {
-        section.tags.forEach(tag => in_section.add(tag));
-      }
-      if (section && !section.crosses) {
-        open.push(section);
-      }
-    });
-    return result;
-  }
-
-  // The section that starts there, if any, given the one around it.
-  section_at(position, outer) {
-    const { tag, inside } = this.tokens[position];
-    if (!tag || !this.positions.has(tag.closer)) {
-      return undefined;
-    }
-    const tags = this.section_tags(position);
-    const crosses_brackets = tags.some(i => this.tokens[i].inside !== inside);
-    const crosses_outer = !!outer && outer.tags.some(i => i > position && i < last_of(tags));
-    return { tags, crosses: crosses_brackets || crosses_outer };
-  }
-
-  place({ position, section, outer }) {
+  place(found) {
+    const { position, section } = found;
     const token = this.tokens[position];
-    if (token.place || this.is_in_expression(token, outer)) {
+    if (token.place || is_part(this.tokens, found)) {
       return;
     }
     if (!token.starts_member && this.starts_member(position)) {
@@ -351,12 +295,6 @@ class TagPlaces {
     } else if (this.holds_whole(tags)) {
       tags.forEach(tag => this.set_place(tag, 'section'));
     }
-  }
-
-  // Whether the section around a tag is part of an expression, so the tag is too.
-  is_in_expression(token, outer) {
-    const outer_tag = outer && this.tokens[outer.tags[0]];
-    return !!outer && !outer_tag.place && outer_tag.inside === token.inside;
   }
 
   set_place(position, place) {
@@ -390,94 +328,19 @@ function end_of_comma(tokens, start) {
   return commas === 1 && tokens[end].tag === tag.closer ? end : undefined;
 }
 
-// Counts the brackets that are open, going by the first branch of each section.
-class SplitReader {
-  constructor(first_closer) {
-    this.first_closer = first_closer;
-    this.depth = 0;
-    this.open = []; // the last tag of each section around the token
-    this.skipped = undefined; // the one of a section that is past its first branch
-  }
-
-  // Returns false if the brackets cannot match.
-  read({ type, tag }) {
-    if (tag) {
-      return this.read_tag(tag);
-    }
-    if (!this.skipped) {
-      this.depth += openers.has(type) ? 1 : closers.has(type) ? -1 : 0;
-    }
-    return this.depth >= 0;
-  }
-
-  read_tag(tag) {
-    if (tag.closer) {
-      this.open.push(tag.closer);
-    } else if (tag === last_of(this.open)) {
-      this.open.pop();
-      this.skipped = this.skipped === tag ? undefined : this.skipped;
-      return tag !== this.first_closer || this.depth > 0;
-    } else if (tag.kind !== 'open') {
-      return this.read_middle(tag);
-    }
-    return true;
-  }
-
-  read_middle({ opener }) {
-    if (!opener || !this.open.includes(opener.closer)) {
-      return false; // it is of a section that starts before this
-    }
-    this.skipped = this.skipped || opener.closer;
-    return true;
-  }
+// For a section that opens brackets in each branch: where those close again. In a
+// template string, the source stays in any case.
+function end_of_kept(tokens, start) {
+  const depth_change = ({ type }) => openers.has(type) ? 1 : closers.has(type) ? -1 : 0;
+  return tokens[start].inside.holds === 'source' ? undefined : end_of_split(tokens, start, depth_change);
 }
 
-// Whether a section starts there with a middle tag that is in other brackets than it.
-function splits_brackets(tokens, start) {
-  const { tag, inside } = tokens[start];
-  if (!tag || !tag.closer || inside.holds === 'source') {
-    return false;
-  }
-  for (let i = start + 1; i < tokens.length && tokens[i].tag !== tag.closer; i++) {
-    if (tokens[i].tag && tokens[i].tag.opener === tag && tokens[i].inside !== inside) {
-      return true;
-    }
-  }
-  return false;
-}
-
-// A tree cannot hold brackets that open in one of several branches. So the source stays
-// as it is from the start of such a section to where they close. Returns that place, if
-// there is one.
-function end_of_split(tokens, start) {
-  if (!splits_brackets(tokens, start)) {
-    return undefined;
-  }
-  const reader = new SplitReader(tokens[start].tag.closer);
-  for (let i = start; tokens[i].type !== TOKEN.EOF && reader.read(tokens[i]); i++) {
-    if (!reader.depth && !reader.open.length) {
-      return i;
-    }
-  }
-  return undefined;
-}
-
-// Makes one token of the given type from the tokens between each place and the one that
-// find_end(tokens, place) returns for it, if any.
-function merge_parts(tokens, type, find_end) {
-  const result = [];
-  for (let i = 0; i < tokens.length; i++) {
-    const end = find_end(tokens, i);
-    result.push(end ? merge(type, tokens.slice(i, end + 1)) : tokens[i]);
-    i = end || i;
-  }
-  return result;
-}
+const merge_as = type => tokens => merge(type, tokens);
 
 // Returns the tokens that parser.js reads, with a `place` for each tag that has one.
 function place_tags(tokens) {
   find_brackets(tokens);
-  const result = merge_parts(merge_parts(tokens, TOKEN.WORD, end_of_split), TOKEN.COMMA, end_of_comma);
+  const result = merge_parts(merge_parts(tokens, end_of_kept, merge_as(TOKEN.WORD)), end_of_comma, merge_as(TOKEN.COMMA));
   find_brackets(result);
   new TagPlaces(result).find();
   return result;
