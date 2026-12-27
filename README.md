@@ -399,6 +399,8 @@ HTML Beautifier Options:
   --space-before-self-closing-tag    Add a space before /> in self-closing tags, as in <br /> (use --no-space-before-self-closing-tag for <br/>) [true]
 ```
 
+An element listed in `unformatted` does not force its parent's closing tag onto a new line, even when `inline_custom_elements` is disabled.
+
 ## Directives
 
 Directives let you control the behavior of the Beautifier from within your source files. Directives are placed in comments inside the file.  Directives are in the format `/* beautify {name}:{value} */` in CSS and JavaScript. In HTML they are formatted as `<!-- beautify {name}:{value} -->`.

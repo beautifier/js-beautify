@@ -3412,6 +3412,26 @@ exports.test_data = {
       ]
     }]
   }, {
+    name: "Unformatted elements at the end of a block",
+    description: "Regression test #659",
+    options: [
+      { name: 'unformatted', value: "['emu-const']" },
+      { name: 'inline_custom_elements', value: "false" }
+    ],
+    tests: [{
+      unchanged: '<p>hello <emu-const>hi</emu-const></p>'
+    }, {
+      input: [
+        '<p>',
+        '    <emu-const>hi</emu-const></p>'
+      ],
+      output: [
+        '<p>',
+        '    <emu-const>hi</emu-const>',
+        '</p>'
+      ]
+    }]
+  }, {
     name: "unformatted to prevent formatting changes",
     description: "",
     options: [
@@ -3445,6 +3465,8 @@ exports.test_data = {
       ]
     }, {
       unchanged: '<div><h1 /></div>'
+    }, {
+      unchanged: '<div><h1>Unformatted non-inline</h1></div>'
     }, {
       input: [
         '<div>',

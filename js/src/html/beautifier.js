@@ -804,10 +804,11 @@ Beautifier.prototype._set_tag_position = function(printer, raw_token, parser_tok
   } else if (parser_token.is_end_tag) { //this tag is a double tag so check for tag-ending
     var do_end_expand = false;
 
-    // deciding whether a block is multiline should not be this hard
+    // The opening tag records whether the element was left unformatted.
+    var last_element = last_tag_token.start_tag_token || last_tag_token;
     do_end_expand = parser_token.start_tag_token && parser_token.start_tag_token.multiline_content;
     do_end_expand = do_end_expand || (!parser_token.is_inline_element &&
-      !(last_tag_token.is_inline_element || last_tag_token.is_unformatted) &&
+      !(last_element.is_inline_element || last_element.is_unformatted) &&
       !(last_token.type === TOKEN.TAG_CLOSE && parser_token.start_tag_token === last_tag_token) &&
       last_token.type !== 'TK_CONTENT'
     );
