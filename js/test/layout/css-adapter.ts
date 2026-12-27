@@ -37,7 +37,7 @@ function lastOfPiece(token: CssToken): CssToken {
 function isUnfinished({ type, text, previous, next }: CssToken): boolean {
   if (next!.type === TOKEN.EOF) return false;
   // A tag in it may have quotes of its own.
-  if (type === TOKEN.STRING) return !/^(["'])(?:{{.*?}}|{%.*?%}|{#.*?#}|\\[^]|(?!\1)[^\\])*\1$/.test(text);
+  if (type === TOKEN.STRING) return !/^(["'])(?:\\[^]|(?!\1)[^\\])*\1$/.test(text.replace(/{{.*?}}|{%.*?%}|{#.*?#}/g, ''));
   return type === TOKEN.WORD && next!.type !== TOKEN.PAREN_CLOSE && previous.type === TOKEN.PAREN_OPEN &&
     !previous.full_whitespace_before && previous.previous.text.toLowerCase() === 'url';
 }
