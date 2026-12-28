@@ -228,6 +228,7 @@ describe('templating tags in JavaScript', function() {
       same('var a = <?= $a ?>,\n    b_<?php echo $b; ?>_c = <%= d %>;');
       same('e<%= f %>.g<?php the_id(); ?>(<?php print($h) ?>);');
       same('x = { <?= $a ?>: 1 };'.replace(/ (?=[<}])/g, '\n    ').replace('\n    }', '\n}'));
+      formats('{<?php a(); ?>}', '{<?php a(); ?>\n}');
       same('a = <?php the_id(); ?>;\n<?php include "b.js"; ?>\nc();');
       same('x = <?php echo $a; if ($b): ?>.c<?php endif ?>;');
       check('var{{ a }} = 1;', 'var{{ a }} = 1;');
@@ -274,6 +275,7 @@ describe('templating tags in JavaScript', function() {
 
     it('are operators if their language is off', () => {
       check('a<b?c:d;', 'a < b ? c : d;', code);
+      check('x="<% a("b") %>{{";y="}}"', 'x = "<% a("b") %>{{";\ny = "}}"', { templating: ['erb', 'none'] });
       check('<?php if ($a): ?>\nb();\n<?php endif; ?>', beautify('<?php if ($a): ?>\nb();\n<?php endif; ?>', {}), django);
     });
   });
@@ -284,6 +286,91 @@ describe('templating tags in JavaScript', function() {
     stays('`${ f({% if a %}1,{% endif %}  {a: {% if b %}c;{% endif %}}) }`;\nd();');
     assert.strictEqual(beautify('{% if a %}\nb;\n{% endif %}', { templating: ['django'] }), '{% if a %}\n    b;\n{% endif %}');
     check('x = {{#if a}}b{{/if}}', beautify('x = {{#if a}}b{{/if}}', { templating: ['erb'] }), { templating: ['erb'] });
+  });
+
+  describe('and code that only looks like them', () => {
+    const all = { templating: ['django', 'erb', 'handlebars', 'php'] };
+    // The languages make no difference.
+    const is_code = source => check(source, beautify(source, {}), all);
+    const same = source => check(source, source, all);
+
+    it('is code after a string that is the start of a tag', () => {
+      for (const [start, end] of [
+          ['{{', '}}'],
+          ['{{{', '}}}'],
+          ['{%', '%}'],
+          ['{#', '#}'],
+          ['<%', '%>'],
+          ['<%=', '%>'],
+          ['<?', '?>'],
+          ['<?=', '?>'],
+          ['<?php', '?>']
+        ]) {
+        for (const quote of ['"', "'", '`']) {
+          const [a, b] = [start, end].map(text => quote + text + quote);
+          is_code(`x=[${a},${b}];y=a==${a}?${b}:${a}+c+${b}`);
+          is_code(`x=${a};y={a:${a}}\nfunction f(){return ${b}}`);
+          is_code(`x=[\n${a}\n,${b}];f(${a});g(${b});`);
+        }
+        is_code(`a=/${start}/;b="c";d=/${end}/;// ${start}\ne( ) /* ${end} */`);
+      }
+    });
+
+    it('is code after a string that ends before the tag does', () => {
+      is_code('x="{{ "+a+" }}";y=\'{{#if \'+b+\'}}\';z="<?php echo "+c+"?>"');
+      is_code('x=["{{ "," }}"];y=a.split("{{a").join("}}")');
+      for (const end of ['a', '$', 'a)', 'a]', 'a}', 'a;', 'a~']) {
+        is_code(`x=["{% ${end}","b"];y="%}"`);
+      }
+      is_code('f("{% if ");g("%}");x={a:"{% if "};y=["{% if "];z="%}"');
+      is_code('x=["{% if ",a," %}"];y="{% if "+a+","');
+      is_code('x="{% if "===a;y="{{#if ".length;z="<%= b "||c?"{% if ":"}} %} %>"');
+      is_code('x=[\n"{% if ",\n"%}"]');
+      is_code('x=`{{${a+`}}`}}}`;y=`{{${b}`+`}}`');
+    });
+
+    it('is a tag that holds the quotes of the string around it', () => {
+      same('a = "<?php echo $a["b"]; ?>" + "{% url "a" %}" + "{{ _("a") }}" + "<%= t(".a") %>";');
+      same(`a = '<?php echo implode(',', $a); ?>' + "{{ "a" | b }}" + '<%= a || ' ' %>';`);
+      same('a = `<?= b(`c`) ?>  ${ d }`;');
+      same('a = "<?php\n if ($a["b"]):\n ?>c";');
+    });
+
+    it('is code in two pairs of braces, if that holds a `;`', () => {
+      is_code('if(a){{b();}}\nc="}}"');
+      is_code('{{ a("}}"); }}');
+      is_code('{{ a(`}}`); }}');
+      is_code('{{{ a("}}}"); }}}');
+      same('a({{ b(";", \';\') }}, {{!-- ; --}} {{! ; }} {{{ "\\";" }}});');
+    });
+
+    it('is a tag that holds a `;` where no block can start', () => {
+      same('var a = {{ $b["c"]; }},\n    d{{ $e; }} = [{{ $f; }}, {{{ $g; }}}, {{ $h; }}];');
+      same('a = 1 + {{ $b; }} + c;\n{{^ d; }};\n{{# e; }};');
+      for (const start of ['', 'a;', 'do', 'try', 'if(a){}else', 'if(a)', 'if(a){}', 'b=>', 'c:', '{{ a }}\n']) {
+        const format = source => beautify(source, all);
+        assert.strictEqual(format(`${start}{{b();}}`), format(`${start}{ {b();}}`));
+      }
+      is_code('class A{static{{b();}}}');
+    });
+
+    it('can start with a private field', () => {
+      is_code('class A{#a=1;#b;c(){}}\nd="#}"');
+      is_code('class A{#a;b(){return this.#a}}\nd="#}"');
+      is_code('class A{#a(){}}\nd="#}"');
+      same('a(1, {#b c#} 2);\n{#d#}');
+    });
+
+    it('is code if the tag has no end', () => {
+      for (const start of ['{{', '{{{', '{%', '{#', '<%', '<?', '<?php']) {
+        is_code(`x=${start} a;\nfunction b(){c( )}`);
+        is_code(`x="${start} a";\nfunction b(){c( )}`);
+      }
+    });
+
+    it('is a division after an object', () => {
+      is_code('x={a:"{{"}/2;y=1/f( )');
+    });
   });
 
   it('do not hide where a regular expression can start', () => {

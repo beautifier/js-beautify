@@ -15,39 +15,106 @@ const value_or_name = /{{(?!!|~?\s*(?:[#\/^]|else\b))/y;
 const only_values = /{{/y;
 const no_values = /(?!)/y;
 const comment = /^{(?:#|{~?!)/;
-// In a string, a PHP tag that starts without `php`, `=` or a space has to end on the same line.
-const short_tag = /<\?(?!xml\b).*?\?>/iy;
+const tag_languages = ['django', 'handlebars', 'erb', 'php'];
+const tag_start = /{[{%#]|<[%?]/y;
+
+const value_in_text = /{{!--[^]*?--}}|{{{[^]*?}}}|{{[^]*?}}/;
+// In code, strings can hold the end of a tag.
+const value_of = part => new RegExp(['{{!--[^]*?--}}', '{{!(?!--)[^]*?}}', '{{(?![{!])@}}', '{{{@}}}'].join('|').replace(/@/g, () => part));
+const quoted = /"(?:\\[^]|[^"\\])*"|'(?:\\[^]|[^'\\])*'/.source;
+const value_in_code = value_of(`(?:${quoted}|[^"'\`])*?`);
+// Where a block can start, one that holds a `;` is a block in a block. None starts with `#` or `^`.
+const value_or_block = value_of(`(?:[#^][^]*?|(?:${quoted}|[^;"'\`])*?)`);
+const code_tags = { erb: /<%(?!%)[^]*?%>/, php: /<\?(?!xml\b)[^]*?\?>/ };
+// A tag has an end. Without one, it is code or text like any other.
+const tags_in_text = { django: [value_in_text, /{%[^]*?%}|{#[^]*?#}/], handlebars: [value_in_text], ...code_tags };
+// In code, a `{` before a private field is not the start of a `{#` comment.
+const django_in_code = /{%[^]*?%}|{#(?![\w$]+\s*[=;(])[^]*?#}/;
+const tags_in_code = { django: [value_in_code, django_in_code], handlebars: [value_in_code], ...code_tags };
+const tags_or_blocks = { django: [value_or_block, django_in_code], handlebars: [value_or_block], ...code_tags };
+// A `{` after one of these is not a block, unless that is a `=>` or a `:`.
+const before_value = new Set([TOKEN.EQUALS, TOKEN.COMMA, TOKEN.START_EXPR, TOKEN.OPERATOR, TOKEN.DOT]);
+
+function any_tag(patterns, languages) {
+  return new RegExp(languages.flatMap(language => patterns[language] || []).map(({ source }) => source).join('|'), 'iy');
+}
+
+const can_precede_string = /[\s([{,:.=+\-!?&|<>*\/%"'`]$/;
+const ends_value = /^(?:,?[^\S\n]*(?:\n|$)|\s*[+;)\]}])/;
+const is_only_start = /^\W*$|\w\s+$/; // or only a name after that, such as `{% if `
+const goes_on = /^\s*[,.:=?!|&]/;
+
+// Whether the quote of a string ends it, given what is around that in a tag. Either the
+// string has text such as `{{`, or the tag has a string of its own. No such string starts
+// after a name, a closing bracket or a `;`, or is likely to start before a `+`, a `;`, a
+// closing bracket or the end of the line. Near the start of the tag, one is not likely to
+// start before a comma or another operator either.
+function ends_string(before, after) {
+  return !can_precede_string.test(before) || ends_value.test(after) || (is_only_start.test(before) && goes_on.test(after));
+}
+
+// Whether the tag is in a string with those quotes, not some of its text and code after it.
+function is_in_string(tag, quote) {
+  const position = tag.replace(/\\[^]/g, '  ').search(quote === '`' ? /`|\$\{/ : quote);
+  return position < 0 || (tag[position] === quote && !ends_string(tag.slice(0, position), tag.slice(position + 1)));
+}
 
 class LayoutTokenizer extends Tokenizer {
   constructor(source_text, options) {
     super(source_text, options);
-    this._templates = new TemplateReader(this._input, options.templating);
-    this._value = this._templates.has_handlebars ? value_or_name : this._templates.has_django ? only_values : no_values;
-    this.has_tags = true; // for parser.js
+    this._tag_in_text = any_tag(tags_in_text, options.templating);
+    this._tag_in_code = any_tag(tags_in_code, options.templating);
+    this._tag_or_block = any_tag(tags_or_blocks, options.templating);
+    const without_sections = options.templating.includes('django') ? only_values : no_values;
+    this._value = options.templating.includes('handlebars') ? value_or_name : without_sections;
     this._is_kept = false; // whether tags in the code are part of its text
-    this._names = ['django', 'handlebars', 'erb', 'php'].reduce((names, language) => names.exclude(language), this.__patterns.identifier);
+    const without_tags = pattern => tag_languages.reduce((result, language) => result.exclude(language), pattern);
+    this._names = without_tags(this.__patterns.identifier);
     this._more_of_name = new Pattern(this._input).matching(acorn.identifierMatch);
     // The names of the sections that end somewhere. Other tags are values.
     this._sections = new Set([...source_text.matchAll(/{%[-+]?\s*end(\w+)/g)].map(match => match[1]));
     this.__patterns.identifier = { read: () => this._read_name() };
-    if (this._templates.has_php) {
-      this.__patterns.single_quote = this._text_with_short_tags(this.__patterns.single_quote.until(/['\\\n\r]|<\?/));
-      this.__patterns.double_quote = this._text_with_short_tags(this.__patterns.double_quote.until(/["\\\n\r]|<\?/));
-      this.__patterns.template_text = this._text_with_short_tags(this.__patterns.template_text.until(/[`\\$]|<\?/));
+    for (const [name, quote, end] of [
+        ['single_quote', "'", /['\\\n\r]/],
+        ['double_quote', '"', /["\\\n\r]/],
+        ['template_text', '`', /[`\\$]/]
+      ]) {
+      const pattern = without_tags(this.__patterns[name]).until(new RegExp(`${end.source}|${tag_start.source}`));
+      this.__patterns[name] = { read: () => this._read_text(pattern, quote) };
     }
   }
 
-  // Given what reads the text of a string up to a `<?` that it does not know, or to its end.
-  _text_with_short_tags(pattern) {
-    const read = () => {
-      let text = pattern.read();
-      while (this._input.test(/<\?/y)) {
-        const found = this._input.match(short_tag);
-        text += (found ? found[0] : this._input.next()) + pattern.read();
-      }
-      return text;
-    };
-    return { read };
+  // Finds out whether there are tags, for parser.js. If not, that has to read one token at a
+  // time, as it does without this tokenizer.
+  start() {
+    super.start();
+    this.has_tags = false;
+    while (this.read_token()) {} // jshint ignore:line
+    super.start();
+  }
+
+  _reset() {
+    super._reset();
+    this._templates = new TemplateReader(this._input, this._options.templating);
+  }
+
+  // The text of a string and the tags in it, up to where `pattern` stops for something else.
+  _read_text(pattern, quote) {
+    let text = pattern.read();
+    while (this._input.test(tag_start)) {
+      text += this._read_tag_in_text(quote) || this._input.next();
+      text += pattern.read();
+    }
+    return text;
+  }
+
+  _read_tag_in_text(quote) {
+    const found = this._input.match(this._tag_in_text);
+    if (found && !is_in_string(found[0], quote)) {
+      this._input.back(found[0].length);
+      return '';
+    }
+    return found && found[0];
   }
 
   // Values can be anywhere in a name. It ends where another tag starts.
@@ -59,14 +126,25 @@ class LayoutTokenizer extends Tokenizer {
     return name;
   }
 
+  // Whether there is a tag here, right after that name, if any.
+  _at_tag(name = '') {
+    const { type, text } = this.__previous;
+    const after_block = !before_value.has(type) || text === '=>' || text === ':';
+    const can_be_block = name ? /^(?:do|else|try|finally|static)$/.test(name) : after_block;
+    return this._input.test(can_be_block ? this._tag_or_block : this._tag_in_code);
+  }
+
   // Whether the tag here can be part of a name, given what there is of that. Beside one, any
   // code can print the rest of it.
   _at_value(name = '') {
+    if (!this._at_tag(name)) {
+      return false;
+    }
     if (this._input.peek() !== '<') {
       return this._input.test(this._value);
     }
     const found = this._templates.peek_code();
-    return !!found && (this._is_kept || (!found.steps.length && (found.prints || (name !== '' && found.has_code))));
+    return this._is_kept || (!found.steps.length && (found.prints || (name !== '' && found.has_code)));
   }
 
   // What a tag is beside does not change what can come after it.
@@ -77,15 +155,13 @@ class LayoutTokenizer extends Tokenizer {
   _read_string(c, open_token, whitespace) {
     // Code in `${ }` prints as it was, so its tags do not matter.
     this._is_kept = !!open_token && (open_token.type === TOKEN.START_TEMPLATE_STRING || open_token.text === '${');
-    const is_tag = (c === '{' || c === '<') && !this._is_kept && !this._at_value();
-    return is_tag && this._read_tag() || super._read_string(c, open_token, whitespace);
+    const is_tag = !this._is_kept && this._at_tag() && !this._at_value();
+    return is_tag ? this._read_tag() : super._read_string(c, open_token, whitespace);
   }
 
   _read_tag() {
     const found = this._templates.read();
-    if (!found) {
-      return null;
-    }
+    this.has_tags = true;
     const token = this._create_token(TOKEN.TAG, found.text.replace(acorn.allLineBreaks, '\n'));
     token.tag = found.tag;
     token.is_operand = this._is_value(found);

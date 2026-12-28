@@ -971,5 +971,185 @@
         "output": "x =\n    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    && !bbbbbbbbbbb;"
       }
     ]
+  },
+  {
+    "kind": "intended",
+    "reason": "A string that starts a templating tag still ends at its quote, where no string of the tag can start.",
+    "cases": [
+      {
+        "options": {
+          "templating": [
+            "django",
+            "erb",
+            "handlebars",
+            "php"
+          ]
+        },
+        "input": "\"<?php\";if(0){}\"?>\";",
+        "output": "\"<?php\";\nif (0) {}\n\"?>\";"
+      },
+      {
+        "options": {
+          "templating": [
+            "django",
+            "erb",
+            "handlebars",
+            "php"
+          ]
+        },
+        "input": "\"<?=\";if(0){}\"?>\";",
+        "output": "\"<?=\";\nif (0) {}\n\"?>\";"
+      },
+      {
+        "options": {
+          "templating": [
+            "django",
+            "erb",
+            "handlebars",
+            "php"
+          ]
+        },
+        "input": "\"<%\";if(0){}\"%>\";",
+        "output": "\"<%\";\nif (0) {}\n\"%>\";"
+      },
+      {
+        "options": {
+          "templating": [
+            "django",
+            "erb",
+            "handlebars",
+            "php"
+          ]
+        },
+        "input": "\"<%=\";if(0){}\"%>\";",
+        "output": "\"<%=\";\nif (0) {}\n\"%>\";"
+      },
+      {
+        "options": {
+          "templating": [
+            "django",
+            "erb",
+            "handlebars",
+            "php"
+          ]
+        },
+        "input": "\"{{\";if(0){}\"}}\";",
+        "output": "\"{{\";\nif (0) {}\n\"}}\";"
+      },
+      {
+        "options": {
+          "templating": [
+            "django",
+            "erb",
+            "handlebars",
+            "php"
+          ]
+        },
+        "input": "\"{#\";if(0){}\"#}\";",
+        "output": "\"{#\";\nif (0) {}\n\"#}\";"
+      },
+      {
+        "options": {
+          "templating": [
+            "django",
+            "erb",
+            "handlebars",
+            "php"
+          ]
+        },
+        "input": "\"{%\";if(0){}\"%}\";",
+        "output": "\"{%\";\nif (0) {}\n\"%}\";"
+      },
+      {
+        "options": {
+          "templating": [
+            "django",
+            "erb",
+            "handlebars",
+            "php"
+          ]
+        },
+        "input": "\"{{{\";if(0){}\"}}}\";",
+        "output": "\"{{{\";\nif (0) {}\n\"}}}\";"
+      },
+      {
+        "options": {
+          "templating": [
+            "django",
+            "erb",
+            "handlebars",
+            "php"
+          ]
+        },
+        "input": "\"{{^\";if(0){}\"}}\";",
+        "output": "\"{{^\";\nif (0) {}\n\"}}\";"
+      },
+      {
+        "options": {
+          "templating": [
+            "django",
+            "erb",
+            "handlebars",
+            "php"
+          ]
+        },
+        "input": "\"{{#\";if(0){}\"}}\";",
+        "output": "\"{{#\";\nif (0) {}\n\"}}\";"
+      },
+      {
+        "options": {
+          "templating": [
+            "django",
+            "erb",
+            "handlebars",
+            "php"
+          ]
+        },
+        "input": "\"{{!\";if(0){}\"}}\";",
+        "output": "\"{{!\";\nif (0) {}\n\"}}\";"
+      },
+      {
+        "options": {
+          "templating": [
+            "django",
+            "erb",
+            "handlebars",
+            "php"
+          ]
+        },
+        "input": "\"{{!--\";if(0){}\"--}}\";",
+        "output": "\"{{!--\";\nif (0) {}\n\"--}}\";"
+      }
+    ]
+  },
+  {
+    "kind": "intended",
+    "reason": "Two pairs of braces that hold a `;` are blocks, where a block can start.",
+    "cases": [
+      {
+        "options": {
+          "templating": [
+            "django",
+            "erb",
+            "handlebars",
+            "php"
+          ]
+        },
+        "input": "{{\necho \"A\";\n}};\ntest.method();",
+        "output": "{\n    {\n        echo \"A\";\n    }\n};\ntest.method();"
+      },
+      {
+        "options": {
+          "templating": [
+            "django",
+            "erb",
+            "handlebars",
+            "php"
+          ]
+        },
+        "input": "{{{\necho \"A\";\n}}};\ntest.method();",
+        "output": "{\n    {\n        {\n            echo \"A\";\n        }\n    }\n};\ntest.method();"
+      }
+    ]
   }
 ]
