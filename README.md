@@ -195,7 +195,7 @@ The configuration option names are the same as the CLI names but with underscore
 
 # Options
 
-These are the command-line flags for both Python and JS scripts:
+These are the command-line flags for the JavaScript `js-beautify` script. Most flags are shared with the Python `js-beautify` script, with the differences noted below.
 
 ```text
 CLI Options:
@@ -242,6 +242,14 @@ Beautifier Options:
 ```
 
 Which correspond to the underscored option keys for both library interfaces
+
+**CLI flag differences between JavaScript and Python:**
+
+* **JavaScript-only** (not accepted by the Python `js-beautify` script): `--config`, `--type`, `-q` (Python accepts `--quiet` only), `-p`/`--preserve-newlines`, `-u`/`--unindent-chained-methods`, `-B`/`--break-chained-methods`, `--good-stuff`.
+* **Python-only**: `-i`/`--stdin`, `-d`/`--disable-preserve-newlines` (to disable newline preservation), `--keep-function-indentation`, `--eval-code`, `--usage`.
+* **Short flag difference**: `-E` maps to `--space-in-empty-paren` in Python, whereas in JavaScript `-Q` maps to `--space-in-empty-paren` and `-E` maps to `--extra-liners`.
+
+Run `js-beautify --help` for the exact flags supported by your installed version.
 
 **defaults per CLI options**
 ```json
