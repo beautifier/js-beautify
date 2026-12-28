@@ -1,4 +1,4 @@
-// Handlebars and Django tags in the CSS trial.
+// Handlebars, Django, ERB and PHP tags in the CSS trial.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { layout } from '../../src/layout/index.ts';
@@ -18,6 +18,9 @@ const stays = (source: string, options = {}) => check(source, source, options);
 test('values are part of the CSS around them', () => {
   check('a { color: {{ color }}; width: calc({{ w }}px + 1px) }', 'a {\n    color: {{ color }};\n    width: calc({{ w }}px + 1px)\n}');
   check('.b-{{ name }},.c{{d}}{ {{ prop }}:red;e-{{f}}:{{g}}%}', '.b-{{ name }},\n.c{{d}} {\n    {{ prop }}: red;\n    e-{{f}}: {{g}}%\n}');
+  check('a{b:c,{{ d }}}', 'a {\n    b: c, {{ d }}\n}');
+  check('.a#{$b}{{ c }}{d:@{e}{{ f }}}', '.a#{$b}{{ c }} {\n    d: @{e}{{ f }}\n}');
+  check('a{b:#{{ c }', 'a {\n    b: #{{ c }'); // it has no end
   check('#{{ id }} a{color:#{{{hex}}};--b:{% url "x;y" %}}', '#{{ id }} a {\n    color: #{{{hex}}};\n    --b: {% url "x;y" %}\n}');
 });
 
@@ -84,4 +87,14 @@ test('values line up in sections too', () => {
 test('tags are ordinary CSS if their language is off', () => {
   assert.equal(format('a{#{$b}:c}', { templating: ['handlebars'] }), 'a {\n    #{$b}: c\n}');
   assert.equal(format('a{b:c}', { templating: [] }), 'a {\n    b: c\n}');
+});
+
+test('ERB and PHP tags are like the others', () => {
+  const code = { templating: ['erb', 'php'] };
+  check('a{color:<?= $c ?>;<?php if ($a): ?>b:<%= d %>px;<?php else: ?>b:#<?php echo $e; ?>;<?php endif; ?>}',
+    'a {\n    color: <?= $c ?>;\n    <?php if ($a): ?>\n        b: <%= d %>px;\n    <?php else: ?>\n        b: #<?php echo $e; ?>;\n    <?php endif; ?>\n}', code);
+  check('<% a.each do |b| %>\n.c-<%= b %>{d:url(<%= e("f)") %>);g:"<?= h("i") ?>"}\n<% end %>', '<% a.each do |b| %>\n    .c-<%= b %> {\n        d: url(<%= e("f)") %>);\n        g: "<?= h("i") ?>"\n    }\n<% end %>', code);
+  check('<?php foreach ($a as $b): ?>c:d;<?php if ($b): ?>e:f;<?php endif; endforeach; ?>g:h', '<?php foreach ($a as $b): ?>\n    c: d;\n    <?php if ($b): ?>\n        e: f;\n<?php endif; endforeach; ?>\ng: h', code);
+  check('<?php /* a */ ?>\nb{c:d}\n<?php include "e.css"; ?>\n<?xml ?>{}', format('<?php /* a */ ?>\nb{c:d}\n<?php include "e.css"; ?>\n<?xml ?>{}', code), code);
+  check('a{b:c <% if d %>!important<% end %>}\n<?php } ?>', 'a {\n    b: c <% if d %>!important<% end %>\n}\n<?php } ?>', code);
 });

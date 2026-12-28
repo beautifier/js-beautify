@@ -51,7 +51,8 @@ function keepSplits(tokens: TaggedToken[], source: string): TaggedToken[] {
   });
 }
 
-interface Found { position: number; section?: { tags: number[]; crosses: boolean } }
+interface Section { tags: number[]; crosses: boolean; is_shared: boolean }
+interface Found { position: number; section?: Section }
 
 class Places {
   tokens: TaggedToken[];
@@ -82,11 +83,12 @@ class Places {
     return ['}', ''].includes(this.tokens[this.codeAfter(i)].text);
   }
 
-  // Whether each branch ends with a whole rule or declaration.
-  private holdsWhole(tags: number[]): boolean {
+  // Whether each branch ends with a whole rule or declaration. A section that shares its last
+  // tag ends with a branch of the section around it, which does.
+  private holdsWhole({ tags, is_shared }: Section): boolean {
     if (!this.isAfterWhole(tags[0])) return false;
     const last = tags[tags.length - 1];
-    if (this.isBeforeCloser(last)) return true;
+    if (is_shared || this.isBeforeCloser(last)) return true;
     const isEmpty = tags.slice(1).every((end, n) => this.tokens.slice(tags[n] + 1, end).every(token => !isCode(token)));
     return isEmpty ? this.endsLine(last) : tags.slice(1).every(i => this.isAfterWhole(i));
   }
@@ -122,7 +124,7 @@ class Places {
     const { position, section } = found;
     if (!section || section.crosses) {
       (section?.tags ?? [position]).filter(i => this.standsAlone(i)).forEach(i => this.setPlace(i, 'alone'));
-    } else if (this.holdsWhole(section.tags)) {
+    } else if (this.holdsWhole(section)) {
       section.tags.forEach(i => this.setPlace(i, 'section'));
     }
   }

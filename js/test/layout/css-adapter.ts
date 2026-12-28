@@ -7,6 +7,7 @@ import { placeTags } from './css-tags.ts';
 
 const require = createRequire(import.meta.url);
 const { Tokenizer, TOKEN } = require('../../src/css/tokenizer.js');
+const { is_tag_of } = require('../../src/layout/sections.js');
 const { Tokenizer: TagTokenizer } = require('../../src/css/layout_tokenizer.js');
 
 export type JsbOptions = Record<string, unknown>;
@@ -37,7 +38,7 @@ function lastOfPiece(token: CssToken): CssToken {
 function isUnfinished({ type, text, previous, next }: CssToken): boolean {
   if (next!.type === TOKEN.EOF) return false;
   // A tag in it may have quotes of its own.
-  if (type === TOKEN.STRING) return !/^(["'])(?:\\[^]|(?!\1)[^\\])*\1$/.test(text.replace(/{{.*?}}|{%.*?%}|{#.*?#}/g, ''));
+  if (type === TOKEN.STRING) return !/^(["'])(?:\\[^]|(?!\1)[^\\])*\1$/.test(text.replace(/{{.*?}}|{%.*?%}|{#.*?#}|<%.*?%>|<\?.*?\?>/g, ''));
   return type === TOKEN.WORD && next!.type !== TOKEN.PAREN_CLOSE && previous.type === TOKEN.PAREN_OPEN &&
     !previous.full_whitespace_before && previous.previous.text.toLowerCase() === 'url';
 }
@@ -45,7 +46,7 @@ function isUnfinished({ type, text, previous, next }: CssToken): boolean {
 const commentTypes = new Set([TOKEN.COMMENT, TOKEN.BLOCK_COMMENT]);
 
 // The templating languages whose tags are read.
-const languagesOf = (templating: string[]) => templating.filter(name => name === 'django' || name === 'handlebars');
+const languagesOf = (templating: string[]) => templating.filter(name => ['django', 'erb', 'handlebars', 'php'].includes(name));
 
 // The end of the input is an empty token, which holds any comments before it.
 export function tokenizeCss(source: string, templating: string[] = []): TaggedToken[] {
@@ -137,11 +138,13 @@ export function parseCss(source: string, templating: string[] = []): Block {
   }
 
   function section(): Block {
+    const opener = tokens[i].tag;
+    const isOwn = () => atSectionEnd() && is_tag_of(opener, tokens[i].tag); // and not of a section around it
     const children: Node[] = [take({ role: 'open' }), ...statements()];
-    while (atSectionEnd() && tokens[i].tag!.kind === 'middle') {
+    while (isOwn() && tokens[i].tag!.kind === 'middle') {
       children.push(take({ role: 'separator', kind: 'section.middle' }), ...statements());
     }
-    if (atSectionEnd()) children.push(take({ role: 'close' }));
+    if (isOwn()) children.push(take({ role: 'close' }));
     return { kind: children.some(isRule) ? 'section.rules' : 'section', children };
   }
 
