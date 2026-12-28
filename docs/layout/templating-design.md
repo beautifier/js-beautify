@@ -1,7 +1,7 @@
 # Templating tags in the layout engine
 
 A design, tested with throwaway prototypes. Part of [the plan](#plan) is built, for
-Handlebars and Django only. The HTML trial has sections that nest, sections that cross
+Handlebars, Django, ERB and PHP. The HTML trial has sections that nest, sections that cross
 elements, and a setting for [optional wrappers](#optional-wrappers). JavaScript has
 [sections and kept source](#javascript-as-built), and so does [the CSS trial](#css-as-built).
 Nothing else is built.
@@ -77,8 +77,8 @@ of which 366 have sections: it misread no tag, and got every section right. GitH
 results to return, and files that did not parse are left out.
 
 **One tag can do several things**, such as `<?php endwhile; else: ?>`. One in five of the PHP
-files with sections has such a tag. Closing tags have no names, so partners go by count, in
-`pair_steps` of `sections.js`:
+files with sections has such a tag. Closing tags have no names, so partners go by count.
+`StepPairer` in `sections.js` pairs each tag with `add(tag)` as the reader reads it:
 
 - What one tag opens is one section, with one indent. It ends at the tag that closes all of it.
 - A tag goes with the outermost section it closes or continues. `endwhile; else:` is a middle
@@ -169,7 +169,47 @@ decides where each tag stands before the parser reads the code:
   regular expression in `{% else %}/x/`.
 - `{% if not forloop.last %},{% endif %}` counts as a comma.
 - A Django tag with no `end` tag anywhere in the file, such as `{% url "a" %}`, is a value.
-- Tags in strings, template strings, comments and regular expressions are text.
+- Tags in strings, template strings and their `${ }`, comments and regular expressions are
+  text.
+
+ERB and PHP tags are tokens like the others:
+
+- An output tag, such as `<?= $a ?>`, `<?php echo $a; ?>` or `<%= a %>`, is a name or part
+  of one.
+- A code tag that opens, continues and closes nothing, such as `<?php the_id(); ?>`, stands
+  for code. Right after a name, it is part of that name.
+- In a string, a PHP tag that starts without `php`, `=` or a space, such as
+  `<?echo a("b")?>`, must end on the same line.
+- One tag can close several sections, or close one and open another, such as
+  `<?php endforeach; endif; ?>`.
+- A section without a closing tag of its own ends inside a branch of the one around it. It
+  can be a block too.
+- With neither Django nor Handlebars on, `{{` is ordinary code.
+
+For example:
+
+```js
+var list = [
+<?php foreach ($items as $item): ?>
+{id:<?= $item->id ?>,name:"<?= $item->name ?>"},
+<?php endforeach; ?>
+];
+```
+
+```js
+var list = [
+    <?php foreach ($items as $item): ?>
+        {
+            id: <?= $item->id ?>,
+            name: "<?= $item->name ?>"
+        },
+    <?php endforeach; ?>
+];
+```
+
+One limit: if one PHP tag prints and opens a section, a `+` after it loses its space.
+`x = <?php echo $a; if ($b): ?> + 1<?php endif ?>;` comes out with `+1`. Only spacing
+changes.
 
 Source is only kept if a section has several branches and its brackets match again before
 the end of what is around it. If not, its tags stay ordinary tokens.
@@ -188,6 +228,30 @@ where each tag stands:
 - Source is kept if each branch opens a block, up to where that block closes.
 - `#{{ id }}` is a `#` and a value, not the start of `#{`.
 - In strings and unquoted urls, tags are text. They can hold quotes and brackets of their own.
+
+ERB and PHP tags work the same way, in selectors, values, strings and urls. For example:
+
+```css
+.menu{color:<%= color %>;
+<% if wide %>
+width:<%= width %>px;
+<% end %>
+}
+.icon-<%= name %>{background:url("<%= path %>")}
+```
+
+```css
+.menu {
+    color: <%= color %>;
+    <% if wide %>
+        width: <%= width %>px;
+    <% end %>
+}
+
+.icon-<%= name %> {
+    background: url("<%= path %>")
+}
+```
 
 ## Results
 
@@ -392,6 +456,17 @@ Of 20,000 broken stylesheets, none lost text and one was not stable, without tag
 styles with tags in the sample pages kept their text and were stable. The current beautifier
 adds spaces inside the tags of 16 of those.
 
+ERB and PHP in JavaScript and CSS, as built, were checked too:
+
+- 30,000 comparisons for JavaScript and 30,000 for CSS: random valid code, each in PHP
+  colon form, PHP brace form and ERB. All gave the Django result.
+- 374 scripts and 35 style blocks from public ERB and PHP templates kept their text and were
+  stable. The scripts ran with no wrap and at 80 columns.
+- 20,000 random broken scripts and 20,000 broken styles kept their text without a crash.
+  645 scripts and 3 styles changed on a second format.
+- 20,000 random Django and Handlebars scripts and 2,064 CSS cases gave the same output as
+  before ERB and PHP.
+
 The HTML trial was checked with 4,211 ERB and PHP templates, with no width limit and at width
 60. All kept their text. Five changed again when formatted twice, for reasons that have nothing
 to do with sections; six did before ERB and PHP had sections. 40,000 random pages came out the
@@ -477,8 +552,8 @@ current beautifier, so an indent after it can add a space to inline text.
 of tokens, and where kept source ends, for JavaScript and CSS. `js/src/layout/frames.js` finds the frames in a list of
 tags, for any language with elements. `js/src/layout/sections.js` knows
 `open`, `middle` and `close`, and no language: `pair_tags(tags)` finds partners by name,
-`pair_steps(tags)` finds them by count, and `group_sections(children, make_section)` folds
-siblings into blocks.
+a `StepPairer` finds them by count as each tag goes to `add(tag)`, and
+`group_sections(children, make_section)` folds siblings into blocks.
 
 **One tag reader, `js/src/core/template_reader.js`.** It finds where a tag ends, and
 `template_tags.js` beside it says what kind of tag that is. For ERB and PHP,
@@ -554,7 +629,8 @@ style, since the CSS beautifier has no support for tags at all.
 3. **JavaScript:** statements, properties and items, and kept source. Built.
 4. **CSS, in the trial:** tags in the tokenizer, not placeholders. Built.
 5. **ERB and PHP, in the HTML trial.** Built.
-6. **Smarty, Angular,** and the options. ERB and PHP in JavaScript and CSS.
+6. **ERB and PHP, in JavaScript and CSS.** Built.
+7. **Smarty, Angular,** and the options.
 
 ## Decisions
 
