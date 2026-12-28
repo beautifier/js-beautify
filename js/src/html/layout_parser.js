@@ -263,7 +263,9 @@ class Parser {
     const after = last.token.next;
     const open = this.text(space_before);
     open.newlinesBefore = newlines;
+    this.frame_ends.add(last.token); // of elements in it that have no end
     const [section] = this.nodes_until(() => this.current === after, [], false, [open]);
+    this.frame_ends.delete(last.token);
     if (section.kind === 'html.blockSection') {
       section.kind = 'html.blockEdge'; // the frame has the wraps around it
     }

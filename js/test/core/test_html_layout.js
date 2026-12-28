@@ -315,6 +315,11 @@ describe('html layout', function() {
       check('<ul>\n{% if a %}<li b>{% else %}<li>{% endif %}\nx\n{% if a %}</li></ul>{% else %}</li></ul>{% endif %}\n<p>y</p>',
         '<ul>\n    {% if a %}<li b>{% else %}<li>{% endif %}\n        x\n{% if a %}</li></ul>{% else %}</li></ul>{% endif %}\n<p>y</p>');
     });
+
+    it('keep what comes after them if an element in a branch has no end', () => {
+      check('<span>{{#if a}}</span><span><a>{{#if b}}<a>{{/if}}</a>{{/if}}</span>c',
+        '<span>{{#if a}}</span><span><a>{{#if b}}<a>{{/if}}</a>{{/if}}</span>c');
+    });
   });
 
   describe('attributes', () => {
