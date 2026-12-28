@@ -41,9 +41,14 @@ function close_section(open, closer) {
 // 'open'. Sets their kind, by one rule: a tag goes with the outermost section it does
 // something for, and what one tag opens is one section. So `endwhile; else:` is a middle tag
 // of the `if` around the loop. The section of the loop ends there too, without a tag of its own.
-function pair_steps(tags) {
-  const open = []; // { tag, middles, count }, where count is how many things have to close
-  for (const tag of tags) {
+class StepPairer {
+  constructor() {
+    this.open = []; // { tag, middles, count }, where count is how many things have to close
+  }
+
+  // Takes the tags in order. Each has a kind right away.
+  add(tag) {
+    const { open } = this;
     const opens = tag.steps.filter(step => step === 'open').length;
     const section = take_steps(open, tag);
     if (!section && opens) {
@@ -92,6 +97,11 @@ function own_closer(tag) {
   return closer && (!closer.opener || closer.opener === tag) ? closer : undefined;
 }
 
+// Whether a tag closes or continues the section that another one opens.
+function is_tag_of(opener, tag) {
+  return tag === own_closer(opener) || tag.opener === opener;
+}
+
 // Turns each section whose two tags are both among the children into one node, which
 // make_section(children) returns. Other tags stay as they are.
 function group_sections(children, make_section) {
@@ -134,10 +144,10 @@ class Grouper {
 function set_role(node, opener) {
   if (node.tag && node.tag === own_closer(opener)) {
     node.role = 'close';
-  } else if (node.tag && node.tag.opener === opener) {
+  } else if (node.tag && is_tag_of(opener, node.tag)) {
     node.role = 'separator';
     node.kind = 'section.middle';
   }
 }
 
-module.exports = { pair_tags, pair_steps, group_sections, own_closer };
+module.exports = { pair_tags, StepPairer, group_sections, is_tag_of, own_closer };

@@ -6,11 +6,14 @@
 
 'use strict';
 
+const { own_closer } = require('./sections');
+
 const last_of = list => list[list.length - 1];
 
 // Returns the first tag of each section, and the tags that are in none, in order:
 // { position, section, outer }. A section is { tags, crosses }: the positions of its
-// tags, and whether it crosses brackets or another section. `outer` is the one around it.
+// tags, and whether it crosses brackets or another section. `outer` is the one around it. If
+// a section has no closing tag of its own, the last tag is that of the outer one: it `is_shared`.
 function find_tags(tokens, is_tag) {
   // Not of tags that became part of another token.
   const positions = new Map(tokens.map((token, i) => [token.tag, i]));
@@ -50,9 +53,19 @@ function make_section(tokens, start, end, outer) {
     }
   }
   tags.push(end);
+  const is_shared = !own_closer(tag);
   const crosses_brackets = tags.some(i => tokens[i].inside !== inside);
-  const crosses_outer = !!outer && outer.tags.some(i => i > start && i < end);
-  return { tags, crosses: crosses_brackets || crosses_outer };
+  return { tags, crosses: crosses_brackets || crosses_outer(tags, is_shared, outer), is_shared };
+}
+
+// Whether a section ends in another branch of the outer one than it starts in, or shares
+// its last tag with one that is not the outer one.
+function crosses_outer(tags, is_shared, outer) {
+  if (!outer) {
+    return is_shared;
+  }
+  const end = last_of(tags);
+  return outer.tags.some(i => i > tags[0] && i < end) || (is_shared && !outer.tags.includes(end));
 }
 
 // Whether the section around a tag is part of something that is not a block. If so, the
@@ -87,7 +100,9 @@ class SplitReader {
     if (tag.closer) {
       this.open.push(tag.closer);
     } else if (tag === last_of(this.open)) {
-      this.open.pop();
+      while (tag === last_of(this.open)) { // it can close several
+        this.open.pop();
+      }
       this.skipped = this.skipped === tag ? undefined : this.skipped;
       return tag !== this.first_closer || this.depth > 0;
     } else if (tag.kind !== 'open') {

@@ -2,13 +2,17 @@
 
 // Reads ERB and PHP tags, which hold code. What a tag does for the sections of a page
 // depends on the words in it: whether what it opens is closed in the same tag, for
-// example. Strings and comments do not count. Each reader returns { text, steps }. The
-// steps are, in order:
+// example. Strings and comments do not count. Each reader returns:
+//   text
+//   steps     what it does, in order
+//   prints    whether it only stands for a value, such as `<?= $a ?>`, unless it has steps
+//   has_code  whether there is more in it than comments
+// The steps are:
 //   'close'   ends what an earlier tag opened
 //   'middle'  starts another branch of it
 //   'else'    the same, for all other cases
 //   'open'    opens what a later tag ends
-// See pair_steps in layout/sections.js.
+// See StepPairer in layout/sections.js.
 
 'use strict';
 
@@ -20,6 +24,7 @@ class CodeReader {
   constructor(input) {
     this.input = input;
     this.steps = [];
+    this.has_code = false;
     this.unclosed = 0; // of what this tag opened
     this.before = '\n'; // the word before
     this.parens = []; // the word before each `(` that is open
@@ -28,6 +33,7 @@ class CodeReader {
 
   read() {
     for (let word = this.next_word(); word; word = this.next_word()) {
+      this.has_code = this.has_code || word !== '\n';
       this.read_word(word);
     }
     return [...this.steps, ...Array(this.unclosed).fill('open')];
@@ -143,7 +149,7 @@ class RubyReader extends CodeReader {
     if (text.endsWith('#{')) {
       this.texts.push({ start, braces: this.braces });
       return '#{';
-    } else if (text === '/' && start === '/') { // `//` starts a comment in JavaScript
+    } else if (text === '/') { // `//` starts a comment in JavaScript
       this.input.match(/[^\n]*/y);
     }
     return '"';
@@ -268,7 +274,9 @@ function read_erb(input) {
   }
   const text = input.readUntilAfter(/%>/g);
   const code = text.replace(/^<%[-_=|]*|[-_]?%>$/g, '');
-  return { text, steps: new RubyReader(new InputScanner(code)).read() };
+  const reader = new RubyReader(new InputScanner(code));
+  const steps = reader.read();
+  return { text, steps, prints: /^<%[-_|]?=/.test(text), has_code: reader.has_code };
 }
 
 function read_php(input) {
@@ -277,7 +285,8 @@ function read_php(input) {
   }
   const reader = new PhpReader(input);
   const steps = reader.read();
-  return { text: reader.text, steps };
+  const { text, has_code } = reader;
+  return { text, steps, prints: /^<\?(?:=|php\s+(?:echo|print)\b)/i.test(text), has_code };
 }
 
 module.exports = { read_erb, read_php };

@@ -8,7 +8,7 @@
 const { Pattern } = require('./pattern');
 const { django_tag, handlebars_tag } = require('./template_tags');
 const { read_erb, read_php } = require('./code_tags');
-const { pair_steps, pair_tags } = require('../layout/sections');
+const { StepPairer, pair_tags } = require('../layout/sections');
 
 class TemplateReader {
   // `languages` has some of 'django', 'erb', 'handlebars' and 'php'.
@@ -18,7 +18,8 @@ class TemplateReader {
     this.has_handlebars = languages.includes('handlebars');
     this.has_erb = languages.includes('erb');
     this.has_php = languages.includes('php');
-    this.tags = { django: [], erb: [], handlebars: [], php: [] };
+    this.tags = { django: [], handlebars: [] };
+    this.pairers = { erb: new StepPairer(), php: new StepPairer() };
 
     const pattern = (start, end) => new Pattern(input).starting_with(start).until_after(end);
     this.django = pattern(/{%/, /%}/);
@@ -26,19 +27,18 @@ class TemplateReader {
     this.values = [pattern(/{{!--/, /--}}/), pattern(/{{{/, /}}}/), pattern(/{{/, /}}/)];
   }
 
-  // Finds the partners of the tags read so far, once there are no more.
+  // Finds the partners of the tags read so far, once there are no more. Those of ERB and PHP
+  // tags are known earlier.
   pair() {
     pair_tags(this.tags.django);
     pair_tags(this.tags.handlebars);
-    pair_steps(this.tags.erb);
-    pair_steps(this.tags.php);
   }
 
   // Returns { text, tag }, or null if no tag starts here. There is only a `tag` if it can
-  // be part of a section.
+  // be part of a section. For ERB and PHP, also what code_tags.js says.
   read() {
     if (this.input.peek() === '<') {
-      return this.read_code('erb', this.has_erb && read_erb) || this.read_code('php', this.has_php && read_php);
+      return this.read_code();
     }
     if (this.input.peek(1) === '{') {
       return this.read_value();
@@ -50,9 +50,31 @@ class TemplateReader {
     return text ? { text } : this.read_django();
   }
 
-  read_code(language, read) {
-    const found = read && read(this.input);
-    return found ? this.result(found.text, found.steps.length && { steps: found.steps }, language) : null;
+  read_code() {
+    const found = this.find_code();
+    if (found && found.steps.length) {
+      found.tag = { steps: found.steps };
+      this.pairers[found.language].add(found.tag);
+    }
+    return found;
+  }
+
+  // The ERB or PHP tag that starts here, without reading it.
+  peek_code() {
+    const found = this.find_code();
+    if (found) {
+      this.input.back(found.text.length);
+    }
+    return found;
+  }
+
+  find_code() {
+    const erb = this.has_erb && read_erb(this.input);
+    if (erb) {
+      return { ...erb, language: 'erb' };
+    }
+    const php = this.has_php && read_php(this.input);
+    return php ? { ...php, language: 'php' } : null;
   }
 
   // `{{` is in both languages, but it only starts a section in Handlebars.

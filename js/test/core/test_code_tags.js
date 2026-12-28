@@ -9,7 +9,8 @@ const { read_erb, read_php } = require('../../src/core/code_tags');
 describe('code tags', () => {
   const check = (read, text, ...steps) => {
     const result = read(new InputScanner(text + ' after'));
-    assert.deepStrictEqual(result, { text, steps }, text);
+    assert.strictEqual(result.text, text);
+    assert.deepStrictEqual(result.steps, steps, text);
   };
 
   describe('of ERB', () => {
@@ -122,9 +123,27 @@ describe('code tags', () => {
   });
 
   it('end at the end of the file without one of their own', () => {
-    assert.deepStrictEqual(read_php(new InputScanner('<?php endif; a("')), { text: '<?php endif; a("', steps: ['close'] });
-    assert.deepStrictEqual(read_php(new InputScanner('<?php a(<<<A\n{ ?> b')), { text: '<?php a(<<<A\n{ ?> b', steps: [] });
-    assert.deepStrictEqual(read_erb(new InputScanner('<% end; a("#{')), { text: '<% end; a("#{', steps: ['close'] });
+    const read = (reader, text) => {
+      const result = reader(new InputScanner(text));
+      assert.strictEqual(result.text, text);
+      return result.steps;
+    };
+    assert.deepStrictEqual(read(read_php, '<?php endif; a("'), ['close']);
+    assert.deepStrictEqual(read(read_php, '<?php a(<<<A\n{ ?> b'), []);
+    assert.deepStrictEqual(read(read_erb, '<% end; a("#{'), ['close']);
+  });
+
+  it('can print a value, or hold only comments', () => {
+    const kind = (read, text) => {
+      const { prints, has_code } = read(new InputScanner(text));
+      return `${prints ? 'prints' : ''} ${has_code ? 'code' : ''}`;
+    };
+    ['<?= $a ?>', '<?php echo $a ?>', '<?PHP print($a) ?>'].forEach(text => assert.strictEqual(kind(read_php, text), 'prints code'));
+    ['<%= a %>', '<%-= a %>'].forEach(text => assert.strictEqual(kind(read_erb, text), 'prints code'));
+    ['<?php a() ?>', '<?php echoes() ?>'].forEach(text => assert.strictEqual(kind(read_php, text), ' code'));
+    assert.strictEqual(kind(read_erb, '<% a\n%>'), ' code');
+    ['<?php /* a */ // b ?>', '<?php ?>'].forEach(text => assert.strictEqual(kind(read_php, text), ' '));
+    ['<%# a %>', '<%\n# a\n%>'].forEach(text => assert.strictEqual(kind(read_erb, text), ' '));
   });
 
   it('are not read elsewhere', () => {

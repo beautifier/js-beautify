@@ -40,10 +40,8 @@ InputScanner.prototype.restart = function() {
   this.__position = 0;
 };
 
-InputScanner.prototype.back = function() {
-  if (this.__position > 0) {
-    this.__position -= 1;
-  }
+InputScanner.prototype.back = function(count) {
+  this.__position = Math.max(this.__position - (count || 1), 0);
 };
 
 InputScanner.prototype.hasNext = function() {

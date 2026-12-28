@@ -2,7 +2,7 @@
 'use strict';
 
 const assert = require('assert');
-const { pair_tags, pair_steps, group_sections } = require('../../src/layout/sections');
+const { pair_tags, StepPairer, group_sections } = require('../../src/layout/sections');
 
 describe('layout sections', function() {
   // `+a` opens a, `/a` closes it, and `|` is a middle tag. Other words are text.
@@ -48,7 +48,10 @@ describe('layout sections', function() {
     const read_steps = source => source.split(' ').map(text => {
       return { text, tag: /\w/.test(text) ? undefined : { steps: [...text].map(step => steps[step]) } };
     });
-    const pair = nodes => pair_steps(nodes.map(node => node.tag).filter(Boolean));
+    const pair = nodes => {
+      const pairer = new StepPairer();
+      nodes.filter(node => node.tag).forEach(node => pairer.add(node.tag));
+    };
     const group_steps = source => {
       const nodes = read_steps(source);
       pair(nodes);
