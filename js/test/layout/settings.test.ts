@@ -49,6 +49,18 @@ test('a setting that is undefined is one that is left out', () => {
   assert.equal(run({ ...valid, indentText: undefined, styles: { call: { wrap: undefined, space: { before: undefined } } } }), 'a');
 });
 
+// Every call of layout reads all of its settings, which counts for small files.
+test('separators that kinds of block share are only read once', () => {
+  const readsWith = (count: number) => {
+    let reads = 0;
+    const separators = { get comma() { reads++; return { wrap: { after: 'ifTooLong' } }; } };
+    const styles = Object.fromEntries(Array.from({ length: count }, (_, i) => ['kind' + i, { separators }]));
+    assert.equal(run({ ...valid, styles }), 'a');
+    return reads;
+  };
+  assert.equal(readsWith(20), readsWith(1));
+});
+
 test('unknown names', () => {
   fails({ widht: 80 }, 'Unknown setting: widht');
   fails({ styles: { call: { warp: {} } } }, 'Unknown setting: styles.call.warp');

@@ -150,14 +150,15 @@ export interface Settings {
   styles: Record<string, BlockStyle>;
 }
 
-// Throws if the value is not one that the setting at that path can have.
-type Check = (value: unknown, path: string) => void;
+// What is wrong with a setting, given its path. Every call of layout checks all of its
+// settings, so nothing puts a path together before there is something wrong.
+type Problem = (path: string) => string;
+// The set has what `once` has checked in the same call.
+type Check = (value: unknown, checked: Set<unknown>) => Problem | undefined;
 
 function expected(what: string, matches: (value: unknown) => boolean): Check {
-  return (value, path) => {
-    if (matches(value)) return;
-    throw new Error(`Setting ${path} must be ${what}, not ${typeof value === 'string' ? JSON.stringify(value) : value}`);
-  };
+  return value => matches(value) ? undefined :
+    path => `Setting ${path} must be ${what}, not ${typeof value === 'string' ? JSON.stringify(value) : value}`;
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
@@ -170,14 +171,28 @@ const isOneOf = (words: readonly string[]) => expected('one of ' + words.join(',
 // An object with settings in it, given what finds the check for each name. As everywhere
 // here, undefined is the same as leaving the name out.
 function settingsIn(checkFor: (name: string) => Check | undefined): Check {
-  return (value, path) => {
-    isAnObject(value, path);
-    for (const [name, inner] of Object.entries(value as object)) {
-      const innerPath = path ? path + '.' + name : name;
-      const check = checkFor(name);
-      if (!check) throw new Error('Unknown setting: ' + innerPath);
-      if (inner !== undefined) check(inner, innerPath);
+  return (value, checked) => {
+    if (!isObject(value)) return isAnObject(value, checked);
+    for (const name of Object.keys(value)) {
+      const problem = problemIn(value[name], checkFor(name), checked);
+      if (problem) return path => problem(path ? path + '.' + name : name);
     }
+    return undefined;
+  };
+}
+
+function problemIn(value: unknown, check: Check | undefined, checked: Set<unknown>): Problem | undefined {
+  if (!check) return path => 'Unknown setting: ' + path;
+  return value === undefined ? undefined : check(value, checked);
+}
+
+// For an object that several styles can share. Only for one setting: an object that is
+// right for one may be wrong for another.
+function once(check: Check): Check {
+  return (value, checked) => {
+    if (checked.has(value)) return undefined;
+    checked.add(value);
+    return check(value, checked);
   };
 }
 
@@ -211,7 +226,7 @@ const styleChecks: Record<keyof BlockStyle, Check> = {
   alwaysIndent: isBoolean,
   beforeOverrides: isBoolean,
   wrappedBubbles: isBoolean,
-  separators: anyName(named(boundaryChecks(sideNames))),
+  separators: once(anyName(named(boundaryChecks(sideNames)))),
   minItems: isNumber,
   columns: anyName(named({ maxPadding: isNumber })),
 };
@@ -233,7 +248,8 @@ const required = ['width', 'indent', 'maxBlankLines', 'wrapOrder', 'styles'] as 
 // mistake in them. Past this, the engine trusts them.
 function checkSettings(settings: Settings) {
   if (!isObject(settings)) throw new Error(`Settings must be an object, not ${settings}`);
-  checkNamed(settings, '');
+  const problem = checkNamed(settings, new Set());
+  if (problem) throw new Error(problem(''));
   for (const name of required) if (settings[name] === undefined) throw new Error(`Setting ${name} is missing`);
 }
 
@@ -250,10 +266,14 @@ interface BoundaryStyle {
   alignTo: string; // empty for none
 }
 
+type SeparatorStyles = Record<string, { before: BoundaryStyle; after: BoundaryStyle }>; // by kind
+
 // The settings of one kind of block, grouped by boundary instead of by property.
 interface BoundaryStyles {
+  // Only those that a setting names. For `before`, `after` and `empty`, something else
+  // decides about the others. The rest have the defaults.
   boundaries: Partial<Record<BoundaryName, BoundaryStyle>>;
-  separators: Record<string, { before: BoundaryStyle; after: BoundaryStyle }>;
+  separators: SeparatorStyles;
   withFewItems?: BoundaryStyles; // for blocks with fewer than minItems
 }
 
@@ -270,26 +290,29 @@ const defaults: BoundaryStyle = {
 };
 const properties = Object.keys(defaults) as (keyof BoundaryStyle)[];
 
-function boundaryStyleOf<Name extends string>(settings: BoundarySettings<Name>, name: Name): BoundaryStyle {
-  const style = { ...defaults };
-  for (const property of properties) style[property] = (settings[property]?.[name] ?? defaults[property]) as never;
-  return style;
-}
-
-function isNamed(style: BlockStyle, name: BoundaryName): boolean {
-  return properties.some(property => style[property]?.[name] !== undefined);
-}
-
-function boundaryStylesOf(style: BlockStyle): BoundaryStyles {
-  const boundaries: BoundaryStyles['boundaries'] = {};
-  for (const name of ['afterOpen', 'beforeSeparator', 'afterSeparator', 'beforeClose', 'between'] as const) boundaries[name] = boundaryStyleOf(style, name);
-  // Without these, something else decides about the boundary.
-  for (const name of ['before', 'after', 'empty'] as const) if (isNamed(style, name)) boundaries[name] = boundaryStyleOf(style, name);
-  const separators: BoundaryStyles['separators'] = {};
-  for (const [kind, sides] of Object.entries(style.separators ?? {})) {
-    separators[kind] = { before: boundaryStyleOf(sides, 'before'), after: boundaryStyleOf(sides, 'after') };
+// The style of each boundary that the settings name. Settings name few of them, and every
+// call of layout does this, so it only looks at what is there.
+function namedStyles<Name extends string>(settings: BoundarySettings<Name>): Partial<Record<Name, BoundaryStyle>> {
+  const styles: Partial<Record<Name, BoundaryStyle>> = {};
+  for (const property of properties) {
+    const values = settings[property];
+    for (const name in values) {
+      if (values[name] !== undefined) (styles[name] ??= { ...defaults })[property] = values[name] as never;
+    }
   }
-  const styles: BoundaryStyles = { boundaries, separators };
+  return styles;
+}
+
+function separatorStylesOf(settings: BlockStyle['separators']): SeparatorStyles {
+  const separators: SeparatorStyles = {};
+  for (const [kind, sides] of Object.entries(settings ?? {})) {
+    separators[kind] = { before: defaults, after: defaults, ...namedStyles(sides) };
+  }
+  return separators;
+}
+
+function boundaryStylesOf(style: BlockStyle, separators: SeparatorStyles): BoundaryStyles {
+  const styles: BoundaryStyles = { boundaries: namedStyles(style), separators };
   if (style.minItems) styles.withFewItems = withoutAlways(styles);
   return styles;
 }
@@ -341,14 +364,19 @@ interface Features {
 
 function featuresOf(settings: Settings): Features {
   const styles = Object.values(settings.styles);
-  const boundaryStyles = new Map(Object.entries(settings.styles).map(([kind, style]) => [kind, boundaryStylesOf(style)]));
-  const all = [...boundaryStyles.values()].flatMap(({ boundaries, separators }) => [boundaries, ...Object.values(separators)]).flatMap(boundaries => Object.values(boundaries));
+  // Kinds of block often share one object of separators.
+  const separators = new Map([...new Set(styles.map(style => style.separators))].map(shared => [shared, separatorStylesOf(shared)]));
   return {
-    boundaryStyles,
+    boundaryStyles: new Map(Object.entries(settings.styles).map(([kind, style]) => [kind, boundaryStylesOf(style, separators.get(style.separators)!)])),
     sharedIndent: styles.some(style => style.indentMode === 'shared'),
-    outerEffects: styles.some(style => style.wrappedBubbles) || all.some(boundary => boundary.wrapFollows === 'branch'),
+    outerEffects: styles.some(style => style.wrappedBubbles || followsBranch(style)) ||
+      [...separators.keys()].some(shared => Object.values(shared ?? {}).some(followsBranch)),
     overrides: styles.some(style => style.beforeOverrides),
   };
+}
+
+function followsBranch({ wrapFollows }: BoundarySettings<string>): boolean {
+  return !!wrapFollows && Object.values(wrapFollows).includes('branch');
 }
 
 // Code can nest deeper than JavaScript's stack allows, so nothing in the engine calls
