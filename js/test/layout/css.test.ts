@@ -84,6 +84,36 @@ test('CSS has the options for indents and newlines', () => {
   assert.equal(format('a{\n\nb:c}', { preserve_newlines: false }), 'a {\n    b: c\n}');
 });
 
+test('comments at the end are apart from a rule before them', () => {
+  const beautifier = require('../../src/css/index.js');
+  const check = (source: string, expected: string, options: JsbOptions = {}) => {
+    assert.equal(beautifier(source, options), expected);
+    assert.equal(format(source, options), expected);
+    assert.equal(format(expected, options), expected);
+  };
+  check('a{}/* b */', 'a {}\n\n/* b */');
+  check('a{} // b', 'a {}\n\n// b');
+  check('a{}\n// b\n/* c */\n\n\n\n/* d */\n\n', 'a {}\n\n// b\n/* c */\n\n\n\n/* d */');
+  check('a{}/* b */ // c\n', 'a {}\n\n/* b */\n// c');
+  check('@media a{b{}/* c */}', '@media a {\n    b {}\n\n    /* c */\n}');
+  check('a{b{}// c\n}d{}', 'a {\n    b {}\n\n    // c\n}\n\nd {}');
+  check('a{b:c;/* d */}', 'a {\n    b: c;\n    /* d */\n}');
+  check('a{b{}\n}', 'a {\n    b {}\n}');
+  check('@import "a";/* b */', '@import "a";\n/* b */');
+  check('a{}\n\n\n\n/* b */', 'a {}\n\n/* b */', { preserve_newlines: false });
+  check('a{}\n/* b */', 'a {}\n/* b */', { newline_between_rules: false });
+});
+
+test('end_with_newline is also for comments', () => {
+  const check = (source: string, expected: string) => assert.equal(format(source, { end_with_newline: true }), expected);
+  check('a{}/* b */', 'a {}\n\n/* b */\n');
+  check('a{}// b\n', 'a {}\n\n// b\n');
+  check('/* a */', '/* a */\n');
+  check('a{}\r\nb{}', 'a {}\r\n\r\nb {}\r\n');
+  check('', '\n');
+  check('a\\\n', 'a\\\n'); // it is part of the last token
+});
+
 // Only lists of selectors have it, as in js-beautify.
 test('selector_separator decides what is after a comma between selectors', () => {
   const source = 'a,\nb:is(c,d){e:f,g}\n@media h,i{j,k{}}';
@@ -170,5 +200,5 @@ test('formatting CSS twice gives the same result as once', () => {
 // - unfinished input, such as `a:not\`; and a newline at the end of empty input
 test('matches js-beautify on CSS', () => {
   const same = cases.filter(c => format(c.input, c.options) === c.expected).length;
-  assert.ok(same >= 1576, `${same} of ${cases.length} match`); // of 1711
+  assert.ok(same >= 1579, `${same} of ${cases.length} match`); // of 1711
 });

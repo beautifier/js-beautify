@@ -42,9 +42,9 @@ function separate_comments(tokens) {
       if (is_block || needs_newline) {
         set_newline(comment);
       }
-      needs_newline = is_block && text !== '';
+      needs_newline = is_block;
     }
-    if (commentsBefore.length && needs_newline) {
+    if (commentsBefore.length && needs_newline && text) { // not at the end of the input
       set_newline(token);
     }
     before = text;

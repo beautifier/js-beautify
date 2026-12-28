@@ -77,6 +77,12 @@ test('sections around rules indent them, and are apart like rules', () => {
   check('{% if a %}\nb{}\n{% endif %}\nc{}', '{% if a %}\n    b {}\n{% endif %}\nc {}', { newline_between_rules: false });
 });
 
+test('comments at the end of a branch are apart from a rule before them', () => {
+  check('{% if a %}b{}/* c */{% else %}d{}\n// e\n{% endif %}/* f */', '{% if a %}\n    b {}\n\n    /* c */\n{% else %}\n    d {}\n\n    // e\n{% endif %}\n\n/* f */');
+  check('a{ {% if b %}c:d;/* e */{% endif %}/* f */}', 'a {\n    {% if b %}\n        c: d;\n        /* e */\n    {% endif %}\n    /* f */\n}');
+  stays('@media a {\n    {% if b %}\n        c {}\n    {% endif %} // d\n}');
+});
+
 test('sections in a value or selector keep the spaces of the source', () => {
   check('a{color:{% if a %}red{% else %}blue{% endif %};margin:0{% if b %} !important{% endif %};}', 'a {\n    color: {% if a %}red{% else %}blue{% endif %};\n    margin: 0{% if b %} !important{% endif %};\n}');
   check('{% for c in cs %}.x{{ c }}, {% endfor %} .y{top:0}', '{% for c in cs %}.x{{ c }}, {% endfor %} .y {\n    top: 0\n}');

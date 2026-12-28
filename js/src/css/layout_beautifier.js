@@ -111,7 +111,7 @@ function create_block_styles(options) {
   return {
     root: {
       columns,
-      wrap: { between: 'always', beforeClose: always_if(options.end_with_newline) },
+      wrap: { between: 'always' },
       preserveNewlines: { between: 'always', beforeClose: 'always' }
     },
     'css.block': {
@@ -161,7 +161,8 @@ function beautify(source_text, raw_options) {
   const [first_eol] = source_text.match(/\r\n|[\n\r]/) || ['\n'];
   const source = source_text.replace(/\r\n?/g, '\n');
   const output = layout(parse_source(source, options), create_settings(options)).toString();
-  return output.replace(/\n/g, eol === 'auto' ? first_eol : eol);
+  const end = options.end_with_newline && !output.endsWith('\n') ? '\n' : '';
+  return (output + end).replace(/\n/g, eol === 'auto' ? first_eol : eol);
 }
 
 module.exports.beautify = beautify;

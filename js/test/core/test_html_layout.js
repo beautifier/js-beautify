@@ -90,9 +90,17 @@ describe('html layout', function() {
     });
 
     it('keep their comments', () => {
-      check('<style>/* a */b{/* c */}/* d\n  e */</style>', '<style>\n    /* a */\n    b {\n        /* c */\n    }\n    /* d\n  e */\n</style>');
+      check('<style>/* a */b{/* c */}/* d\n  e */</style>', '<style>\n    /* a */\n    b {\n        /* c */\n    }\n\n    /* d\n  e */\n</style>');
       check('<style>/* a */</style>', '<style>\n    /* a */\n</style>');
-      check('<style>/*<![CDATA[*/a{}/*]]>*/</style>', '<style>\n    /*<![CDATA[*/\n    a {}\n    /*]]>*/\n</style>');
+      check('<style>/*<![CDATA[*/a{}/*]]>*/</style>', '<style>\n    /*<![CDATA[*/\n    a {}\n\n    /*]]>*/\n</style>');
+    });
+
+    it('have comments at the end apart from a rule before them', () => {
+      check('<style>a{b{}/* c */}/* d */</style>', '<style>\n    a {\n        b {}\n\n        /* c */\n    }\n\n    /* d */\n</style>');
+      check('<style>a{}\n// b\n\n// c\n\n</style>', '<style>\n    a {}\n\n    // b\n\n    // c\n</style>');
+      check('<style>@import "a";/* b */</style>', '<style>\n    @import "a";\n    /* b */\n</style>');
+      check('<style>a{}/* b */</style>', '<style>\n    a {}\n    /* b */\n</style>', { newline_between_rules: false });
+      check('<script>a();\n/* b */</script>', '<script>\n    a();\n    /* b */\n</script>');
     });
 
     it('have the options for CSS', () => {
