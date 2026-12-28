@@ -211,7 +211,8 @@ too. That goes on further out only if the parent has it as well.
 `empty` is the boundary inside a block that holds nothing, such as `()`.
 
 `blankLines` is the least number of blank lines at a boundary that wraps, such as one
-between CSS rules.
+between CSS rules. Where a block is the last one before a separator or closing token, its
+`after` puts them before the comments there, if those have their own line.
 
 `onlyIfNextFits` is for boundaries like the one after `=`: when a line is too long, skip
 this boundary if what follows would not fit on a line of its own either, unless there

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LaidOutBlock, layout } from '../../src/layout/index.ts';
-import type { Block, BlockStyle, Follows, Rule, Settings, Space, Token } from '../../src/layout/index.ts';
+import type { Block, BlockStyle, Follows, Node, Rule, Settings, Space, Token } from '../../src/layout/index.ts';
 import { parse } from './parse.ts';
 
 // A rule, and what the boundary follows if that is not 'nothing'.
@@ -299,6 +299,27 @@ test('blankLines, before and after a kind of block', () => {
   s.styles.root = { wrap: { between: 'always' } };
   s.styles.rule = { wrap: { before: 'always', after: 'always' }, blankLines: { before: 1, after: 1 } };
   assert.equal(format(root, s), 'a\n\nb\n\nc\n\n// e\nd\nf');
+});
+
+test('blankLines after a kind of block are also for comments at the end', () => {
+  const s = settings(style(4, 'never', 'never', 'never', 'never'));
+  s.styles.block = { wrap: { between: 'always', beforeSeparator: 'always', afterSeparator: 'always', beforeClose: 'always' }, preserveNewlines: { beforeClose: 'always' } };
+  s.styles.rule = { wrap: { after: 'always' }, blankLines: { after: 1 } };
+  const rule = (name: string): Block => ({ kind: 'rule', children: [{ text: name }] });
+  const block = (last: Node, next: Partial<Token>, role: Token['role'] = 'close'): Block => ({ kind: 'block', children: [{ text: '{', role: 'open' }, last, { text: '}', role, ...next }] });
+  const own = { commentsBefore: [{ text: '/* b */', newlinesBefore: 1 }], newlinesBefore: 1 };
+  const check = (root: Block, expected: string) => assert.equal(format(root, s), expected);
+  check(block(rule('a'), own), '{a\n\n/* b */\n}');
+  check(block(rule('a'), own, 'separator'), '{a\n\n/* b */\n}');
+  check(block({ kind: 'rules', children: [rule('a')] }, own), '{a\n\n/* b */\n}');
+  check(block(rule('a'), {}), '{a\n}');
+  check(block({ text: 'a' }, own), '{a\n/* b */\n}');
+  check(block(rule('a'), { commentsBefore: [{ text: '/* b */' }] }), '{a /* b */\n}'); // it stays beside the rule
+  check({ ...block(rule('a'), { commentsBefore: [{ text: '// b', newlinesBefore: 1, toEndOfLine: true }] }), wrapInside: 'forbid' }, '{a // b\n}');
+  s.styles.plain = { wrap: { before: 'always' }, blankLines: { before: 0 } };
+  check({ kind: 'block', children: [rule('a'), { kind: 'plain', children: [{ text: 'c', ...own }] }] }, 'a\n/* b */\nc'); // the start of a block decides
+  s.styles.block.blankLines = { beforeClose: 2 };
+  check(block(rule('a'), own), '{a\n\n\n/* b */\n}');
 });
 
 test('comma first', () => {

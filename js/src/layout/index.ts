@@ -600,7 +600,7 @@ export class LaidOutBlock {
       this.joinSpacing(space, childRole, next);
       return null;
     }
-    return this.keepBoundary(mustWrap, {
+    const boundary: Boundary = {
       owner: this,
       index: this.leaves.length,
       next,
@@ -615,7 +615,20 @@ export class LaidOutBlock {
       wrapped: false,
       chosen: false,
       alignments: null,
-    });
+    };
+    if (startsWithOwnLine(boundary)) boundary.style = this.withBlankLinesAfter(previous, style);
+    return this.keepBoundary(mustWrap, boundary);
+  }
+
+  // The least blank lines after a block also go before comments that are left at the end.
+  private withBlankLinesAfter(node: Node, style: BoundaryStyle): BoundaryStyle {
+    const { boundaryStyles } = this.features;
+    while (isBlock(node)) {
+      const after = boundaryStyles.get(node.kind)?.boundaries.after;
+      if (after) return { ...style, blankLines: Math.max(after.blankLines, style.blankLines) };
+      node = node.children[node.children.length - 1];
+    }
+    return style;
   }
 
   private keepBoundary(mustWrap: boolean, boundary: Boundary): Boundary {
@@ -1280,6 +1293,12 @@ function hasOwnLine(boundary: Boundary, comments: Comment[], i: number): boolean
   if (!comments[i].newlinesBefore) return false;
   return i > 0 || isEndOfInput(boundary) || comments.some(c => c.toEndOfLine) ||
     [...comments.slice(1), boundary.next].some(piece => piece.newlinesBefore);
+}
+
+// Whether comments with a line of their own come first, and then a separator or closing token.
+function startsWithOwnLine(boundary: Boundary): boolean {
+  const { next: { commentsBefore }, role } = boundary;
+  return !!commentsBefore?.length && (role === 'separator' || role === 'close') && !boundary.forbidden && hasOwnLine(boundary, commentsBefore, 0);
 }
 
 // Where a newline goes if nothing in the source decides it. A comment stays
