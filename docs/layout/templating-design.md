@@ -178,8 +178,6 @@ ERB and PHP tags are tokens like the others:
   of one.
 - A code tag that opens, continues and closes nothing, such as `<?php the_id(); ?>`, stands
   for code. Right after a name, it is part of that name.
-- In a string, a PHP tag that starts without `php`, `=` or a space, such as
-  `<?echo a("b")?>`, must end on the same line.
 - One tag can close several sections, or close one and open another, such as
   `<?php endforeach; endif; ?>`.
 - A section without a closing tag of its own ends inside a branch of the one around it. It
@@ -213,6 +211,52 @@ changes.
 
 Source is only kept if a section has several branches and its brackets match again before
 the end of what is around it. If not, its tags stay ordinary tokens.
+
+### Scripts in a page, as built
+
+In the HTML trial, a script has the tags of the page's `templating`: by default those of
+Django, ERB, Handlebars and PHP. `js: { templating: [...] }` replaces them for scripts. The
+current beautifier and JavaScript files keep their defaults. A `<style>` has no tags yet.
+
+```html
+<script>
+var user=<?= json_encode($user) ?>;
+<?php if ($user["admin"]): ?>
+show("<?= $user["name"] ?>",['{{','}}']);
+<?php endif; ?>
+</script>
+```
+
+```html
+<script>
+    var user = <?= json_encode($user) ?>;
+    <?php if ($user["admin"]): ?>
+        show("<?= $user["name"] ?>", ['{{', '}}']);
+    <?php endif; ?>
+</script>
+```
+
+So a script with no tags must come out as it does with templating off. These rules see to
+that. They hold for JavaScript files with `templating` set too:
+
+- A tag has an end. Without one, it is code or text.
+- **The quote of a string ends the string, even after the start of a tag, unless a string of
+  the tag can start there.** None can start after a name, a closing bracket or a `;`, or before
+  a `+`, a `;`, a closing bracket or the end of the line. Right after the start of the tag and
+  up to one name, none can start before a comma or an operator either. So `'{{'` and
+  `'{% if ' + a` are strings, and `"<?php echo $a["b"]; ?>"` is one string. The same goes for
+  the `` ` `` of a template string.
+- Where a block can start, `{{ a(); }}` is a block in a block, because it holds a `;`. In
+  `x = {{ $a; }}` it is a tag.
+- In code, `{#a = 1`, `{#a;` and `{#a(` start with a private field, not with a comment.
+- If a script turns out to have no tags in its code, the parser reads it as it does with
+  templating off.
+
+Some plain code still looks like a tag, and comes out with the spaces of the source:
+
+- `{{ a() }}`, two blocks with no `;` in them. Templates have many such lines.
+- `'{{ a(', b, ') }}'`. It looks like `'<?= implode(',', $a) ?>'`.
+- `'{{#if ' / b`: a string, divided.
 
 ### CSS, as built
 
@@ -473,6 +517,15 @@ to do with sections; six did before ERB and PHP had sections. 40,000 random page
 same with ERB tags, `if:` and `{` as with Handlebars tags. Of 40,000 more with tags that do
 several things, many without a partner, none lost text or changed again.
 
+Tags in the scripts of a page, as built, were checked with default options:
+
+- 633 JavaScript files that hold the start of a tag came out the same with all four languages
+  on as with none, in three sets of options. 100 of them did not before the rules above.
+- Of 55,280 random valid scripts with such text in strings, comments, regular expressions and
+  template strings, 520 came out with other spaces, all in odd code such as `'{{#if ' / b`.
+- 6,980 public templates kept their text. 274 changed, all with a tag in a script. Seven were
+  not stable, against 11 before.
+
 The prototypes use a small HTML reader of their own, the real JavaScript tokenizer and
 parser with a few changes, and the trial CSS adapter with placeholders.
 
@@ -642,6 +695,7 @@ Made:
 | After an optional wrapper, does the content indent (H3)? | Yes, in every language, with a setting to turn it off. Built. |
 | What does the first step cover? | Only sections that nest, in the HTML trial. |
 | Keep the source when JavaScript branches have unmatched brackets? | Yes. Otherwise the rest of the file goes wrong. Built. |
+| Are tags on in the scripts of a page by default? | Yes, with the page's `templating`, unless the `js` options have their own. Built in the HTML trial. |
 
 Open:
 
@@ -650,7 +704,7 @@ Open:
 | Is H4 good enough, with the loop at the row's indent? | Yes. Anything better needs special cases. |
 | Give JavaScript and CSS frames too? | No. |
 | Does the helper go in the layout folder? | Yes, and step 1 put it there. It knows no language, and other adapters need it. |
-| Are tags on in scripts and styles of a page by default? | Yes, with the page's `templating`. |
+| Are tags on in the styles of a page by default? | Yes, with the page's `templating`, once the CSS beautifier has tags. |
 | Keep the content of `blocktranslate` as it is? | Yes, along with `verbatim`, `raw` and `comment`. Step 1 does. |
 
 ## Not tested

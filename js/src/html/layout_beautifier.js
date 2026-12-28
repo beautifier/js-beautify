@@ -131,7 +131,8 @@ function embedded_styles({ indent, styles }) {
 
 function beautify(source_text, raw_options) {
   const options = new Options(raw_options);
-  const js_options = new JavascriptOptions(raw_options);
+  // A script can have the tags that the page has, unless the `js` options say otherwise.
+  const js_options = new JavascriptOptions({ ...raw_options, templating: options.templating });
   const source = source_text.replace(/\r\n?/g, '\n');
   const languages = {
     javascript: text => {

@@ -50,6 +50,24 @@ describe('html layout', function() {
       check('<script>{{a}}\n  if(b){}</script>', '<script>{{a}}\n  if(b){}</script>');
     });
 
+    it('have the tags of the languages that the page has', () => {
+      const source = (code, end) => `<script>\n${code}{{#if b}}\nc();\n${end}\n</script>`;
+      check(source('a({{ b }});\n', '{{/if}}'), '<script>\n    a({{ b }});\n    {{#if b}}\n        c();\n    {{/if}}\n</script>');
+      check('<script>\n<?php if ($a): ?>\nb("<?= $a["c"] ?>");\n<?php endif; ?>\n</script>', '<script>\n    <?php if ($a): ?>\n        b("<?= $a["c"] ?>");\n    <?php endif; ?>\n</script>');
+      check('<script>\n<% if a %>\nb();\n<% end %>\n{% if a %}\nb();\n{% endif %}\n</script>', '<script>\n    <% if a %>\n        b();\n    <% end %>\n    {% if a %}\n        b();\n    {% endif %}\n</script>');
+    });
+
+    it('have the tags of other languages only if an option for JavaScript says so', () => {
+      const source = '<script>\n<% if a %>\nb();\n<% end %>\n</script>';
+      const is_tag = '<script>\n    <% if a %>\n        b();\n    <% end %>\n</script>';
+      const is_code = beautify(source, { js: { templating: ['none'] } });
+      assert.notStrictEqual(is_code, is_tag);
+      check(source, is_code, { templating: ['php'] });
+      check(source, is_code, { html: { templating: ['php'] } });
+      check(source, is_tag, { html: { templating: ['erb'] } });
+      check(source, is_tag, { html: { templating: ['php'] }, js: { templating: ['erb'] } });
+    });
+
     it('stay as they are if empty,or not JavaScript', () => {
       check('<div><script></script><script src="a.js"></script></div>', '<div>\n    <script></script>\n    <script src="a.js"></script>\n</div>');
       check('<script type="text/template"><p>\n  x</p></script>', '<script type="text/template"><p>\n  x</p></script>');
@@ -183,9 +201,10 @@ describe('html layout', function() {
       check('<p><?php a("?>"); ?> <b>c</b></p>', '<p><?php a("?>"); ?> <b>c</b></p>');
     });
 
-    it('are not looked for in scripts and attributes, or if their language is off', () => {
+    it('are not looked for in attributes and styles, or if their language is off', () => {
       check('<a <% if b %>c<% end %>>d</a>', '<a <% if b %>c<% end %>>d</a>');
       check('<pre><% if b %>\nc<% end %></pre>', '<pre><% if b %>\nc<% end %></pre>');
+      check('<style><% if b %>\n c{}<% end %></style>', '<style><% if b %>\n c{}<% end %></style>');
       check('<?php if ($a): ?>\n<p>b</p>\n<?php endif; ?>', '<?php if ($a): ?>\n<p>b</p>\n<?php endif; ?>', { templating: ['erb'] });
     });
   });
