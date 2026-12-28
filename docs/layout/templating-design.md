@@ -43,8 +43,8 @@ How an adapter tells them apart:
 | Handlebars | `{{#x`, `{{^x` | `{{else`, `{{^}}` | `{{/x` |
 | Django, Jinja | any `{% x %}` that has an `{% endx %}` | a list: `else`, `elif`, `empty`, `plural` | `{% endx %}` |
 | Smarty | any `{x}` that has a `{/x}` | a list | `{/x}` |
-| ERB | `if`, `each do \|i\|`, a final `{` | `else`, `elsif`, `when`, `} else {` | `end`, `}` |
-| PHP | `if (...):`, a final `{` | `else:`, `} else {` | `endif;`, `}` |
+| ERB | `if`, `each do \|i\|`, `{` | `else`, `elsif`, `when`, `} else {` | `end`, `}` |
+| PHP | `if (...):`, `{` | `else:`, `case 1:`, `} else {` | `endif;`, `}` |
 | Angular | `@if (...) {` | `} @else {` | `}` |
 
 **Unknown tags need no list.** An opening tag without a partner stands alone. So
@@ -54,8 +54,47 @@ Only middle tags need a list. An unlisted one is laid out like the content aroun
 Find partners over the whole file, before grouping. The first prototype looked only among
 siblings, and paired the first `{{#if}}` of an optional wrapper with the last `{{/if}}`.
 
-The ERB and PHP rules are regular expressions over the code, and will misread some of it.
-The result is then a wrong indent, not changed text.
+### ERB and PHP
+
+These tags hold code, so what they do depends on all the words in them. `<?php if ($a) { b(); } ?>`
+is complete, and `<%= form_for a do |f| %>` opens a section though it also prints a value.
+`js/src/core/code_tags.js` reads the words, skips strings and comments, and lists what a tag
+opens, continues and closes that is not over in the tag itself. A misread tag gives a wrong
+indent, not changed text.
+
+The first rules were regular expressions over the code. I compared both with a full Ruby or
+PHP parse of public templates from GitHub in December 2026, one from each project:
+
+| | Regular expressions | Reading the words |
+|--|---------------------|-------------------|
+| ERB: misread tags, of 14,536 | 483 (3.3%) | 0 |
+| ERB: files with a wrong section, of the 647 that have any | 259 (40%) | 0 |
+| PHP: misread tags, of 30,277 | 1,508 (5.0%) | 0 |
+| PHP: files with a wrong section, of the 876 that have any | 429 (49%) | 0 |
+
+I corrected the reader with these files. So I then ran it on 616 files from other projects,
+of which 366 have sections: it misread no tag, and got every section right. GitHub chose which
+results to return, and files that did not parse are left out.
+
+**One tag can do several things**, such as `<?php endwhile; else: ?>`. One in five of the PHP
+files with sections has such a tag. Closing tags have no names, so partners go by count, in
+`pair_steps` of `sections.js`:
+
+- What one tag opens is one section, with one indent. It ends at the tag that closes all of it.
+- A tag goes with the outermost section it closes or continues. `endwhile; else:` is a middle
+  tag of the `if` around the loop.
+- A tag that closes a section and opens another, such as `} else {`, is a middle tag too.
+- A section inside may then end without a tag of its own:
+
+```php
+<?php foreach ($a as $b): ?>
+    <i>c</i>
+    <?php if ($b): ?>
+        <p>d</p>
+<?php endif; endforeach; ?>
+```
+
+The ERB rules also cover the braces of `if`, loops and callbacks in EJS, but not its `switch`.
 
 ## The tree
 
@@ -353,6 +392,12 @@ Of 20,000 broken stylesheets, none lost text and one was not stable, without tag
 styles with tags in the sample pages kept their text and were stable. The current beautifier
 adds spaces inside the tags of 16 of those.
 
+The HTML trial was checked with 4,211 ERB and PHP templates, with no width limit and at width
+60. All kept their text. Five changed again when formatted twice, for reasons that have nothing
+to do with sections; six did before ERB and PHP had sections. 40,000 random pages came out the
+same with ERB tags, `if:` and `{` as with Handlebars tags. Of 40,000 more with tags that do
+several things, many without a partner, none lost text or changed again.
+
 The prototypes use a small HTML reader of their own, the real JavaScript tokenizer and
 parser with a few changes, and the trial CSS adapter with placeholders.
 
@@ -420,8 +465,8 @@ A tag does not pass on what is beside it: in `a{% if b %}<p>` the first boundary
 wrap. Whitespace also counts in `{% blocktranslate %}`, where it is part of the
 translation's key. Step 1 keeps that content as it is. The prototype did not.
 
-Not worked out: PHP drops a newline straight after `?>`, so a wrap there can differ from
-a space. I expect it to matter only in inline text.
+PHP drops a newline straight after `?>`. The HTML trial treats it as whitespace, like the
+current beautifier, so an indent after it can add a space to inline text.
 
 ## What changes where
 
@@ -430,12 +475,14 @@ a space. I expect it to matter only in inline text.
 
 **Three helpers beside `nodes.js`.** `js/src/layout/section_tokens.js` finds sections in a flat list
 of tokens, and where kept source ends, for JavaScript and CSS. `js/src/layout/frames.js` finds the frames in a list of
-tags, for any language with elements. `js/src/layout/sections.js`, about 75 lines, knows
-`open`, `middle` and `close`, and no language: `pair_tags(tags)` finds partners, and
-`group_sections(children, make_section)` folds siblings into blocks.
+tags, for any language with elements. `js/src/layout/sections.js` knows
+`open`, `middle` and `close`, and no language: `pair_tags(tags)` finds partners by name,
+`pair_steps(tags)` finds them by count, and `group_sections(children, make_section)` folds
+siblings into blocks.
 
 **One tag reader, `js/src/core/template_reader.js`.** It finds where a tag ends, and
-`template_tags.js` beside it says what kind of tag that is. The tokenizers of HTML,
+`template_tags.js` beside it says what kind of tag that is. For ERB and PHP,
+`code_tags.js` does both. The tokenizers of HTML,
 JavaScript and CSS ask it first, except inside strings. Each language has a
 `layout_tokenizer.js`, which leaves the tokenizer of the current beautifier as it is.
 
@@ -506,8 +553,8 @@ style, since the CSS beautifier has no support for tags at all.
 2. **Frames in HTML,** with random tests for lost text and changed whitespace. Built.
 3. **JavaScript:** statements, properties and items, and kept source. Built.
 4. **CSS, in the trial:** tags in the tokenizer, not placeholders. Built.
-5. **ERB, PHP, Smarty, Angular,** and the options. For ERB and PHP, first measure on real
-   templates how often the rules misread a tag.
+5. **ERB and PHP, in the HTML trial.** Built.
+6. **Smarty, Angular,** and the options. ERB and PHP in JavaScript and CSS.
 
 ## Decisions
 
@@ -515,7 +562,7 @@ Made:
 
 | Question | Decision |
 |----------|----------|
-| Indent sections by default? | Yes, for each language where that is reliable. Handlebars and Django pair their tags by name, and are. ERB and PHP have to show it first. |
+| Indent sections by default? | Yes, for each language where that is reliable. Handlebars and Django pair their tags by name, and are. ERB and PHP are too, by the numbers above. Built. |
 | After an optional wrapper, does the content indent (H3)? | Yes, in every language, with a setting to turn it off. Built. |
 | What does the first step cover? | Only sections that nest, in the HTML trial. |
 | Keep the source when JavaScript branches have unmatched brackets? | Yes. Otherwise the rest of the file goes wrong. Built. |
@@ -533,4 +580,4 @@ Open:
 ## Not tested
 
 Smarty; a style with tags inside a page, in one tree; Handlebars raw blocks
-(`{{{{raw}}}}`); real templates in ERB, PHP or Angular.
+(`{{{{raw}}}}`); real templates in Angular.

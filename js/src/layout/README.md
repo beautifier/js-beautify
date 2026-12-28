@@ -385,7 +385,8 @@ outer one, like any other comments.
 Their tags have to be allowed between any two tokens of the other languages, and
 inside one, as in `class="a {{b}}"`. [The design](../../../docs/layout/templating-design.md)
 makes a tag a token, and a section that nests a block. The JavaScript parser and the
-trials for HTML and CSS do that for Handlebars and Django. The HTML trial also does it for sections that cross
+trials for HTML and CSS do that for Handlebars and Django. The HTML trial also does it for
+ERB and PHP, whose tags are paired by count, and for sections that cross
 elements, as above, if it is clear which elements each section starts and ends.
 
 **Needed in this engine later:** settings for each language where they are now
