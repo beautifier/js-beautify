@@ -110,12 +110,15 @@ var Tokenizer = function(input_string, options) {
 
   this._patterns.whitespace = this._patterns.whitespace.matching(whitespace_chars, '');
 
+  var templating = this._options.templating || ['auto'];
+  this._handlebars = templating.includes('auto') || templating.includes('handlebars');
   var pattern_reader = new Pattern(this._input);
 
   // Except for comments, each pattern also stops at a backslash. See _read_escaped()
   this.__patterns = {
     comment: pattern_reader.starting_with(/\/\//).until(/[\n\r\u2028\u2029]/),
     block_comment: pattern_reader.starting_with(/\/\*/).until_after(/\*\//),
+    handlebars: pattern_reader.matching(/\{\{[^{}\r\n]+\}\}/),
     // These must stop at the same whitespace as above, or whitespace could be read as an empty word
     word: pattern_reader.until('[' + whitespace_chars + word_end_chars + ']'),
     name: pattern_reader.until('[' + whitespace_chars + name_end_chars + ']'),
@@ -230,6 +233,12 @@ Tokenizer.prototype._read_comment = function(c) {
 };
 
 Tokenizer.prototype._read_interpolation = function(c, open_token) {
+  if (this._handlebars && c === '{' && this._input.peek(1) === '{') {
+    var expression = this.__patterns.handlebars.read();
+    if (expression) {
+      return this._create_token(TOKEN.WORD, expression);
+    }
+  }
   if ((c === '#' || c === '@') && this._input.peek(1) === '{') {
     return this._create_token(TOKEN.INTERPOLATION_OPEN, this._input.next() + this._input.next());
   } else if (c === '}' && open_token && open_token.type === TOKEN.INTERPOLATION_OPEN) {

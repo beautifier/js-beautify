@@ -262,6 +262,14 @@ exports.test_data = {
       output: '<html>\n<head>\n    <meta>\n</head>\n<body>\n    <div>\n\n        <p>x\n\n        </p>\n    </div>\n</body>\n</html>'
     }]
   }, {
+    name: "Handlebars inside style tags (#1775)",
+    template: "^^^ $$$",
+    description: "",
+    tests: [{
+      input: '<style>a{color:{{data.color}};}</style>',
+      output: ['<style>', '    a {', '        color: {{data.color}};', '    }', '</style>']
+    }]
+  }, {
     name: "Tests for script and style Commented and cdata wapping (#1641)",
     description: "Repect comment and cdata wrapping regardless of beautifier",
     options: [
