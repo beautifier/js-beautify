@@ -1,21 +1,24 @@
 /*jshint esversion: 11, node: true */
 
-// Reads Handlebars and Django tags for the tokenizer of any language that they can
-// appear in. See template_tags.js and layout/sections.js.
+// Reads the tags of templating languages for the tokenizer of any language that they can
+// appear in. See template_tags.js, code_tags.js and layout/sections.js.
 
 'use strict';
 
 const { Pattern } = require('./pattern');
 const { django_tag, handlebars_tag } = require('./template_tags');
-const { pair_tags } = require('../layout/sections');
+const { read_erb, read_php } = require('./code_tags');
+const { pair_steps, pair_tags } = require('../layout/sections');
 
 class TemplateReader {
-  // `languages` has 'django', 'handlebars' or both.
+  // `languages` has some of 'django', 'erb', 'handlebars' and 'php'.
   constructor(input, languages) {
     this.input = input;
     this.has_django = languages.includes('django');
     this.has_handlebars = languages.includes('handlebars');
-    this.tags = { django: [], handlebars: [] };
+    this.has_erb = languages.includes('erb');
+    this.has_php = languages.includes('php');
+    this.tags = { django: [], erb: [], handlebars: [], php: [] };
 
     const pattern = (start, end) => new Pattern(input).starting_with(start).until_after(end);
     this.django = pattern(/{%/, /%}/);
@@ -27,11 +30,16 @@ class TemplateReader {
   pair() {
     pair_tags(this.tags.django);
     pair_tags(this.tags.handlebars);
+    pair_steps(this.tags.erb);
+    pair_steps(this.tags.php);
   }
 
-  // At a `{`: returns { text, tag }, or null if no tag starts there. There is only a
-  // `tag` if it can be part of a section.
+  // Returns { text, tag }, or null if no tag starts here. There is only a `tag` if it can
+  // be part of a section.
   read() {
+    if (this.input.peek() === '<') {
+      return this.read_code('erb', this.has_erb && read_erb) || this.read_code('php', this.has_php && read_php);
+    }
     if (this.input.peek(1) === '{') {
       return this.read_value();
     }
@@ -40,6 +48,11 @@ class TemplateReader {
     }
     const text = this.django_comment.read();
     return text ? { text } : this.read_django();
+  }
+
+  read_code(language, read) {
+    const found = read && read(this.input);
+    return found ? this.result(found.text, found.steps.length && { steps: found.steps }, language) : null;
   }
 
   // `{{` is in both languages, but it only starts a section in Handlebars.

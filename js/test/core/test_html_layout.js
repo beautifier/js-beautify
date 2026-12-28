@@ -133,6 +133,63 @@ describe('html layout', function() {
     });
   });
 
+  describe('sections of ERB and PHP', () => {
+    it('indent what is in them', () => {
+      check('<ul><% for a in b %><li><%= a %></li><% end %></ul>',
+        '<ul>\n    <% for a in b %>\n        <li><%= a %></li>\n    <% end %>\n</ul>');
+      check('<%= form_for a do |f| %><p>b</p><% if c %><p>d</p><% elsif e %><p>f</p><% else %><p>g</p><% end %> <% end %>',
+        '<%= form_for a do |f| %>\n    <p>b</p>\n    <% if c %>\n        <p>d</p>\n    <% elsif e %>\n        <p>f</p>\n    <% else %>\n        <p>g</p>\n    <% end %>\n<% end %>');
+      check('<?php if ($a): ?><p>b</p><?php else: ?><p>c</p><?php endif; ?>',
+        '<?php if ($a): ?>\n    <p>b</p>\n<?php else: ?>\n    <p>c</p>\n<?php endif; ?>');
+      check('<?php foreach ($a as $b) { ?><p><?= $b ?></p><?php } ?><p>c</p>',
+        '<?php foreach ($a as $b) { ?>\n    <p><?= $b ?></p>\n<?php } ?>\n<p>c</p>');
+    });
+
+    it('are not made by tags that are complete', () => {
+      check('<?php if ($a) { b(); } ?>\n<p>c</p>\n<%= d if e %>\n<p>f</p>', '<?php if ($a) { b(); } ?>\n<p>c</p>\n<%= d if e %>\n<p>f</p>');
+    });
+
+    it('stay on their line in text, and never get a space', () => {
+      check('<p>item<% if a %>s<% else %>es<% end %>.</p>', '<p>item<% if a %>s<% else %>es<% end %>.</p>');
+      check('<p>item<?php if ($a): ?>s<?php endif ?>.</p>', '<p>item<?php if ($a): ?>s<?php endif ?>.</p>');
+    });
+
+    it('have one indent for each tag, however much it opens', () => {
+      check('<?php if (a()): while (a()): b(); ?><p>c</p><?php endwhile; else: ?><p>d</p><?php endif; ?>',
+        '<?php if (a()): while (a()): b(); ?>\n    <p>c</p>\n<?php endwhile; else: ?>\n    <p>d</p>\n<?php endif; ?>');
+    });
+
+    it('can end at the same tag', () => {
+      check('<?php foreach ($a as $b): ?>\n<i>c</i>\n<?php if ($b): ?><p>d</p><?php endif; endforeach; ?><p>e</p>',
+        '<?php foreach ($a as $b): ?>\n    <i>c</i>\n    <?php if ($b): ?>\n        <p>d</p>\n<?php endif; endforeach; ?>\n<p>e</p>');
+    });
+
+    it('can be the edges of elements', () => {
+      check('<% if a %><div class="b"><% else %><div><% end %><p>c</p></div><p>d</p>',
+        '<% if a %><div class="b"><% else %><div><% end %>\n    <p>c</p>\n</div>\n<p>d</p>');
+      check('<?php if ($a) { ?><a href="b"><?php } ?><i>c</i><?php if ($a) { ?></a><?php } ?>',
+        '<?php if ($a) { ?><a href="b"><?php } ?><i>c</i><?php if ($a) { ?></a><?php } ?>');
+      check('<?php if ($a) { ?><div class="b"><?php } else { ?><div><?php } ?><p>c</p></div><p>d</p>',
+        '<?php if ($a) { ?><div class="b"><?php } else { ?><div><?php } ?>\n    <p>c</p>\n</div>\n<p>d</p>');
+      check('<ul>\n<?php foreach ($a as $b): if ($b): ?></ul><ul><?php endif; endforeach; ?><li>c</li></ul>',
+        '<ul>\n<?php foreach ($a as $b): if ($b): ?></ul><ul><?php endif; endforeach; ?>\n    <li>c</li>\n</ul>');
+    });
+
+    it('pair only with tags of the same language', () => {
+      check('<% if a %><p>b</p><?php } ?> <% end %>', '<% if a %>\n    <p>b</p>\n    <?php } ?>\n<% end %>');
+    });
+
+    it('keep the end of a tag in a string', () => {
+      check('<p><?php a("?>"); ?> <b>c</b></p>', '<p><?php a("?>"); ?> <b>c</b></p>');
+    });
+
+    it('are not looked for in scripts and attributes, or if their language is off', () => {
+      check('<a <% if b %>c<% end %>>d</a>', '<a <% if b %>c<% end %>>d</a>');
+      check('<pre><% if b %>\nc<% end %></pre>', '<pre><% if b %>\nc<% end %></pre>');
+      check('<?php if ($a): ?>\n<p>b</p>\n<?php endif; ?>', '<?php if ($a): ?>\n<p>b</p>\n<?php endif; ?>', { templating: ['erb'] });
+    });
+  });
+
   describe('optional wrappers', () => {
     const languages = {
       django: ['{% if a %}', '{% endif %}'],

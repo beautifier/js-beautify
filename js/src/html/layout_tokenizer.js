@@ -1,7 +1,7 @@
 /*jshint esversion: 11, node: true */
 
-// The HTML tokenizer, except that each Handlebars or Django tag in the content of a
-// page is one token. Tags that can be part of a section have a `tag`. See
+// The HTML tokenizer, except that each Handlebars, Django, ERB or PHP tag in the content of
+// a page is one token. Tags that can be part of a section have a `tag`. See
 // layout/sections.js.
 
 'use strict';
@@ -9,17 +9,22 @@
 const { Tokenizer, TOKEN } = require('./tokenizer');
 const { TemplateReader } = require('../core/template_reader');
 
+const languages_with_sections = new Set(['django', 'erb', 'php']);
+
 class LayoutTokenizer extends Tokenizer {
   constructor(source_text, options) {
     super(source_text, options);
     // A word ends where a tag starts.
-    this.__patterns.word = this.__patterns.word.exclude('django');
-    this.__patterns.word_control_flow_close_excluded = this.__patterns.word_control_flow_close_excluded.exclude('django');
+    for (const name of ['word', 'word_control_flow_close_excluded']) {
+      for (const language of languages_with_sections) {
+        this.__patterns[name] = this.__patterns[name].exclude(language);
+      }
+    }
   }
 
   tokenize() {
     const { templating, indent_handlebars } = this._options;
-    const languages = templating.filter(name => name === 'django');
+    const languages = templating.filter(name => languages_with_sections.has(name));
     this._templates = new TemplateReader(this._input, indent_handlebars ? [...languages, 'handlebars'] : languages);
     const tokens = super.tokenize();
     this._templates.pair();
@@ -28,7 +33,7 @@ class LayoutTokenizer extends Tokenizer {
 
   _read_open_handlebars(c, open_token) {
     const is_content = !open_token || open_token.type === TOKEN.CONTROL_FLOW_OPEN;
-    const token = c === '{' && is_content && !this._is_after_raw_tag() && this._read_tag();
+    const token = /[{<]/.test(c) && is_content && !this._is_after_raw_tag() && this._read_tag();
     return token || super._read_open_handlebars(c, open_token);
   }
 
