@@ -1,7 +1,7 @@
 /*jshint esversion: 11, node: true */
 
-// A trial: lays out a page and the scripts in it as one tree. Nothing uses it
-// yet except its tests. See layout_parser.js for what it covers.
+// A trial: lays out a page and the scripts and styles in it as one tree. Nothing uses
+// it yet except its tests. See layout_parser.js for what it covers.
 
 'use strict';
 
@@ -11,6 +11,8 @@ const { Tokenizer } = require('./layout_tokenizer');
 const { parse } = require('./layout_parser');
 const javascript = require('../javascript/layout_beautifier');
 const { Options: JavascriptOptions } = require('../javascript/options');
+const css = require('../css/layout_beautifier');
+const { Options: CssOptions } = require('../css/options');
 
 // The attributes of a tag, and the end of it.
 function create_tag_style(options) {
@@ -113,14 +115,15 @@ function create_styles(options) {
     'html.blockEdge': { ...block_section, wrap: { afterOpen: 'always', between: 'ifTooLong', beforeClose: 'always' } },
     'html.embedded': {
       wrap: { before: 'always', after: 'always', between: 'always', beforeClose: 'always' },
-      preserveNewlines: { before: preserve, after: preserve, between: preserve }
+      preserveNewlines: { before: preserve, after: preserve, between: preserve, beforeClose: 'always' } // for a comment at the end
     }
   };
 }
 
-// The styles of a language inside the page, with its own indent.
-function embedded_styles({ indent, styles }) {
-  const result = { program: { ...styles.root, indent: 0 } };
+// The styles of a language inside the page, with its own indent. Its root has that kind there.
+function embedded_styles({ indent, styles }, root_kind) {
+  const result = {};
+  result[root_kind] = { ...styles.root, indent: 0 };
   for (const [kind, style] of Object.entries(styles)) {
     if (kind !== 'root') {
       result[kind] = { indent, ...style };
@@ -129,17 +132,26 @@ function embedded_styles({ indent, styles }) {
   return result;
 }
 
+// Reads the text of an element for layout_parser.js.
+function create_reader({ parse_source }, options, kind) {
+  return text => {
+    const { children } = parse_source(text, options);
+    const end = children.pop();
+    return { kind, nodes: children, comments: end.commentsBefore };
+  };
+}
+
 function beautify(source_text, raw_options) {
   const options = new Options(raw_options);
-  // A script can have the tags that the page has, unless the `js` options say otherwise.
-  const js_options = new JavascriptOptions({ ...raw_options, templating: options.templating });
+  // A script or style can have the tags that the page has, unless the options for its language
+  // say otherwise.
+  const embedded_options = { ...raw_options, templating: options.templating };
+  const js_options = new JavascriptOptions(embedded_options);
+  const css_options = new CssOptions(embedded_options);
   const source = source_text.replace(/\r\n?/g, '\n');
   const languages = {
-    javascript: text => {
-      const { children } = javascript.parse_source(text, js_options);
-      const end = children.pop();
-      return { nodes: children, comments: end.commentsBefore };
-    }
+    script: create_reader(javascript, js_options, 'program'),
+    style: css_options.disabled ? undefined : create_reader(css, css_options, 'css.program')
   };
   const tree = parse(new Tokenizer(source, options).tokenize(), options, languages);
   const settings = {
@@ -149,7 +161,11 @@ function beautify(source_text, raw_options) {
     maxBlankLines: Math.max(options.max_preserve_newlines - 1, 0),
     indentBlankLines: options.indent_empty_lines,
     wrapOrder: 'lastFit',
-    styles: { ...embedded_styles(javascript.create_settings(js_options)), ...create_styles(options) }
+    styles: {
+      ...embedded_styles(javascript.create_settings(js_options), 'program'),
+      ...embedded_styles(css.create_settings(css_options), 'css.program'),
+      ...create_styles(options)
+    }
   };
   return layout(tree, settings).toString();
 }

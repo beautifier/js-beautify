@@ -6,7 +6,8 @@ language supplies a tree of blocks and tokens; the user supplies settings.
     file -> tokenizer -> parser -> [ layout(tree, settings) ] -> text
 
 It is experimental. JavaScript uses it with the undocumented `layout_engine`
-option, and `../html/layout_beautifier.js` is a trial for HTML. Nothing in this
+option. `../html/layout_beautifier.js` is a trial for HTML, and
+`../css/layout_beautifier.js` is one for CSS. Nothing in this
 folder depends on a language, or on the rest of js-beautify.
 
 - `index.ts` is the engine. The build compiles it to `index.js`, which git
@@ -279,16 +280,19 @@ if a wrap that it chose would count as the source's own the next time, which kee
 repeated formatting stable. It skips that if it could not change anything.
 
 Nesting has no limit of its own in the engine or the JavaScript parser. The HTML trial's
-parser runs out of stack at about 1,900 elements.
+parser runs out of stack at about 1,900 elements, and the CSS trial's at about 2,100 blocks
+or parentheses.
 
 Tokenizing stays outside the engine.
 
 ## A trial for CSS
 
-`js/test/layout/css-adapter.ts` lays out CSS, with some Less and Sass, using the
-same engine. Only its test uses it. It matches js-beautify on most of the generated
-CSS cases; `css.test.ts` lists what it misses. It reads tokens with
-`js/src/css/tokenizer.js`.
+`js/src/css/layout_beautifier.js` lays out CSS, with some Less and Sass, using the
+same engine. The HTML trial uses it for the styles of a page, and its tests use it alone.
+It matches js-beautify on most of the generated CSS cases; `js/test/layout/css.test.ts`
+lists what it misses. `layout_tokenizer.js` beside it reads the tokens, `layout_tags.js`
+finds where templating tags stand, and `layout_parser.js` makes the tree. Its kinds of block
+start with `css.`, so they cannot clash with those of a script in the same page.
 CSS needed three additions to the engine, none of them about CSS: `blankLines`, the
 `after` style, and keeping blank lines around a comment that is alone in a block.
 CSS cases do not wrap long lines, so they test newlines, blank lines, comments and
@@ -390,8 +394,7 @@ paired by count. The HTML trial also does it for sections that cross
 elements, as above, if it is clear which elements each section starts and ends.
 
 **Needed in this engine later:** settings for each language where they are now
-shared by the whole tree (`width`, `maxBlankLines`, `wrapOrder`), and block kinds
-that cannot clash, since CSS and JavaScript both have a "block".
+shared by the whole tree (`width`, `maxBlankLines`, `wrapOrder`).
 
 ## To review later
 

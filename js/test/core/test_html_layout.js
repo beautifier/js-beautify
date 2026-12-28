@@ -4,7 +4,7 @@
 const assert = require('assert');
 const { beautify } = require('../../src/html/layout_beautifier');
 
-// A trial of HTML and JavaScript in one tree. See html/layout_parser.js.
+// A trial of HTML, JavaScript and CSS in one tree. See html/layout_parser.js.
 describe('html layout', function() {
   // Formatting the result again must not change it.
   const check = (source, expected, options) => {
@@ -35,6 +35,7 @@ describe('html layout', function() {
       check('<script>// a\nb; // c\n// d\n</script>', '<script>\n    // a\n    b; // c\n    // d\n</script>');
       check('<script>// a</script>', '<script>\n    // a\n</script>');
       check('<script>/* a */ b; /* c */</script>', '<script>\n    /* a */ b; /* c */\n</script>');
+      check('<script>b;\n\n/* c */\n\n</script>', '<script>\n    b;\n\n    /* c */\n</script>');
     });
 
     it('end at the closing tag, even in the middle of a string', () => {
@@ -71,6 +72,57 @@ describe('html layout', function() {
     it('stay as they are if empty,or not JavaScript', () => {
       check('<div><script></script><script src="a.js"></script></div>', '<div>\n    <script></script>\n    <script src="a.js"></script>\n</div>');
       check('<script type="text/template"><p>\n  x</p></script>', '<script type="text/template"><p>\n  x</p></script>');
+    });
+  });
+
+  describe('styles', () => {
+    const plain = 'a{b:c}\nd,e{f:g}';
+
+    it('are formatted inside the page', () => {
+      check(`<div><p>a</p><style>${plain}</style></div>`,
+        '<div>\n    <p>a</p>\n    <style>\n        a {\n            b: c\n        }\n\n        d,\n        e {\n            f: g\n        }\n    </style>\n</div>');
+      check('<style>@import "a";</style><script>if(a){b}</script>', '<style>\n    @import "a";\n</style>\n<script>\n    if (a) {\n        b\n    }\n</script>');
+      check('<STYLE type="text/css" media="b">\n\na{}\n\n\n</STYLE>', '<STYLE type="text/css" media="b">\n    a {}\n</STYLE>');
+    });
+
+    it('do not wrap at the width of the page', () => {
+      check('<style>a{b:c d e f g h i j k l m n o p}</style>', '<style>\n    a {\n        b: c d e f g h i j k l m n o p\n    }\n</style>', { wrap_line_length: 20 });
+    });
+
+    it('keep their comments', () => {
+      check('<style>/* a */b{/* c */}/* d\n  e */</style>', '<style>\n    /* a */\n    b {\n        /* c */\n    }\n    /* d\n  e */\n</style>');
+      check('<style>/* a */</style>', '<style>\n    /* a */\n</style>');
+      check('<style>/*<![CDATA[*/a{}/*]]>*/</style>', '<style>\n    /*<![CDATA[*/\n    a {}\n    /*]]>*/\n</style>');
+    });
+
+    it('have the options for CSS', () => {
+      check('<div><style>a,b{c:d}</style></div>', '<div>\n  <style>\n    a, b\n    {\n        c: d\n    }\n  </style>\n</div>', { indent_size: 2, css: { indent_size: 4, brace_style: 'expand', selector_separator_newline: false } });
+      check('<style>a>b,c{}d{}</style>', '<style>\n\ta > b,c {}\n\td {}\n</style>', { indent_with_tabs: true, selector_separator: 'none', newline_between_rules: false, space_around_combinator: true });
+      check(`<style>${plain}</style>`, `<style>${plain}</style>`, { css: { disabled: true } });
+    });
+
+    it('have the tags of the languages that the page has', () => {
+      check('<style>\n.a{width:{{ w }}px;\n{% if b %}\ncolor:<?= $c ?>;\n{% endif %}\n}\n<% if d %>\n.e-<%= f %>{}\n<% end %>\n</style>',
+        '<style>\n    .a {\n        width: {{ w }}px;\n        {% if b %}\n            color: <?= $c ?>;\n        {% endif %}\n    }\n\n    <% if d %>\n        .e-<%= f %> {}\n    <% end %>\n</style>');
+      check('<style>\n{% if a %}\nb{}\n{% endif %}\n</style>', '<style>\n    {% if a %}\n        b {}\n    {% endif %}\n</style>');
+    });
+
+    it('have the tags of other languages only if an option for CSS says so', () => {
+      const source = '<style>a{<% if b %>c:d;<% end %>}</style>';
+      const is_tag = '<style>\n    a {\n        <% if b %>\n            c: d;\n        <% end %>\n    }\n</style>';
+      const is_code = beautify(source, { css: { templating: ['none'] } });
+      assert.notStrictEqual(is_code, is_tag);
+      check(source, is_code, { templating: ['php'] });
+      check(source, is_tag, { html: { templating: ['php'] }, css: { templating: ['erb'] } });
+    });
+
+    it('stay as they are if empty, not CSS, or in a comment of HTML', () => {
+      for (const text of ['<style></style>', '<style type="text/less">a{b:c}</style>', '<style type="text/javascript">a={b}</style>', '<style><!--\na{b:c}\n--></style>',
+          '<style><![CDATA[a{b:c}]]></style>', '<script type="text/css">a{b:c}</script>'
+        ]) {
+        check(text, text);
+      }
+      check('<style>  \n </style>', '<style>\n </style>');
     });
   });
 
@@ -135,7 +187,7 @@ describe('html layout', function() {
     it('are not looked for in preformatted text, or if their language is off', () => {
       check('<pre>{% if a %}\n  b{% endif %}</pre>', '<pre>{% if a %}\n  b{% endif %}</pre>');
       for (const [start, end] of [
-          ['<style>', '</style>'],
+          ['<style type="text/less">', '</style>'],
           ['<script type="text/template">', '</script>'],
           ['<TEXTAREA>', '</TEXTAREA>']
         ]) {
@@ -201,10 +253,9 @@ describe('html layout', function() {
       check('<p><?php a("?>"); ?> <b>c</b></p>', '<p><?php a("?>"); ?> <b>c</b></p>');
     });
 
-    it('are not looked for in attributes and styles, or if their language is off', () => {
+    it('are not looked for in attributes and preformatted text, or if their language is off', () => {
       check('<a <% if b %>c<% end %>>d</a>', '<a <% if b %>c<% end %>>d</a>');
       check('<pre><% if b %>\nc<% end %></pre>', '<pre><% if b %>\nc<% end %></pre>');
-      check('<style><% if b %>\n c{}<% end %></style>', '<style><% if b %>\n c{}<% end %></style>');
       check('<?php if ($a): ?>\n<p>b</p>\n<?php endif; ?>', '<?php if ($a): ?>\n<p>b</p>\n<?php endif; ?>', { templating: ['erb'] });
     });
   });

@@ -216,7 +216,8 @@ the end of what is around it. If not, its tags stay ordinary tokens.
 
 In the HTML trial, a script has the tags of the page's `templating`: by default those of
 Django, ERB, Handlebars and PHP. `js: { templating: [...] }` replaces them for scripts. The
-current beautifier and JavaScript files keep their defaults. A `<style>` has no tags yet.
+current beautifier and JavaScript files keep their defaults. [Styles](#styles-in-a-page-as-built)
+work the same way.
 
 ```html
 <script>
@@ -260,7 +261,7 @@ Some plain code still looks like a tag, and comes out with the spaces of the sou
 
 ### CSS, as built
 
-The CSS trial works like JavaScript, with fewer cases. `js/test/layout/css-tags.ts` decides
+The CSS trial works like JavaScript, with fewer cases. `js/src/css/layout_tags.js` decides
 where each tag stands:
 
 - A section is a block if each branch ends with a `;` or a `}`, or if the section is the last
@@ -296,6 +297,59 @@ width:<%= width %>px;
     background: url("<%= path %>")
 }
 ```
+
+### Styles in a page, as built
+
+In the HTML trial, `js/src/css/layout_beautifier.js` lays out a `<style>`, in the tree of the
+page. A style has the tags of the page's `templating`, and `css: { templating: [...] }`
+replaces them. It has the options of the current CSS beautifier, which stays as it is. The
+indent character and the number of blank lines are the page's, as for a script.
+Three kinds of style keep their source: one with a `type` that is not CSS, one that starts with
+`<!--` or `<![CDATA[`, and one that starts with a Handlebars tag. Scripts do the same.
+
+```html
+<style>
+.menu{color:<?= $color ?>;
+<?php if ($wide): ?>
+width:<?= $width ?>px;
+<?php endif; ?>
+}
+.tag::before{content:"{{"}.tag::after{content:"}}"}
+</style>
+```
+
+```html
+<style>
+    .menu {
+        color: <?= $color ?>;
+        <?php if ($wide): ?>
+            width: <?= $width ?>px;
+        <?php endif; ?>
+    }
+
+    .tag::before {
+        content: "{{"
+    }
+
+    .tag::after {
+        content: "}}"
+    }
+</style>
+```
+
+A style with no tags comes out as it does with templating off. These rules see to that:
+
+- A tag has an end. Without one, it is CSS or text. No other `{{` or `{#` starts
+  before that end.
+- The quote of a string ends the string, by the rules for [scripts](#scripts-in-a-page-as-built).
+  `js/src/core/tag_patterns.js` holds them for both languages. In CSS, a comma is the only
+  operator that can follow a string.
+- `{{a:b}}` has a declaration in it, and is not a tag. `{{ G::h() }}` and `{{ a|b:"c" }}` are tags.
+- `{#a{b:c}}` and `{%a{b:c}}` are rules in a block. So a tag that has a name right after its
+  `{#` or `{%` has no `{` in it. A comment that ends on the same line is the exception:
+  `{#old{color:red}#}`.
+
+In broken CSS, `a{#b}...#}` can be a comment.
 
 ## Results
 
@@ -526,6 +580,17 @@ Tags in the scripts of a page, as built, were checked with default options:
 - 6,980 public templates kept their text. 274 changed, all with a tag in a script. Seven were
   not stable, against 11 before.
 
+Styles in a page, as built, were checked too:
+
+- 3,683 CSS, Less and Sass files of public packages, and the 14 in this repository, came out
+  the same with all four languages on as with none.
+- 50,000 random stylesheets kept their text. Four of 10,000 differed once rendered, all with
+  a `{#` that has two meanings. One of 40,000 broken ones was not stable.
+- 6,980 public templates kept their text, with no width limit and at width 60. 496 changed:
+  483 only in a style, and 13 because a comment at the end of a script now keeps its line.
+  Seven were not stable, the same as before.
+- Of 518 styles with no tags in those templates, 497 came out as from the current beautifier.
+
 The prototypes use a small HTML reader of their own, the real JavaScript tokenizer and
 parser with a few changes, and the trial CSS adapter with placeholders.
 
@@ -610,7 +675,8 @@ a `StepPairer` finds them by count as each tag goes to `add(tag)`, and
 
 **One tag reader, `js/src/core/template_reader.js`.** It finds where a tag ends, and
 `template_tags.js` beside it says what kind of tag that is. For ERB and PHP,
-`code_tags.js` does both. The tokenizers of HTML,
+`code_tags.js` does both. `tag_patterns.js` tells tags from strings and code that look like
+them, for JavaScript and CSS. The tokenizers of HTML,
 JavaScript and CSS ask it first, except inside strings. Each language has a
 `layout_tokenizer.js`, which leaves the tokenizer of the current beautifier as it is.
 
@@ -696,6 +762,7 @@ Made:
 | What does the first step cover? | Only sections that nest, in the HTML trial. |
 | Keep the source when JavaScript branches have unmatched brackets? | Yes. Otherwise the rest of the file goes wrong. Built. |
 | Are tags on in the scripts of a page by default? | Yes, with the page's `templating`, unless the `js` options have their own. Built in the HTML trial. |
+| Are tags on in the styles of a page by default? | Yes, in the same way, unless the `css` options have their own. Built in the HTML trial. |
 
 Open:
 
@@ -704,10 +771,8 @@ Open:
 | Is H4 good enough, with the loop at the row's indent? | Yes. Anything better needs special cases. |
 | Give JavaScript and CSS frames too? | No. |
 | Does the helper go in the layout folder? | Yes, and step 1 put it there. It knows no language, and other adapters need it. |
-| Are tags on in the styles of a page by default? | Yes, with the page's `templating`, once the CSS beautifier has tags. |
 | Keep the content of `blocktranslate` as it is? | Yes, along with `verbatim`, `raw` and `comment`. Step 1 does. |
 
 ## Not tested
 
-Smarty; a style with tags inside a page, in one tree; Handlebars raw blocks
-(`{{{{raw}}}}`); real templates in Angular.
+Smarty; Handlebars raw blocks (`{{{{raw}}}}`); real templates in Angular.

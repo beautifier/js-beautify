@@ -1,10 +1,10 @@
 /*jshint esversion: 11, node: true */
 
 // Builds a tree of blocks and tokens from HTML, for layout/index.ts. A trial of
-// several languages in one tree: a script becomes part of the tree of its page.
+// several languages in one tree: a script or style becomes part of the tree of its page.
 //
-// It covers tags, attributes, text and scripts. Styles and preformatted text
-// stay as they are. A section of templating tags indents what is in it, if both its
+// It covers tags, attributes, text, scripts and styles. Preformatted text stays as
+// it is. A section of templating tags indents what is in it, if both its
 // tags are directly in the same element. An element without a closing tag ends at
 // the closing tag of one around it.
 //
@@ -40,6 +40,8 @@ function whitespace(token) {
 function first_token(node) {
   return node.children ? first_token(node.children[0]) : node;
 }
+
+const embedded_names = { script: 'javascript', style: 'css' }; // the only language in each
 
 const block_kinds = new Set(['html.block', 'html.embedded', 'html.blockSection', 'html.blockFrame']);
 
@@ -399,27 +401,30 @@ class Parser {
   // What reads the text of an element, if anything can.
   language_of(open, content) {
     const name = tag_name(open);
-    return name === 'script' && !content.text.startsWith('<!') && this.languages[get_custom_beautifier_name(name, open)];
+    const is_known = !!embedded_names[name] && embedded_names[name] === get_custom_beautifier_name(name, open);
+    return is_known && !content.text.startsWith('<!') && this.languages[name];
   }
 
-  embedded({ nodes, comments }, tag, allowed) {
+  embedded({ kind, nodes, comments }, tag, allowed) {
     const close = this.closing_tag(false, undefined, 'close');
+    close.newlinesBefore = 1; // no blank lines at the end
     close.commentsBefore = comments;
     const children = [tag, close];
     if (nodes.length) {
-      children.splice(1, 0, make_block('program', nodes));
+      children.splice(1, 0, make_block(kind, nodes));
     }
     // A comment right after `<script>` goes on the next line, like the code.
     const { commentsBefore } = first_token(children[1]);
-    if (commentsBefore) {
+    if (commentsBefore && commentsBefore.length) {
       commentsBefore[0].newlinesBefore = Math.max(commentsBefore[0].newlinesBefore, 1);
     }
     return make_block('html.embedded', children, allowed);
   }
 }
 
-// `languages.javascript(text)` returns { nodes, comments }: the statements, and
-// the comments left over after them.
+// `languages` has what reads the text of a `script` and a `style`, if anything does. Each
+// returns { kind, nodes, comments }: the statements, the kind of block for them, and the
+// comments left over after them.
 function parse(token_stream, options, languages) {
   return new Parser(token_stream, options, languages).root();
 }
