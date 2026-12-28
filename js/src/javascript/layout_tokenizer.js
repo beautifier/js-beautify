@@ -10,54 +10,23 @@ const acorn = require('./acorn');
 const { Tokenizer, TOKEN } = require('./tokenizer');
 const { Pattern } = require('../core/pattern');
 const { TemplateReader } = require('../core/template_reader');
+const { any_tag, code_tags, is_in_string, quoted, read_text, tag_start, tags_in_text, value_of } = require('../core/tag_patterns');
 
 const value_or_name = /{{(?!!|~?\s*(?:[#\/^]|else\b))/y;
 const only_values = /{{/y;
 const no_values = /(?!)/y;
 const comment = /^{(?:#|{~?!)/;
 const tag_languages = ['django', 'handlebars', 'erb', 'php'];
-const tag_start = /{[{%#]|<[%?]/y;
 
-const value_in_text = /{{!--[^]*?--}}|{{{[^]*?}}}|{{[^]*?}}/;
-// In code, strings can hold the end of a tag.
-const value_of = part => new RegExp(['{{!--[^]*?--}}', '{{!(?!--)[^]*?}}', '{{(?![{!])@}}', '{{{@}}}'].join('|').replace(/@/g, () => part));
-const quoted = /"(?:\\[^]|[^"\\])*"|'(?:\\[^]|[^'\\])*'/.source;
 const value_in_code = value_of(`(?:${quoted}|[^"'\`])*?`);
 // Where a block can start, one that holds a `;` is a block in a block. None starts with `#` or `^`.
 const value_or_block = value_of(`(?:[#^][^]*?|(?:${quoted}|[^;"'\`])*?)`);
-const code_tags = { erb: /<%(?!%)[^]*?%>/, php: /<\?(?!xml\b)[^]*?\?>/ };
-// A tag has an end. Without one, it is code or text like any other.
-const tags_in_text = { django: [value_in_text, /{%[^]*?%}|{#[^]*?#}/], handlebars: [value_in_text], ...code_tags };
 // In code, a `{` before a private field is not the start of a `{#` comment.
 const django_in_code = /{%[^]*?%}|{#(?![\w$]+\s*[=;(])[^]*?#}/;
 const tags_in_code = { django: [value_in_code, django_in_code], handlebars: [value_in_code], ...code_tags };
 const tags_or_blocks = { django: [value_or_block, django_in_code], handlebars: [value_or_block], ...code_tags };
 // A `{` after one of these is not a block, unless that is a `=>` or a `:`.
 const before_value = new Set([TOKEN.EQUALS, TOKEN.COMMA, TOKEN.START_EXPR, TOKEN.OPERATOR, TOKEN.DOT]);
-
-function any_tag(patterns, languages) {
-  return new RegExp(languages.flatMap(language => patterns[language] || []).map(({ source }) => source).join('|'), 'iy');
-}
-
-const can_precede_string = /[\s([{,:.=+\-!?&|<>*\/%"'`]$/;
-const ends_value = /^(?:,?[^\S\n]*(?:\n|$)|\s*[+;)\]}])/;
-const is_only_start = /^\W*$|\w\s+$/; // or only a name after that, such as `{% if `
-const goes_on = /^\s*[,.:=?!|&]/;
-
-// Whether the quote of a string ends it, given what is around that in a tag. Either the
-// string has text such as `{{`, or the tag has a string of its own. No such string starts
-// after a name, a closing bracket or a `;`, or is likely to start before a `+`, a `;`, a
-// closing bracket or the end of the line. Near the start of the tag, one is not likely to
-// start before a comma or another operator either.
-function ends_string(before, after) {
-  return !can_precede_string.test(before) || ends_value.test(after) || (is_only_start.test(before) && goes_on.test(after));
-}
-
-// Whether the tag is in a string with those quotes, not some of its text and code after it.
-function is_in_string(tag, quote) {
-  const position = tag.replace(/\\[^]/g, '  ').search(quote === '`' ? /`|\$\{/ : quote);
-  return position < 0 || (tag[position] === quote && !ends_string(tag.slice(0, position), tag.slice(position + 1)));
-}
 
 class LayoutTokenizer extends Tokenizer {
   constructor(source_text, options) {
@@ -80,7 +49,7 @@ class LayoutTokenizer extends Tokenizer {
         ['template_text', '`', /[`\\$]/]
       ]) {
       const pattern = without_tags(this.__patterns[name]).until(new RegExp(`${end.source}|${tag_start.source}`));
-      this.__patterns[name] = { read: () => this._read_text(pattern, quote) };
+      this.__patterns[name] = { read: () => read_text(this._input, pattern, this._tag_in_text, tag => is_in_string(tag, quote)) };
     }
   }
 
@@ -96,25 +65,6 @@ class LayoutTokenizer extends Tokenizer {
   _reset() {
     super._reset();
     this._templates = new TemplateReader(this._input, this._options.templating);
-  }
-
-  // The text of a string and the tags in it, up to where `pattern` stops for something else.
-  _read_text(pattern, quote) {
-    let text = pattern.read();
-    while (this._input.test(tag_start)) {
-      text += this._read_tag_in_text(quote) || this._input.next();
-      text += pattern.read();
-    }
-    return text;
-  }
-
-  _read_tag_in_text(quote) {
-    const found = this._input.match(this._tag_in_text);
-    if (found && !is_in_string(found[0], quote)) {
-      this._input.back(found[0].length);
-      return '';
-    }
-    return found && found[0];
   }
 
   // Values can be anywhere in a name. It ends where another tag starts.
