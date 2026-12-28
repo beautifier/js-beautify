@@ -7,6 +7,8 @@
 
 'use strict';
 
+const { own_closer } = require('./sections');
+
 // Items are what a file has in order: { opens: name } and { closes: name } for the tags
 // of its elements, and { tag } for templating tags, after pair_tags. Returns the frames:
 //   edges         in order. The last one ends the frame, or another element around it does
@@ -86,7 +88,8 @@ class FrameFinder {
 
   section_end(start, to) {
     const { tag } = this.items[start];
-    const end = tag && tag.closer && this.positions.get(tag.closer);
+    const closer = own_closer(tag);
+    const end = closer && this.positions.get(closer);
     return end < to ? end : undefined;
   }
 

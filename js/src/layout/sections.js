@@ -2,7 +2,7 @@
 
 // Sections, such as `{{#if a}} ... {{else}} ... {{/if}}`, for the parsers of any
 // language that templating tags can appear in. A tag is { kind, name }, where kind
-// is 'open', 'middle' or 'close'. A node made from one has it as `node.tag`.
+// is 'open', 'middle' or 'close', or { steps }. A node made from one has it as `node.tag`.
 
 'use strict';
 
@@ -36,41 +36,108 @@ function close_section(open, closer) {
   }
 }
 
+// The same for the tags of a language whose closing tags have no names, such as PHP. Its tags
+// have `steps` instead of a kind: any number of 'close', 'middle' and 'else', and then of
+// 'open'. Sets their kind, by one rule: a tag goes with the outermost section it does
+// something for, and what one tag opens is one section. So `endwhile; else:` is a middle tag
+// of the `if` around the loop. The section of the loop ends there too, without a tag of its own.
+function pair_steps(tags) {
+  const open = []; // { tag, middles, count }, where count is how many things have to close
+  for (const tag of tags) {
+    const opens = tag.steps.filter(step => step === 'open').length;
+    const section = take_steps(open, tag);
+    if (!section && opens) {
+      tag.kind = 'open';
+      open.push({ tag, middles: [], count: opens });
+    } else if (section && section.count + opens) {
+      tag.kind = 'middle';
+      section.middles.push(tag);
+      section.count += opens;
+    } else if (section) {
+      tag.kind = 'close';
+      end_section(open.pop(), tag);
+    }
+  }
+}
+
+// Returns the outermost open section that a tag closes or continues, if there is one.
+function take_steps(open, tag) {
+  let section;
+  for (const step of tag.steps) {
+    if (step === 'open') {
+      break;
+    }
+    if (section && !section.count && open.length > 1) {
+      end_section(open.pop(), tag);
+    }
+    section = open[open.length - 1];
+    if (section && step === 'close') {
+      section.count = Math.max(section.count - 1, 0);
+    }
+    tag.is_else = step === 'else';
+  }
+  return section;
+}
+
+function end_section(section, closer) {
+  section.tag.closer = closer;
+  for (const tag of [...section.middles, closer]) {
+    tag.opener = section.tag;
+  }
+}
+
+// The closing tag of a section, unless there is none or it goes with a section around it.
+function own_closer(tag) {
+  const closer = tag && tag.closer;
+  return closer && (!closer.opener || closer.opener === tag) ? closer : undefined;
+}
+
 // Turns each section whose two tags are both among the children into one node, which
 // make_section(children) returns. Other tags stay as they are.
 function group_sections(children, make_section) {
-  const positions = new Map(children.map((child, i) => [child.tag, i]));
+  return new Grouper(children, make_section).group(0, children.length);
+}
 
-  function group(from, to) {
+class Grouper {
+  constructor(children, make_section) {
+    this.children = children;
+    this.make_section = make_section;
+    this.positions = new Map(children.map((child, i) => [child.tag, i]));
+  }
+
+  group(from, to) {
     const result = [];
     for (let i = from; i < to; i++) {
-      const { tag } = children[i];
-      const end = tag && tag.closer ? positions.get(tag.closer) : undefined;
-      if (end < to) {
-        result.push(section(i, end));
-        i = end;
-      } else {
-        result.push(children[i]);
-      }
+      const last = this.end_of_section(this.children[i], to);
+      result.push(last === undefined ? this.children[i] : this.section(i, last));
+      i = last === undefined ? i : last;
     }
     return result;
   }
 
-  function section(start, end) {
-    const opener = children[start];
-    const content = group(start + 1, end);
-    for (const node of content) {
-      if (node.tag && node.tag.opener === opener.tag) {
-        node.role = 'separator';
-        node.kind = 'section.middle';
-      }
-    }
-    opener.role = 'open';
-    children[end].role = 'close';
-    return make_section([opener, ...content, children[end]]);
+  // The position of the closing tag, or of what is before it if that goes with another section.
+  end_of_section({ tag }, to) {
+    const closer = tag && tag.closer;
+    const last = this.positions.get(closer) - (own_closer(tag) ? 0 : 1);
+    return closer && last < to ? last : undefined;
   }
 
-  return group(0, children.length);
+  section(start, last) {
+    const opener = this.children[start];
+    const content = this.group(start + 1, last + 1);
+    content.forEach(node => set_role(node, opener.tag));
+    opener.role = 'open';
+    return this.make_section([opener, ...content]);
+  }
 }
 
-module.exports = { pair_tags, group_sections };
+function set_role(node, opener) {
+  if (node.tag && node.tag === own_closer(opener)) {
+    node.role = 'close';
+  } else if (node.tag && node.tag.opener === opener) {
+    node.role = 'separator';
+    node.kind = 'section.middle';
+  }
+}
+
+module.exports = { pair_tags, pair_steps, group_sections, own_closer };

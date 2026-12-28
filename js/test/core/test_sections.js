@@ -2,7 +2,7 @@
 'use strict';
 
 const assert = require('assert');
-const { pair_tags, group_sections } = require('../../src/layout/sections');
+const { pair_tags, pair_steps, group_sections } = require('../../src/layout/sections');
 
 describe('layout sections', function() {
   // `+a` opens a, `/a` closes it, and `|` is a middle tag. Other words are text.
@@ -40,5 +40,56 @@ describe('layout sections', function() {
     pair_tags([nodes[0].tag, nodes[2].tag]);
     assert.strictEqual(show(group_sections(nodes.slice(0, 2), children => ({ children }))), '+a x');
     assert.strictEqual(show(group_sections(nodes.slice(1), children => ({ children }))), 'x /a');
+  });
+
+  // Each word is a tag with these steps: `(` opens, `)` closes, `|` is a middle, `:` an else.
+  describe('of tags without names', () => {
+    const steps = { '(': 'open', ')': 'close', '|': 'middle', ':': 'else' };
+    const read_steps = source => source.split(' ').map(text => {
+      return { text, tag: /\w/.test(text) ? undefined : { steps: [...text].map(step => steps[step]) } };
+    });
+    const pair = nodes => pair_steps(nodes.map(node => node.tag).filter(Boolean));
+    const group_steps = source => {
+      const nodes = read_steps(source);
+      pair(nodes);
+      return show(group_sections(nodes, children => ({ children })));
+    };
+
+    it('end at the tag that closes what the first one opened', () => {
+      assert.strictEqual(group_steps('( x ( y ) ) z'), '[open:( x [open:( y close:)] close:)] z');
+      assert.strictEqual(group_steps('( x | y : z )'), '[open:( x separator:| y separator:: z close:)]');
+      assert.strictEqual(group_steps('x ) | ( y'), 'x ) | ( y');
+      assert.strictEqual(group_steps(')( x )'), '[open:)( x close:)]');
+    });
+
+    it('go on if a tag closes and opens', () => {
+      assert.strictEqual(group_steps('( x )( y )'), '[open:( x separator:)( y close:)]');
+    });
+
+    it('are one if one tag opens several', () => {
+      assert.strictEqual(group_steps('(( x ))'), '[open:(( x close:))]');
+      assert.strictEqual(group_steps('(( x ) y )'), '[open:(( x separator:) y close:)]');
+      assert.strictEqual(group_steps('(( x ): y )'), '[open:(( x separator:): y close:)]');
+      assert.strictEqual(group_steps('( x :( y )) z'), '[open:( x separator::( y close:))] z');
+    });
+
+    it('share a tag that closes several, which goes with the outermost', () => {
+      assert.strictEqual(group_steps('( x ( y )) z'), '[open:( x [open:( y] close:))] z');
+      assert.strictEqual(group_steps('( ( x | y )) z'), '[open:( [open:( x separator:| y] close:))] z');
+      assert.strictEqual(group_steps('( ( x )| y )'), '[open:( [open:( x] separator:)| y close:)]');
+      assert.strictEqual(group_steps('( ( ( x ))) y'), '[open:( [open:( [open:( x]] close:)))] y');
+    });
+
+    it('know which middle tag is for all other cases', () => {
+      const is_else = source => {
+        const nodes = read_steps(source);
+        pair(nodes);
+        return nodes.map(({ tag }) => tag.is_else ? 'else' : tag.kind).join(' ');
+      };
+      assert.strictEqual(is_else('( | : )'), 'open middle else close');
+      assert.strictEqual(is_else('( ( ): )'), 'open open else close');
+      assert.strictEqual(is_else('( )( )'), 'open middle close');
+      assert.strictEqual(is_else('( )) )'), 'open close ');
+    });
   });
 });
