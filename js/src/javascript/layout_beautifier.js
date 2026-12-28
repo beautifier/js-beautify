@@ -6,7 +6,6 @@
 'use strict';
 
 const { layout } = require('../layout');
-const { run_nested } = require('../layout/nesting');
 const { Options } = require('./options');
 const { Tokenizer } = require('./tokenizer');
 const { Tokenizer: TagTokenizer } = require('./layout_tokenizer');
@@ -219,30 +218,56 @@ function create_settings(options, first_indent = '') {
 
 const tag_starts = { django: /{[{%#]/, handlebars: /{{/, erb: /<%/, php: /<\?/ };
 
-function parse_source(source_text, options, expanded) {
+function create_tokenizer(source_text, options) {
   const { templating } = options;
   const has_tags = templating.some(language => tag_starts[language] && tag_starts[language].test(source_text));
   const AnyTokenizer = has_tags ? TagTokenizer : Tokenizer;
   const tokenizer = new AnyTokenizer(source_text, options);
   tokenizer.start();
-  return parse(tokenizer, options, / preserve:start /.test(source_text), expanded);
+  return tokenizer;
+}
+
+function has_preserved(source_text) {
+  return source_text.includes(' preserve:start ');
+}
+
+function parse_source(source_text, options) {
+  return parse(create_tokenizer(source_text, options), options, has_preserved(source_text));
+}
+
+// Whether the parser can read the same tokens again. Not if it merged some of them. And a `/`
+// or `<` after an object can be read in two ways, which depends on whether the parser was at
+// the `}` by then: that can change once other braces wrap.
+function can_repeat(tokens, { has_tags }, source_text) {
+  return !has_tags && !has_preserved(source_text) &&
+    !tokens.some((token, i) => i > 0 && tokens[i - 1].ends_operand && /^[\/<]/.test(token.text));
 }
 
 const inline_kinds = new Set(['inlineBlock', 'inlineObject']);
 
+const is_split = block => block.hasWrap && inline_kinds.has(block.kind);
+
 // Adds the positions of braces that should stay on one line, but do not. Those inside
 // others of them may fit once the outer ones wrap, so they only count if they have more
-// text than fits in the width. Returns the length of the text in the block.
-function* find_split_braces(block, width, found, is_outermost = true) {
-  const is_split = block.hasWrap && inline_kinds.has(block.kind);
-  let length = 0;
-  for (const child of block.children) {
-    length += child.children ? (yield find_split_braces(child, width, found, is_outermost && !is_split)) : child.text.length;
+// text than fits in the width.
+function find_split_braces(root, width, found) {
+  let length = 0; // of the text so far
+  const around = [{ block: root, next: 0, start: 0, is_inside: false }]; // each block around the text
+  while (around.length) {
+    const place = around[around.length - 1];
+    const { block, start, is_inside } = place;
+    const child = block.children[place.next++];
+    if (child && child.children) {
+      around.push({ block: child, next: 0, start: length, is_inside: is_inside || is_split(block) });
+    } else if (child) {
+      length += child.text.length;
+    } else {
+      around.pop();
+      if (is_split(block) && (!is_inside || length - start > width)) {
+        found.add(block.children[0].position);
+      }
+    }
   }
-  if (is_split && (is_outermost || length > width)) {
-    found.add(block.children[0].position);
-  }
-  return length;
 }
 
 // Braces that stay on one line have other rules than those that wrap. If they cannot
@@ -252,14 +277,20 @@ function layout_source(source_text, options, settings) {
   const expanded = new Set();
   // Without a width, the outer braces make no difference to what fits.
   const width = options.wrap_line_length;
+  let tokenizer = create_tokenizer(source_text, options);
+  let tokens = [];
   for (;;) {
-    const result = layout(parse_source(source_text, options, expanded), settings);
+    const result = layout(parse(tokenizer, options, has_preserved(source_text), expanded, tokens), settings);
     const count = expanded.size;
     if (options.brace_preserve_inline) {
-      run_nested(find_split_braces(result, width, expanded));
+      find_split_braces(result, width, expanded);
     }
     if (expanded.size === count) {
       return result;
+    }
+    if (!can_repeat(tokens, tokenizer, source_text)) {
+      tokenizer = create_tokenizer(source_text, options);
+      tokens = [];
     }
   }
 }

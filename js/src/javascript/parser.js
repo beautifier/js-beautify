@@ -8,6 +8,7 @@
 
 'use strict';
 
+const { Token } = require('../core/token');
 const { run_nested } = require('../layout/nesting');
 const { make_block, make_token, space_word } = require('../layout/nodes');
 const { is_tag_of } = require('../layout/sections');
@@ -48,11 +49,11 @@ function separate_shebang(comments, token) {
 
 // The methods that read code which can nest are generators: see run_nested.
 class Parser {
-  constructor(tokenizer, options, has_preserved, expanded) {
+  constructor(tokenizer, options, has_preserved, expanded, tokens) {
     this.tokenizer = tokenizer;
     this.options = options;
     this.expanded = expanded; // positions of each `{` that does not stay on one line
-    this.tokens = []; // those read so far
+    this.tokens = tokens; // those read so far
     this.position = 0;
     const { has_tags } = tokenizer;
     if (has_preserved || has_tags) {
@@ -392,6 +393,14 @@ class Parser {
     }
   }
 
+  // Goes on with a copy of the token that has no comments before it, but that many more
+  // newlines. The token itself can be read again: see layout_beautifier.js.
+  drop_comments(newlines = 0) {
+    this.current = Object.assign(new Token(), this.current);
+    this.current.comments_before = null;
+    this.current.newlines += newlines;
+  }
+
   // Comments like `// fallthrough` go with the statements before them, not with
   // the next case.
   take_own_line_comments(children) {
@@ -403,8 +412,7 @@ class Parser {
         token.wrapBefore = 'require';
       });
       children.push(...tokens);
-      this.current.comments_before = null;
-      this.current.newlines += swallowed;
+      this.drop_comments(swallowed);
     }
   }
 
@@ -713,7 +721,7 @@ class Parser {
       children.push(this.take());
     } else if (!was_in_template) { // never closed, so it has everything that is left
       children.push(make_source_token(this.current));
-      this.current.comments_before = null;
+      this.drop_comments();
     }
     this.in_template = was_in_template;
     if (!this.in_template) {
@@ -735,8 +743,8 @@ class Parser {
   }
 }
 
-function parse(tokenizer, options, has_preserved, expanded = new Set()) {
-  return run_nested(new Parser(tokenizer, options, has_preserved, expanded).root());
+function parse(tokenizer, options, has_preserved, expanded = new Set(), tokens = []) {
+  return run_nested(new Parser(tokenizer, options, has_preserved, expanded, tokens).root());
 }
 
 module.exports.parse = parse;

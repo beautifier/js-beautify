@@ -7,6 +7,7 @@ const path = require('path');
 const { js } = require('../../src/index');
 const { parse_source } = require('../../src/javascript/layout_beautifier');
 const { Options } = require('../../src/javascript/options');
+const { Tokenizer } = require('../../src/javascript/tokenizer');
 const { make_token } = require('../../src/layout/nodes');
 
 // Cases that the generated tests do not cover. Those run with this engine too:
@@ -300,6 +301,33 @@ describe('layout engine', function() {
       check_twice('x = function() { return aaaaaaaaaaaaaaaaaaaa };', 'x = function() {\n    return aaaaaaaaaaaaaaaaaaaa\n};', inline(30));
       check_twice('x = [{ x: 1, y: 2 }, { x: 3, y: 4 }, { x: 5, y: 6 }];',
         'x = [{ x: 1, y: 2 },\n    { x: 3, y: 4 },\n    { x: 5, y: 6 }\n];', inline(30));
+    });
+
+    // Those that wrap are laid out again, from the same tokens if possible.
+    it('do not change how the code is read once they wrap', () => {
+      check_twice('x = function() { return { a: 1 } / bbbbbbbbbbbb / c };',
+        'x = function() {\n    return { a: 1 } / bbbbbbbbbbbb / c\n};', inline(40));
+      check_twice('switch (a) {\n    case 1:\n        b({ c: ddddddddddddddd });\n        // e\n    case 2:\n        f\n}',
+        'switch (a) {\n    case 1:\n        b({\n            c: ddddddddddddddd\n        });\n        // e\n    case 2:\n        f\n}', inline(30));
+      check_twice('x = { a: bbbbbbbbbbbbbbb };\n{{#if c}}\nd\n{{/if}}',
+        'x = {\n    a: bbbbbbbbbbbbbbb\n};\n{{#if c}}\n    d\n{{/if}}', Object.assign({ templating: ['handlebars'] }, inline(20)));
+      const kept = '/* beautify preserve:start */\na  =  1;\n/* beautify preserve:end */\n';
+      check_twice(kept + 'x = { a: bbbbbbbbbbbbbbb };', kept + 'x = {\n    a: bbbbbbbbbbbbbbb\n};', inline(20));
+    });
+
+    it('are read from the source only once', () => {
+      const { start } = Tokenizer.prototype;
+      let count = 0;
+      Tokenizer.prototype.start = function() {
+        count++;
+        return start.call(this);
+      };
+      try {
+        check('x = { a: bbbbbbbbbbbbbbb };', 'x = {\n    a: bbbbbbbbbbbbbbb\n};', inline(20));
+      } finally {
+        Tokenizer.prototype.start = start;
+      }
+      assert.strictEqual(count, 1);
     });
 
     it('include empty ones, unless they keep a blank line', () => {
