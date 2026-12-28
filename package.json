@@ -86,6 +86,6 @@
     "serve": "^14.2.8",
     "strip-ansi": "^8.0.0",
     "webpack": "^5.114.1",
-    "webpack-cli": "^7.3.3"
+    "webpack-cli": "^8.0.0"
   }
 }
