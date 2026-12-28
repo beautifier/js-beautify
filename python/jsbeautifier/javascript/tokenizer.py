@@ -404,7 +404,7 @@ class Tokenizer(BaseTokenizer):
             # handle e4x xml literals
             xmlStr = ""
             match = self._patterns.xml.read_match()
-            if match and not match.group(1):
+            if match:
                 rootTag = match.group(2)
                 rootTag = re.sub(r"^{\s+", "{", re.sub(r"\s+}$", "}", rootTag))
                 isCurlyRoot = rootTag.startswith("{")
