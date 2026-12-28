@@ -222,18 +222,18 @@ third();
 a{color:red}b{color:blue}
 ```
 
-This example uses the CSS trial's parser. It makes a `rule` for each rule, with a
-`block` inside.
+This example uses the CSS trial's parser. It makes a `css.rule` for each rule, with a
+`css.block` inside.
 
 ```json base
 {
   "styles": {
-    "rule": {
+    "css.rule": {
       "wrap": {
         "after": "always"
       }
     },
-    "block": {
+    "css.block": {
       "wrap": {
         "afterOpen": "always",
         "beforeClose": "always"
@@ -242,7 +242,7 @@ This example uses the CSS trial's parser. It makes a `rule` for each rule, with 
         "before": "always"
       }
     },
-    "declaration": {
+    "css.declaration": {
       "space": {
         "afterSeparator": "always"
       }
@@ -269,7 +269,7 @@ b {
 ```json settings
 {
   "styles": {
-    "rule": {
+    "css.rule": {
       "blankLines": {
         "after": 1
       }

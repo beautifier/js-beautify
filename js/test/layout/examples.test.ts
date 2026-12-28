@@ -11,13 +11,14 @@ import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { layout } from '../../src/layout/index.ts';
 import type { Node, Settings } from '../../src/layout/index.ts';
-import { parseCss } from './css-adapter.ts';
 import { parse } from './parse.ts';
 
 type Json = Record<string, any>;
 
 const folder = new URL('../../../docs/layout/examples/', import.meta.url);
-const beautify = createRequire(import.meta.url)('../../src/index.js');
+const require = createRequire(import.meta.url);
+const beautify = require('../../src/index.js');
+const { parse_source: parseCss } = require('../../src/css/layout_beautifier.js');
 const defaults: Settings = { width: 80, indent: 4, maxBlankLines: 1, wrapOrder: 'outermost', styles: {} };
 
 const isObject = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -42,7 +43,7 @@ function withOutputs(doc: string): string {
   let base: Json = {}, change: Json = {}, tree: Json = {};
   let format = () => '';
   const formatTree = () => {
-    const root = changeTree(language === 'css' ? parseCss(source) : parse(source), tree);
+    const root = changeTree(language === 'css' ? parseCss(source, { templating: [] }) : parse(source), tree);
     return layout(root as ReturnType<typeof parse>, merge(merge(defaults, base), change) as Settings).toString();
   };
   const blocks: Record<string, (text: string, language: string) => void> = {

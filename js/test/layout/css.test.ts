@@ -1,9 +1,14 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
-import { layout } from '../../src/layout/index.ts';
-import { cssSettingsFor, parseCss, tokenizeCss } from './css-adapter.ts';
-import type { JsbOptions } from './css-adapter.ts';
+import type { Token } from '../../src/layout/index.ts';
+
+type JsbOptions = Record<string, unknown>;
+
+const require = createRequire(import.meta.url);
+const format: (input: string, options: JsbOptions) => string = require('../../src/css/layout_beautifier.js').beautify;
+const tokenizer = require('../../src/css/layout_tokenizer.js');
+const tokenize = (source: string): Token[] => tokenizer.tokenize(source, []);
 
 interface Case { input: string; options: JsbOptions; expected: string }
 
@@ -17,7 +22,7 @@ const defaults: JsbOptions = {
 // Every case in the generated CSS tests ("make generate-tests"), without
 // running them: the stand-ins for the beautifiers hand back the options in use.
 function recordCases(): Case[] {
-  const { run_css_tests } = createRequire(import.meta.url)('../generated/beautify-css-tests.js');
+  const { run_css_tests } = require('../generated/beautify-css-tests.js');
   const found = new Set<string>();
   let run: (input: string) => JsbOptions;
   let group = '';
@@ -37,14 +42,12 @@ function recordCases(): Case[] {
   return [...found].map(text => JSON.parse(text));
 }
 
-const supported = recordCases().filter(c => cssSettingsFor(c.options));
-const format = (input: string, options: JsbOptions) =>
-  layout(parseCss(input), cssSettingsFor(options)!).toString();
+const cases = recordCases();
 const texts = (source: string) =>
-  tokenizeCss(source).flatMap(t => [...t.commentsBefore!.map(c => c.text), t.text]);
+  tokenize(source).flatMap(t => [...t.commentsBefore!.map(c => c.text), t.text]);
 
 test('every CSS token survives', () => {
-  for (const { input, options } of supported) {
+  for (const { input, options } of cases) {
     assert.deepEqual(texts(format(input, options)), texts(input), JSON.stringify(input));
   }
 });
@@ -67,6 +70,56 @@ test('CSS is split as in js-beautify', () => {
   assert.equal(format('a[b |= "c"][d $="e"]{}', {}), 'a[b|="c"][d$="e"] {}');
 });
 
+test('parameters keep their operators, and get a space before a default', () => {
+  assert.equal(format('a{b(@c:d,@e+f,g:h)}', {}), 'a {\n    b(@c: d, @e+f, g:h)\n}');
+});
+
+test('CSS has the options for indents and newlines', () => {
+  const source = 'a{\r\n\r\nb:c}';
+  assert.equal(format(source, {}), 'a {\r\n\r\n    b: c\r\n}');
+  assert.equal(format(source, { eol: '\n', indent_with_tabs: true, indent_level: 1, indent_empty_lines: true }), '\ta {\n\t\t\n\t\tb: c\n\t}');
+  assert.equal(format('a{}\rb{}', { newline_between_rules: false, end_with_newline: true }), 'a {}\rb {}\r');
+  assert.equal(format(source, { disabled: true }), source);
+  assert.equal(format('a{\n\n\n\nb:c}', { max_preserve_newlines: 2, indent_size: 1, indent_char: '-' }), 'a {\n\n-b: c\n}');
+  assert.equal(format('a{\n\nb:c}', { preserve_newlines: false }), 'a {\n    b: c\n}');
+});
+
+// Only lists of selectors have it, as in js-beautify.
+test('selector_separator decides what is after a comma between selectors', () => {
+  const source = 'a,\nb:is(c,d){e:f,g}\n@media h,i{j,k{}}';
+  const rest = (comma: string) => ` {\n    e: f, g\n}\n\n@media h,\ni {\n    j${comma}k {}\n}`;
+  const check = (selector_separator: string, expected: string, options: JsbOptions = {}) =>
+    assert.equal(format(source, { selector_separator, ...options }), expected);
+  check('space', 'a, b:is(c, d)' + rest(', '));
+  check('none', 'a,b:is(c, d)' + rest(','));
+  check('newline', 'a,\nb:is(c, d)' + rest(',\n    ').replace('h,\ni', 'h, i'), { selector_separator_newline: false });
+});
+
+test('a selector that starts with a combinator is like any other in its list', () => {
+  const source = 'a{>b,+ c>d,~e{}}';
+  const around = { space_around_combinator: true };
+  assert.equal(format(source, {}), 'a {\n    >b,\n    +c>d,\n    ~e {}\n}');
+  assert.equal(format(source, around), 'a {\n    > b,\n    + c > d,\n    ~ e {}\n}');
+  assert.equal(format(source, { selector_separator_newline: false }), 'a {\n    >b, +c>d, ~e {}\n}');
+  assert.equal(format(source, { selector_separator: 'none', ...around }), 'a {\n    > b,+ c > d,~ e {}\n}');
+});
+
+// Tailwind takes a space as the end of a class.
+test('commas in square brackets keep the spaces of the source', () => {
+  const stays = (source: string) => assert.equal(format(source, {}), source);
+  stays('.a {\n    @apply [b:c_1s,d_2s] [e:f(g,h(i,j)),k] l\n}');
+  stays('$a: [b,c, d];\n$e: [f,\n    g,h];\n$i: (\n    j: [k,l],\n    m:[n, o]\n);');
+  assert.equal(format('a{b:[c,d;e:f(g,h)]}', {}), 'a {\n    b: [c,d;\n    e: f(g, h)]\n}'); // until the end of a statement
+  assert.equal(format('a[b,c],d{}', {}), 'a[b,c],\nd {}');
+});
+
+test('the rows of a grid keep their lines', () => {
+  for (const name of ['grid', 'grid-template', 'grid-template-areas']) {
+    const source = `a {\n    ${name}:\n        "b c" 40px\n        "d e" 40px / 1fr 1fr;\n}`;
+    assert.equal(format(source, {}), source);
+  }
+});
+
 test('CSS values line up with align_columns', () => {
   const lines = (...rows: string[]) => ['a {', ...rows.map(row => '    ' + row), '}'].join('\n');
   const source = 'a{color:red;--b:1px 2px;margin:0;b{c:d;width:1px}top:0;left:0}';
@@ -85,18 +138,18 @@ test('broken CSS does not stop the trial', () => {
   for (const input of [';', ':', ',', '}', ')', ']', '=', '!', 'url(>=']) assert.equal(format(input, {}), input);
 });
 
-// `and (` and `a [b]` mean something else without the space.
+// `and (` and `a [b]` mean something else without the space, but `a, [b]` does not.
 test('no space before a bracket is lost in CSS', () => {
-  const isSpaced = (source: string) => tokenizeCss(source)
-    .filter(t => t.text === '(' || t.text === '[').map(t => t.spaceBefore === 'prefer' || !!t.newlinesBefore);
-  for (const { input, options } of supported) {
+  const isSpaced = (source: string) => tokenize(source)
+    .filter((t, i, all) => (t.text === '(' || t.text === '[') && all[i - 1]?.text !== ',').map(t => t.spaceBefore === 'prefer' || !!t.newlinesBefore);
+  for (const { input, options } of cases) {
     const after = isSpaced(format(input, options));
     isSpaced(input).forEach((spaced, i) => assert.ok(!spaced || after[i], JSON.stringify(input)));
   }
 });
 
 test('formatting CSS twice gives the same result as once', () => {
-  const unstable = supported.filter(({ input, options }) => {
+  const unstable = cases.filter(({ input, options }) => {
     const once = format(input, options);
     return format(once, options) !== once;
   });
@@ -106,8 +159,8 @@ test('formatting CSS twice gives the same result as once', () => {
 // A minimum, so that new CSS cases do not have to match. Raise it when more do.
 // The known misses are:
 // - `>=` and `<=` in parentheses, which always get spaces
-// - lines kept in `grid`, Less rulesets as arguments, and commas in `[ ]`
-// - selectors with a selector_separator other than a newline
+// - Less rulesets as arguments
+// - comments and Less guards after a comma, with a selector_separator
 // - js-beautify indents everything as far as the first line of the input
 // - with newline_between_rules, it adds a blank line after `@media {` if the
 //   first selector has a comma or a comment before it
@@ -116,6 +169,6 @@ test('formatting CSS twice gives the same result as once', () => {
 // - it writes `@page:first` as `@page: first`
 // - unfinished input, such as `a:not\`; and a newline at the end of empty input
 test('matches js-beautify on CSS', () => {
-  const same = supported.filter(c => format(c.input, c.options) === c.expected).length;
-  assert.ok(same >= 1490, `${same} of ${supported.length} match`); // of 1653
+  const same = cases.filter(c => format(c.input, c.options) === c.expected).length;
+  assert.ok(same >= 1576, `${same} of ${cases.length} match`); // of 1711
 });
