@@ -8,6 +8,7 @@
 
 const { Token } = require('../core/token');
 const { end_of_split, find_tags, is_part, merge_parts } = require('../layout/section_tokens');
+const { own_closer } = require('../layout/sections');
 const { TOKEN } = require('./tokenizer');
 const { is_on_new_line, looks_like_object, source_text_of } = require('./parser_nodes');
 
@@ -241,13 +242,14 @@ class TagPlaces {
     return (holds === 'statement' || holds === 'object') && this.is_after_whole(position) && this.is_before_whole(position);
   }
 
-  // Whether a section holds whole statements, properties or items.
-  holds_whole(tags) {
+  // Whether a section holds whole statements, properties or items. One that shares its last tag
+  // ends with a branch of the section around it, which does.
+  holds_whole({ tags, is_shared }) {
     const { inside } = this.tokens[tags[0]];
     if (inside.holds === 'source' || !this.is_after_whole(tags[0])) {
       return false;
     }
-    const is_ended = this.is_before_whole(last_of(tags));
+    const is_ended = is_shared || this.is_before_whole(last_of(tags));
     const branches = tags.slice(1).map((end, i) => this.branch(tags[i], end)).filter(branch => !!branch);
     if (!branches.length) {
       return is_ended;
@@ -292,7 +294,7 @@ class TagPlaces {
     const tags = section ? section.tags : [position];
     if (!section || section.crosses) {
       tags.filter(tag => this.stands_alone(tag)).forEach(tag => this.set_place(tag, 'alone'));
-    } else if (this.holds_whole(tags)) {
+    } else if (this.holds_whole(section)) {
       tags.forEach(tag => this.set_place(tag, 'section'));
     }
   }
@@ -316,16 +318,21 @@ function merge(type, tokens) {
 // `{% if not forloop.last %},{% endif %}`: the place of its last tag.
 function end_of_comma(tokens, start) {
   const { tag } = tokens[start];
-  if (!tag || !tag.closer) {
+  const closer = own_closer(tag);
+  if (!closer) {
     return undefined;
   }
   let end = start + 1;
   let commas = 0;
-  while (tokens[end].type === TOKEN.COMMA || (tokens[end].tag && tokens[end].tag.opener === tag)) {
-    commas += tokens[end].type === TOKEN.COMMA ? 1 : 0;
+  while (tokens[end].tag !== closer) {
+    if (tokens[end].type === TOKEN.COMMA) {
+      commas++;
+    } else if (!tokens[end].tag || tokens[end].tag.opener !== tag) {
+      return undefined;
+    }
     end++;
   }
-  return commas === 1 && tokens[end].tag === tag.closer ? end : undefined;
+  return commas === 1 ? end : undefined;
 }
 
 // For a section that opens brackets in each branch: where those close again. In a

@@ -10,6 +10,7 @@
 
 const { run_nested } = require('../layout/nesting');
 const { make_block, make_token, space_word } = require('../layout/nodes');
+const { is_tag_of } = require('../layout/sections');
 const { TOKEN } = require('./tokenizer');
 const { Expression } = require('./parser_expression');
 const { place_tags } = require('./parser_tags');
@@ -205,10 +206,13 @@ class Parser {
   }
 
   * section(kind, read) {
+    const opener = this.current.tag;
     const children = [this.take_tag('open')];
     while (this.current.type !== TOKEN.EOF) {
       if (!this.at_section_end()) {
         this.add(children, yield this.member(children, kind, read));
+      } else if (!is_tag_of(opener, this.current.tag)) { // it goes with a section around this one
+        break;
       } else if (this.current.tag.kind === 'middle') {
         children.push(this.take_tag('separator', 'section.middle'));
       } else {

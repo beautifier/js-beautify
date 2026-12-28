@@ -217,10 +217,12 @@ function create_settings(options, first_indent = '') {
   };
 }
 
+const tag_starts = { django: /{[{%#]/, handlebars: /{{/, erb: /<%/, php: /<\?/ };
+
 function parse_source(source_text, options, expanded) {
   const { templating } = options;
-  const may_have_tags = templating.includes('django') || templating.includes('handlebars');
-  const AnyTokenizer = may_have_tags && /{[{%#]/.test(source_text) ? TagTokenizer : Tokenizer;
+  const has_tags = templating.some(language => tag_starts[language] && tag_starts[language].test(source_text));
+  const AnyTokenizer = has_tags ? TagTokenizer : Tokenizer;
   const tokenizer = new AnyTokenizer(source_text, options);
   tokenizer.start();
   return parse(tokenizer, options, / preserve:start /.test(source_text), expanded);

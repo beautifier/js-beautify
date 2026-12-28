@@ -112,6 +112,8 @@ describe('templating tags in JavaScript', function() {
       check(`x = [\n{% for a in b %}\n{ c: {{ a }} }${comma}\n{% endfor %}\n];`, `x = [\n    {% for a in b %}\n        {\n            c: {{ a }}\n        }${comma}\n    {% endfor %}\n];`);
       check(`x = {\n{% for a in b %}\n"{{ a }}": 1${comma}\n{% endfor %}\n};`, `x = {\n    {% for a in b %}\n        "{{ a }}": 1${comma}\n    {% endfor %}\n};`);
       stays('x = [{{#each a}}{{b}}{{#unless @last}},{{/unless}}{{/each}}];', handlebars);
+      const other_branch = '{% if forloop.last %}{% else %},{% endif %}';
+      check(`x = [\n{% for a in b %}\n{ c: {{ a }} }${other_branch}\n{% endfor %}\n];`, `x = [\n    {% for a in b %}\n        {\n            c: {{ a }}\n        }${other_branch}\n    {% endfor %}\n];`);
     });
   });
 
@@ -122,6 +124,7 @@ describe('templating tags in JavaScript', function() {
       stays('{% if a %}b{% else %}c{% endif %}.d();');
       stays('return {{#if a}}{{b}}{{else}}null{{/if}};', handlebars);
       stays('x = {{#if a}} 1 {{else}} 2 {{/if}};', handlebars);
+      stays('a = b{% if c %}d{% endif %}\ne');
       check('x={% if a %}{b:1}{% else %}/c/{% endif %};', 'x = {% if a %}{\n    b: 1\n}{% else %}/c/{% endif %};');
     });
 
@@ -130,6 +133,14 @@ describe('templating tags in JavaScript', function() {
       stays('x = {% if a %}{% if b %}1{% else %}2{% endif %}{% else %}/b( c/{% endif %} / 2;');
       stays('x = {% if a %}{% for b in c %}1{% endfor %}{% else %}/b( c/{% endif %};');
       stays('x = {% if a %}1{% for b in c %}\n    + {{ b }}\n    {% endfor %}{% endif %};');
+    });
+
+    it('can have a `/` after them, which divides if there is a value before it', () => {
+      check('a{% if b %}_c{% endif %}/2/d;\ne/f/g;', 'a{% if b %}_c{% endif %} / 2 / d;\ne / f / g;');
+      check('x={% url "a" %}/b/c;', 'x = {% url "a" %} / b / c;');
+      stays('x = {% if a %}1{% for b in c %} + {{ b }}{% endfor %}{% else %}/b( c/{% endif %};');
+      check('x = a{% if b %}1{% for c in d %}2{% endfor %}{% else %}/2/e{% endif %};', 'x = a{% if b %}1{% for c in d %}2{% endfor %}{% else %} / 2 / e{% endif %};');
+      stays('{% else %}\n/a/.b(c);');
     });
 
     it('keep newlines beside tags', () => {
@@ -168,6 +179,12 @@ describe('templating tags in JavaScript', function() {
     it('stay as they are if each branch opens some, up to where those close', () => {
       const source = '{% if a %}\nfoo(1, function() {\n{% else %}\n  bar( 2, function() {\n{% endif %}\n b();\n})';
       check(`${source};\nc( );`, `${source};\nc();`);
+      const block = '{% if a %}\nif (b) {\n{% else %}\nif (c) {\n{% endif %}\n d( );\n}';
+      check(`${block}\ne( );`, `${block}\ne();`);
+    });
+
+    it('are laid out if a later branch opens some, and those do not close', () => {
+      check('{% if a %}b( );{% elif c %}({% else %}d( );{% endif %}\n)', '{% if a %}b();\n{% elif c %}({% else %}d(); {% endif %})');
     });
 
     it('stay as they are with other sections in them', () => {
@@ -185,6 +202,79 @@ describe('templating tags in JavaScript', function() {
 
     it('do not hide what comes after if those never close', () => {
       check('function f() {\n{% if a %}\ng({\n{% else %}\nh({\n{% endif %}\n}\na( );', beautify('function f() {\n{% if a %}\ng({\n{% else %}\nh({\n{% endif %}\n}\na( );', django));
+    });
+  });
+
+  describe('of ERB and PHP', () => {
+    const code = { templating: ['erb', 'php'] };
+    const formats = (source, expected) => check(source, expected, code);
+    const same = source => formats(source, source);
+
+    it('indent statements, properties and items', () => {
+      formats('<?php if ($a): ?>\nb();\n<?php else: ?>\nc();\n<?php endif; ?>\nd();', '<?php if ($a): ?>\n    b();\n<?php else: ?>\n    c();\n<?php endif; ?>\nd();');
+      formats('f({\n<% if a %>\nb: 2,\n<% end %>\nc: 3\n})', 'f({\n    <% if a %>\n        b: 2,\n    <% end %>\n    c: 3\n})');
+      formats('x = [\n<?php foreach ($a as $b) { ?>\n"<?= $b ?>",\n<?php } ?>\n];', 'x = [\n    <?php foreach ($a as $b) { ?>\n        "<?= $b ?>",\n    <?php } ?>\n];');
+      formats('<% a.each do |b| %>\nc(<%= b %>);\n<% end %>', '<% a.each do |b| %>\n    c(<%= b %>);\n<% end %>');
+    });
+
+    it('can be made by tags that do several things', () => {
+      formats('<?php if ($a): foreach ($a as $b): ?>\nc();\n<?php endforeach; else: ?>\nd();\n<?php endif; ?>', '<?php if ($a): foreach ($a as $b): ?>\n    c();\n<?php endforeach; else: ?>\n    d();\n<?php endif; ?>');
+      formats('<?php foreach ($a as $b): ?>\nc();\n<?php if ($b): ?>\nd();\n<?php endif; endforeach; ?>\ne();',
+        '<?php foreach ($a as $b): ?>\n    c();\n    <?php if ($b): ?>\n        d();\n<?php endif; endforeach; ?>\ne();');
+      formats('x = [\n<% if a %>\n<% if b %>\n1,\n<% else %>\n2,\n<% end; end %>\n3\n];', 'x = [\n    <% if a %>\n        <% if b %>\n            1,\n        <% else %>\n            2,\n    <% end; end %>\n    3\n];');
+    });
+
+    it('are values if they print something, and those can be part of a name', () => {
+      same('var a = <?= $a ?>,\n    b_<?php echo $b; ?>_c = <%= d %>;');
+      same('e<%= f %>.g<?php the_id(); ?>(<?php print($h) ?>);');
+      same('x = { <?= $a ?>: 1 };'.replace(/ (?=[<}])/g, '\n    ').replace('\n    }', '\n}'));
+      same('a = <?php the_id(); ?>;\n<?php include "b.js"; ?>\nc();');
+      same('x = <?php echo $a; if ($b): ?>.c<?php endif ?>;');
+      check('var{{ a }} = 1;', 'var{{ a }} = 1;');
+      same('if<?= $a ?>(b);\n<?= $a ?>if(b);\nc < d;');
+    });
+
+    it('can be comments', () => {
+      formats('<%# a %>\nb(1, <?php /* c */ ?>2); <?php // d ?>\n\ne();', '<%# a %>\nb(1, <?php /* c */ ?>2); <?php // d ?>\n\ne();');
+    });
+
+    it('keep the source in an expression', () => {
+      same('x = <?php if ($a): ?>1<?php else: ?>/b( c/<?php endif; ?> / 2;');
+      same('a = <% if b %>{}<% end %>;'.replace('{}', '1'));
+      same('x = [<?php foreach ($a as $i => $b): ?><?= $b ?><?php if ($i): ?>,<?php endif; ?><?php endforeach; ?>];');
+    });
+
+    it('keep the source if each branch opens a bracket', () => {
+      const source = '<?php if ($a) { ?>\nf(1, function() {\n<?php } else { ?>\n  g( 2, function() {\n<?php } ?>\n b();\n})';
+      formats(`${source};\nc( );`, `${source};\nc();`);
+      const inner = '<?php if ($a): ?>\n<?php if ($b): ?>\nf({\n<?php else: ?>\ng({\n<?php endif; endif; ?>\nc: 1\n})';
+      assert.strictEqual(beautify(inner, code).replace(/\s/g, ''), inner.replace(/\s/g, ''));
+    });
+
+    it('can end inside a branch, at a tag that continues the section around them', () => {
+      formats('<?php if ($a): foreach ($b as $c): ?>\nd()\n<?php endforeach; ?>\ne()\n<?php endif; ?>\nf()', '<?php if ($a): foreach ($b as $c): ?>\n    d()\n<?php endforeach; ?>\n    e()\n<?php endif; ?>\nf()');
+      formats('<?php if ($a): ?><?php foreach ($b as $c): ?>d()<?php endforeach; else: ?>/e( f/.g()<?php endif; ?>\nh()',
+        '<?php if ($a): ?>\n    <?php foreach ($b as $c): ?>\n        d()\n<?php endforeach; else: ?>\n    /e( f/.g()\n<?php endif; ?>\nh()');
+      same('x = <?php if ($a): ?><?php foreach ($b as $c): ?>1 + <?php endforeach; ?>2<?php endif; ?>;');
+      same('x = <?php if ($a): ?>[<?php if ($b): ?>1, <?php endif; endif; ?>2];');
+    });
+
+    it('leave `{{` as code', () => {
+      same('{\n    {\n        a();\n    }\n}');
+      formats('<?php a(); ?>{{ b(); }}', '<?php a(); ?> {\n    {\n        b();\n    }\n}');
+    });
+
+    it('are text in strings and template strings', () => {
+      same('a = "<?php if ($b): ?>c";\nd = `<% if e %>  f ${ <?php if ("}") { ?>  }`;\ng();');
+      check('a = `${ <?php endif; ?> / 2 }`; b(c / d);', 'a = `${ <?php endif; ?> / 2 }`;\nb(c / d);', code);
+      same('<?php if ($a): ?>b();\n`${ <?php endif; ?> }`;');
+      same('a = "<?$b = c("/d"); echo $b;?>" + \'<?PHP e(\'f\')?>\' + `<?if (g("`")):?>`;');
+      same('a = "<?" + "?" + ">" + \'<?xml a="b"?>\' + "<?import c";\nb( );'.replace('( )', '()'));
+    });
+
+    it('are operators if their language is off', () => {
+      check('a<b?c:d;', 'a < b ? c : d;', code);
+      check('<?php if ($a): ?>\nb();\n<?php endif; ?>', beautify('<?php if ($a): ?>\nb();\n<?php endif; ?>', {}), django);
     });
   });
 
