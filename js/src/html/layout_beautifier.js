@@ -7,7 +7,9 @@
 
 const { layout } = require('../layout');
 const { find_page_language } = require('../core/page_language');
+const { find_smarty_tags } = require('../core/smarty_tags');
 const { Options } = require('./options');
+const { TagReader } = require('./layout_tag_reader');
 const { Tokenizer } = require('./layout_tokenizer');
 const { parse } = require('./layout_parser');
 const javascript = require('../javascript/layout_beautifier');
@@ -144,29 +146,74 @@ function embedded_styles({ indent, styles }, root_kind) {
   return result;
 }
 
-// Reads the text of an element for layout_parser.js.
-function create_reader({ parse_source }, options, kind) {
-  return text => {
-    const { children } = parse_source(text, options);
+// The text of each token and comment in a tree, in order.
+function texts_in(root) {
+  const texts = [];
+  const nodes = [root];
+  while (nodes.length) {
+    const { children = [], text, commentsBefore } = nodes.pop();
+    texts.push(...(commentsBefore || []).map(comment => comment.text), text || '');
+    nodes.push(...children.slice().reverse());
+  }
+  return texts;
+}
+
+// Whether each of those tags is in one token or comment, where nothing can change it.
+function keeps_tags(root, tags) {
+  const left = [...tags.values()].reverse();
+  for (const text of texts_in(root)) {
+    let position = 0;
+    while (left.length && position >= 0) {
+      const tag = left[left.length - 1].text;
+      position = text.indexOf(tag, position);
+      if (position >= 0) {
+        position += tag.length;
+        left.pop();
+      }
+    }
+  }
+  return !left.length;
+}
+
+// Reads the token of an element for layout_parser.js. If the page is Smarty and the options for
+// this language leave that out, code with such tags keeps its source: as code, they would change.
+function create_reader({ parse_source }, options, kind, is_smarty_page) {
+  const { templating } = options;
+  // Only this trial has these two, and scripts and styles never have Angular.
+  options.templating = templating.filter(name => name !== 'smarty' && name !== 'angular');
+  const has_smarty = templating.includes('smarty');
+  return ({ text, smarty }) => {
+    const has_tags = smarty.size > 0 && (has_smarty || is_smarty_page);
+    if (has_tags && !has_smarty) {
+      return undefined;
+    }
+    const root = parse_source(text, options, has_tags ? input => new TagReader(input, options.templating, smarty) : undefined);
+    if (has_tags && !keeps_tags(root, smarty)) {
+      return undefined;
+    }
+    const { children } = root;
     const end = children.pop();
     return { kind, nodes: children, comments: end.commentsBefore };
   };
 }
 
+// Smarty has other uses for the braces of Django and Handlebars. The current beautifier also
+// has it off if one of those is on.
+function without_conflict(languages) {
+  const has_others = languages.includes('django') || languages.includes('handlebars');
+  return has_others ? languages.filter(name => name !== 'smarty') : languages;
+}
+
 // The templating languages of a page. With `auto`, that depends on what is in it.
 function find_languages(source, options) {
-  const { templating } = options;
   if (options._get_array('templating', ['auto']).join() !== 'auto') {
-    // Smarty has other uses for the braces of Django and Handlebars. The current beautifier
-    // also has it off if one of those is on.
-    const has_others = templating.includes('django') || templating.includes('handlebars');
-    return has_others ? templating.filter(name => name !== 'smarty') : templating;
+    return without_conflict(options.templating);
   }
   const language = find_page_language(source);
   if (language === 'smarty') {
     return ['erb', 'php', 'smarty'];
   }
-  return language ? [...templating, language] : templating;
+  return language ? [...options.templating, language] : options.templating;
 }
 
 function beautify(source_text, raw_options) {
@@ -174,17 +221,21 @@ function beautify(source_text, raw_options) {
   const options = new Options(raw_options);
   options.templating = find_languages(source, options);
   options.indent_handlebars = options.indent_handlebars && !options.templating.includes('smarty');
-  // A script or style can have the tags that the page has, except for those that only HTML
-  // has so far, unless the options for its language say otherwise.
-  const embedded_languages = options.templating.filter(name => name !== 'smarty' && name !== 'angular');
-  const embedded_options = { ...raw_options, templating: embedded_languages.length ? embedded_languages : ['none'] };
+  // A script or style can have the tags that the page has, unless the options for its
+  // language say otherwise.
+  const embedded_options = { ...raw_options, templating: options.templating.length ? options.templating : ['none'] };
   const js_options = new JavascriptOptions(embedded_options);
   const css_options = new CssOptions(embedded_options);
+  const all_options = [options, js_options, css_options];
+  all_options.forEach(some => { some.templating = without_conflict(some.templating); });
+  const has_smarty = all_options.some(({ templating }) => templating.includes('smarty'));
+  const smarty = has_smarty ? find_smarty_tags(source) : new Map();
+  const is_smarty_page = options.templating.includes('smarty');
   const languages = {
-    script: create_reader(javascript, js_options, 'program'),
-    style: css_options.disabled ? undefined : create_reader(css, css_options, 'css.program')
+    script: create_reader(javascript, js_options, 'program', is_smarty_page),
+    style: css_options.disabled ? undefined : create_reader(css, css_options, 'css.program', is_smarty_page)
   };
-  const tree = parse(new Tokenizer(source, options).tokenize(), options, languages);
+  const tree = parse(new Tokenizer(source, options, smarty).tokenize(), options, languages);
   const settings = {
     width: Math.max(options.wrap_line_length, 0) || Infinity,
     indent: options.indent_size,

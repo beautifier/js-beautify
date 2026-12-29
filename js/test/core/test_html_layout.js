@@ -316,21 +316,134 @@ describe('html layout', function() {
       check(`${mark}<script>{ a(); }<% if b %>\nc();\n<% end %></script>`, `${mark}<script>\n    {\n        a();\n    }\n    <% if b %>\n        c();\n    <% end %>\n</script>`);
     });
 
-    it('keeps the source of scripts and styles with tags in them', () => {
-      for (const text of [
-          '<script>a( {$b|json_encode});</script>',
-          '<script>{literal}a( {});{/literal}</script>',
-          '<script>\n  a( ); {* b *}\n  </script>',
-          '<style>a{b:{$c}}</style>',
-          '<script>\n{if $a}\n  b();{/if}</script>'
-        ]) {
-        check(mark + text, mark + text);
-      }
+    describe('in scripts', () => {
+      // Each script on its own, in a page that is Smarty.
+      const script = (source, lines, options) => check(`${mark}<script>${source}</script>`, `${mark}<script>\n${lines.map(line => line && '    ' + line).join('\n')}\n</script>`, options);
+      const keeps = source => check(`${mark}<script>${source}</script>`, `${mark}<script>${source}</script>`);
+
+      it('has values that are names, or part of one', () => {
+        script('var user={$user|json_encode},a_{$b}_c={func a=b};{$d}({$e.f},g.{$h});', ['var user = {$user|json_encode},', '    a_{$b}_c = {func a=b};', '{$d}({$e.f}, g.{$h});']);
+        script('{include file="a.js"}\nb();', ['{include file="a.js"}', 'b();']);
+      });
+
+      it('has tags in strings, with any quotes', () => {
+        script(`a('{$b['c']}',"{l s="d" js=1}{if $e}f{/if}",'{$g|h:'}'}');`, [`a('{$b['c']}', "{l s="d" js=1}{if $e}f{/if}", '{$g|h:'}'}');`]);
+        script('a(`{$b["`"]}`);', ['a(`{$b["`"]}`);']);
+      });
+
+      it('has sections that indent what is in them', () => {
+        script('{if $a}b();{elseif $c}d();{else}e();{/if}\nf();', ['{if $a}', '    b();', '{elseif $c}', '    d();', '{else}', '    e();', '{/if}', 'f();']);
+        script('x={a:1,{foreach $b as $c}{$c}:{$c.d},{/foreach}e:2};y=[{foreach $b as $c}\n{$c},\n{/foreach}];',
+          ['x = {', '    a: 1,', '    {foreach $b as $c}', '        {$c}: {$c.d},', '    {/foreach}', '    e: 2', '};', 'y = [{foreach $b as $c}', '        {$c},', '    {/foreach}', '];']);
+      });
+
+      it('leaves sections in an expression inline, and keeps branches that open brackets', () => {
+        script('a={if $b}1{else}2{/if};', ['a = {if $b}1{else}2{/if};']);
+        const kept = '{if $a}\nb(function(){\n{else}\nc(function(){\n{/if}\nd( );\n});';
+        check(`${mark}<script>${kept}e();</script>`, `${mark}<script>\n    ${kept}\n    e();\n</script>`);
+      });
+
+      it('has comments and assignments, which are not values', () => {
+        script('{* a *}\nb();{* c *}\n{assign var="d" value=1}{$e=2}\nf();', ['{* a *}', 'b(); {* c *}', '{assign var="d" value=1} {$e=2}', 'f();']);
+      });
+
+      it('has {literal} and {strip} level with the code in them', () => {
+        script('{literal}\nif(a){b({c:1});}\n{/literal}\nvar d="{$e}";\n{strip}\nf();\n{/strip}', ['{literal}', 'if (a) {', '    b({', '        c: 1', '    });', '}', '{/literal}', 'var d = "{$e}";', '{strip}', 'f();', '{/strip}']);
+        script('{literal}\nfunction a(){\nif(b){{/literal}\nc({$d});\n{literal}}\ne={/literal}{$f}{literal};}\n{/literal}',
+          ['{literal}', 'function a() {', '    if (b) {{/literal}', '        c({$d});', '        {literal}', '    }', '    e = {/literal}{$f}{literal};', '}', '{/literal}']);
+      });
+
+      it('goes by the {literal} around the script', () => {
+        check('{literal}<script>a={$b:1};c="{/literal}{$d}{literal}";</script>\n{if $c}\n{/literal}\n{if $c}\n<p>d</p>\n{/if}',
+          '{literal}\n<script>\n    a = {\n        $b: 1\n    };\n    c = "{/literal}{$d}{literal}";\n</script>\n{if $c}\n{/literal}\n{if $c}\n    <p>d</p>\n{/if}');
+      });
+
+      it('has {ldelim} and {rdelim} as braces', () => {
+        script('$(function(){ldelim}a({ldelim}b:"{ldelim}c{rdelim}"{rdelim});if(d){ldelim}{rdelim}else {ldelim}e();}{rdelim});',
+          ['$(function() {ldelim}', '    a({ldelim}', '        b: "{ldelim}c{rdelim}"', '    {rdelim});', '    if (d) {ldelim}{rdelim} else {ldelim}', '        e();', '    }', '{rdelim});']);
+      });
+
+      it('has no {rdelim} as a brace right after a `{`, which would be one tag', () => {
+        script('if(a){ {rdelim}\nb();', ['if (a) { {rdelim}', '    b();']);
+      });
+
+      it('has a blank line before a function, but not after {literal}', () => {
+        script('{* a *}\nfunction b(){}\n{literal}\nfunction c(){}\n{/literal}', ['{* a *}', '', 'function b() {}', '{literal}', 'function c() {}', '{/literal}']);
+      });
+
+      it('can be next to a number, a `$` or a `#`', () => {
+        script('a=1{$b}+{$b}2;$("#{$c}");', ['a = 1 {$b} + {$b}2;', '$("#{$c}");']);
+      });
+
+      it('keeps the source if a tag is in several pieces', () => {
+        keeps('a( );// {* b\n c *}\nd( );');
+        keeps('a( );b=/{$c|d:"/ "}/;');
+        keeps('a=`${b}`;');
+      });
+
+      it('keeps the source if the page has Smarty, but the options for JavaScript do not', () => {
+        const kept = `${mark}<script>a( {$b});</script>`;
+        for (const templating of [
+            ['php'],
+            ['none'],
+            ['smarty', 'django']
+          ]) {
+          check(kept, kept, { js: { templating } });
+        }
+      });
+
+      it('goes by the options for JavaScript', () => {
+        script('a({b:1});', ['a({', '    b: 1', '});'], { js: { templating: ['php'] } });
+        check('<script>a({$b});</script>', '<script>\n    a({$b});\n</script>', { js: { templating: ['smarty'] } });
+        check('<script>a({$b});</script>', '<script>\n    a({\n        $b\n    });\n</script>');
+        check('<script>a({$b},{{ c }});</script>', '<script>\n    a({\n        $b\n    }, {{ c }});\n</script>', { js: { templating: ['smarty', 'django'] } });
+      });
     });
 
-    it('can end {literal} in a script', () => {
-      check('{literal}<script>a = "{/literal}{$b}{literal}";</script>\n{if $c}\n{/literal}\n{if $c}\n<p>d</p>\n{/if}',
-        '{literal}\n<script>a = "{/literal}{$b}{literal}";</script>\n{if $c}\n{/literal}\n{if $c}\n    <p>d</p>\n{/if}');
+    describe('in styles', () => {
+      const style = (source, lines, options) => check(`${mark}<style>${source}</style>`, `${mark}<style>\n${lines.map(line => line && '    ' + line).join('\n')}\n</style>`, options);
+
+      it('has values in selectors, values, strings and urls', () => {
+        style('.a{$b},#{$c}{color:#{$d};{$e}:{$f}px;g:url({$h["i)"]}.png);j:"{$k["l"]}"}',
+          ['.a{$b},', '#{$c} {', '    color: #{$d};', '    {$e}: {$f}px;', '    g: url({$h["i)"]}.png);', '    j: "{$k["l"]}"', '}']);
+        check(`${mark}<style>#{$a|b:"\n}"} d{e:f({$g} ,1)}</style>`, `${mark}<style>\n    #{$a|b:"\n}"} d {\n        e: f({$g}, 1)\n    }\n</style>`);
+      });
+
+      it('is off for CSS that only looks like it', () => {
+        style('a{color:red}b{c:d;}{* e *}\n@media f{g{h:i}}', ['a {', '    color: red', '}', '', 'b {', '    c: d;', '}{* e *}', '@media f {', '    g {', '        h: i', '    }', '}']);
+      });
+
+      it('has values that look like calls', () => {
+        style('a{b:c(d,1)}', ['a {', '    b: c(d, 1)', '}']);
+      });
+
+      it('has sections, comments and {literal}', () => {
+        style('{literal}\na{b:c}\n{/literal}\n{if $d}\ne{f:{if $g}h{else}i{/if};{if $j}k:l;{/if}}\n{/if}',
+          ['{literal}', 'a {', '    b: c', '}', '{/literal}', '', '{if $d}', '    e {', '        f: {if $g}h{else}i{/if};', '        {if $j}', '            k: l;', '        {/if}', '    }', '{/if}']);
+      });
+
+      it('has {ldelim} and {rdelim} as braces', () => {
+        const kept = '{if $a}\nb  {ldelim}\n{else}\nc{ldelim}\n{/if}\nd:e\n{rdelim}';
+        check(`${mark}<style>${kept}f{g:h}</style>`, `${mark}<style>\n    ${kept}\n\n    f {\n        g: h\n    }\n</style>`);
+        style('a{ldelim}b:{$c}{rdelim}\nd {ldelim}e:f;{rdelim}', ['a {ldelim}', '    b: {$c}', '{rdelim}', '', 'd {ldelim}', '    e: f;', '{rdelim}']);
+      });
+
+      it('has no {rdelim} as a brace right after a `{`, which would be one tag', () => {
+        style('a{ {rdelim}\nb{c:d}', ['a {', '    {rdelim}', '    b {', '        c: d', '    }']);
+      });
+
+      it('keeps the source if a tag is in several pieces', () => {
+        check(`${mark}<style>a{b:c}/* {$d|e:"*/"} */</style>`, `${mark}<style>a{b:c}/* {$d|e:"*/"} */</style>`);
+      });
+
+      it('keeps the source if the page has Smarty, but the options for CSS do not', () => {
+        const kept = `${mark}<style>a{b:{$c}}</style>`;
+        check(kept, kept, { css: { templating: ['php'] } });
+      });
+
+      it('goes by the options for CSS', () => {
+        check('<style>a{b:{$c}}</style>', '<style>\n    a {\n        b: {$c}\n    }\n</style>', { css: { templating: ['smarty'] } });
+      });
     });
 
     it('keeps {php}, which is not HTML', () => {

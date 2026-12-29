@@ -372,8 +372,9 @@ class Parser {
     // More than one token means that there are templating tags at the start.
     const is_whole = !this.at_end() && start.next === this.current;
     const language = is_whole && this.language_of(open, start);
-    if (language) {
-      return this.embedded(language(start.text), tag, allowed);
+    const code = language && language(start);
+    if (code) {
+      return this.embedded(code, tag, allowed);
     }
     const children = [tag];
     if (text) {
@@ -403,7 +404,7 @@ class Parser {
   language_of(open, content) {
     const name = tag_name(open);
     const is_known = !!embedded_names[name] && embedded_names[name] === get_custom_beautifier_name(name, open);
-    return is_known && !content.has_smarty && !content.text.startsWith('<!') && this.languages[name];
+    return is_known && !content.text.startsWith('<!') && this.languages[name];
   }
 
   embedded({ kind, nodes, comments }, tag, allowed) {
@@ -423,9 +424,9 @@ class Parser {
   }
 }
 
-// `languages` has what reads the text of a `script` and a `style`, if anything does. Each
+// `languages` has what reads the token of a `script` and a `style`, if anything does. Each
 // returns { kind, nodes, comments }: the statements, the kind of block for them, and the
-// comments left over after them.
+// comments left over after them. If its source has to stay as it is, it returns nothing.
 function parse(token_stream, options, languages) {
   return new Parser(token_stream, options, languages).root();
 }

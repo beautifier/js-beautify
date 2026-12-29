@@ -7,14 +7,16 @@
 
 const { Tokenizer, TOKEN } = require('./tokenizer');
 const { Pattern } = require('../core/pattern');
+const { tags_in_code } = require('../core/smarty_tags');
 const { TagReader } = require('./layout_tag_reader');
 
 const languages_with_sections = new Set(['django', 'erb', 'php', 'smarty', 'angular']);
 
 class LayoutTokenizer extends Tokenizer {
-  constructor(source_text, options) {
+  // `smarty` has the Smarty tags of the page. See core/smarty_tags.js.
+  constructor(source_text, options, smarty) {
     super(source_text, options);
-    this._page = source_text;
+    this._smarty = smarty;
     const languages = options.templating.filter(name => languages_with_sections.has(name));
     this._languages = options.indent_handlebars ? [...languages, 'handlebars'] : languages;
     const has_smarty = languages.includes('smarty');
@@ -42,13 +44,13 @@ class LayoutTokenizer extends Tokenizer {
     const { _read_template } = pattern;
     const read_other = () => this._input.peek() === '{' ? this._input.next() : _read_template.call(pattern);
     pattern._read_template = () => {
-      const found = this._templates.read_smarty();
+      const found = this._templates.read_known();
       return found ? found.text : read_other();
     };
   }
 
   tokenize() {
-    this._templates = new TagReader(this._input, this._languages, this._page);
+    this._templates = new TagReader(this._input, this._languages, this._languages.includes('smarty') ? this._smarty : new Map());
     const tokens = super.tokenize();
     this._templates.pair();
     return tokens;
@@ -79,11 +81,12 @@ class LayoutTokenizer extends Tokenizer {
     return name === 'script' || name === 'style' || this._is_content_unformatted(name);
   }
 
-  // Scripts and styles do not have Smarty's tags as tokens yet, but have to keep them.
+  // Only the page can tell which Smarty tags are in a script or style.
   _read_script_and_style(c, previous_token) {
     const token = super._read_script_and_style(c, previous_token);
     if (token) {
-      token.has_smarty = this._templates.had_smarty(token.text);
+      const end = this._input.__position;
+      token.smarty = tags_in_code(this._smarty, end - token.text.length, end);
     }
     return token;
   }

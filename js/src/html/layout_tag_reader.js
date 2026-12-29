@@ -1,12 +1,11 @@
 /*jshint esversion: 11, node: true */
 
-// Reads the tags of templating languages in the content of a page: also those of Smarty and
-// Angular, which only the HTML trial has so far. See core/template_reader.js.
+// Reads the tags of templating languages in a page, and in its scripts and styles: also those
+// of Smarty and Angular, which only the HTML trial has. See core/template_reader.js.
 
 'use strict';
 
 const { TemplateReader } = require('../core/template_reader');
-const { find_smarty_tags } = require('../core/smarty_tags');
 const { read_angular } = require('../core/angular_blocks');
 const { StepPairer, pair_tags } = require('../layout/sections');
 
@@ -14,10 +13,12 @@ const { StepPairer, pair_tags } = require('../layout/sections');
 const handlebars_section = /\{\{~?\s*(?:[#\^\/]|else\b)/y;
 
 class TagReader extends TemplateReader {
-  // `languages` can also have 'smarty' and 'angular'.
-  constructor(input, languages, page) {
+  // `languages` can also have 'angular'. `smarty` is a map from the position of each Smarty
+  // tag in the input to that tag. See core/smarty_tags.js.
+  constructor(input, languages, smarty) {
     super(input, languages);
-    this.smarty = languages.includes('smarty') ? find_smarty_tags(page) : new Map();
+    this.smarty = smarty;
+    this.text_tag_start = /\{|<[%?]/y;
     this.smarty_tags = [];
     this.has_angular = languages.includes('angular');
     this.pairers.angular = new StepPairer();
@@ -29,30 +30,15 @@ class TagReader extends TemplateReader {
   }
 
   read() {
-    const found = this.read_smarty();
+    const found = this.read_known();
     if (found && found.tag) {
       this.smarty_tags.push(found.tag);
     }
     return found || this.read_block() || (/[{<]/.test(this.input.peek()) ? super.read() : null);
   }
 
-  // The Smarty tag that starts here, wherever that is in the page.
-  read_smarty() {
-    const found = this.smarty.get(this.input.__position);
-    if (found) {
-      this.input.__position += found.text.length;
-    }
-    return found;
-  }
-
-  // Whether there are Smarty tags in the text that was read last.
-  had_smarty({ length }) {
-    const end = this.input.__position;
-    let position = end - length;
-    while (position < end && !this.smarty.has(position)) {
-      position++;
-    }
-    return position < end;
+  peek_known(offset) {
+    return this.smarty.get(this.input.__position + offset);
   }
 
   read_block() {
