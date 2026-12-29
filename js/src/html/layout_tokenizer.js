@@ -1,40 +1,75 @@
 /*jshint esversion: 11, node: true */
 
-// The HTML tokenizer, except that each Handlebars, Django, ERB or PHP tag in the content of
-// a page is one token. Tags that can be part of a section have a `tag`. See
-// layout/sections.js.
+// The HTML tokenizer, except that each templating tag in the content of a page is one token.
+// Tags that can be part of a section have a `tag`. See layout/sections.js.
 
 'use strict';
 
 const { Tokenizer, TOKEN } = require('./tokenizer');
-const { TemplateReader } = require('../core/template_reader');
+const { Pattern } = require('../core/pattern');
+const { TagReader } = require('./layout_tag_reader');
 
-const languages_with_sections = new Set(['django', 'erb', 'php']);
+const languages_with_sections = new Set(['django', 'erb', 'php', 'smarty', 'angular']);
 
 class LayoutTokenizer extends Tokenizer {
   constructor(source_text, options) {
     super(source_text, options);
-    // A word ends where a tag starts.
-    for (const name of ['word', 'word_control_flow_close_excluded']) {
-      for (const language of languages_with_sections) {
-        this.__patterns[name] = this.__patterns[name].exclude(language);
-      }
+    this._page = source_text;
+    const languages = options.templating.filter(name => languages_with_sections.has(name));
+    this._languages = options.indent_handlebars ? [...languages, 'handlebars'] : languages;
+    const has_smarty = languages.includes('smarty');
+    // With Smarty on, `<{$a}>` is an element.
+    this._other_tag = has_smarty ? /<\{[*\/a-zA-Z][^{}]*\}>/y : /<\{[$*\/a-zA-Z][^{}]*\}>/y;
+    this.__patterns.word = this._create_word_pattern();
+    if (has_smarty) {
+      ['attribute', 'element_name', 'single_quote', 'double_quote'].forEach(name => this._find_smarty_in(this.__patterns[name]));
     }
   }
 
+  // A word ends where a tag starts, or something that only looks like one.
+  _create_word_pattern() {
+    const word = new Pattern(this._input).matching(/[^\n\r\t <]/);
+    if (this._languages.includes('angular')) {
+      return word.until(/[\n\r\t <{}@]/);
+    } else if (this._languages.includes('smarty')) {
+      return word.until(/[\n\r\t <{]/);
+    }
+    return this._languages.reduce((pattern, language) => pattern.exclude(language), this.__patterns.word);
+  }
+
+  // The pattern stops at each `{`, and asks this for the tag there.
+  _find_smarty_in(pattern) {
+    const { _read_template } = pattern;
+    const read_other = () => this._input.peek() === '{' ? this._input.next() : _read_template.call(pattern);
+    pattern._read_template = () => {
+      const found = this._templates.read_smarty();
+      return found ? found.text : read_other();
+    };
+  }
+
   tokenize() {
-    const { templating, indent_handlebars } = this._options;
-    const languages = templating.filter(name => languages_with_sections.has(name));
-    this._templates = new TemplateReader(this._input, indent_handlebars ? [...languages, 'handlebars'] : languages);
+    this._templates = new TagReader(this._input, this._languages, this._page);
     const tokens = super.tokenize();
     this._templates.pair();
     return tokens;
   }
 
+  // The first method that gets to see what is after the whitespace.
   _read_open_handlebars(c, open_token) {
-    const is_content = !open_token || open_token.type === TOKEN.CONTROL_FLOW_OPEN;
-    const token = /[{<]/.test(c) && is_content && !this._is_after_raw_tag() && this._read_tag();
+    const can_be_tag = /[<{}@]/.test(c) && !this._is_after_raw_tag();
+    const token = can_be_tag && (this._read_other_tag(open_token) || !open_token && this._read_tag());
     return token || super._read_open_handlebars(c, open_token);
+  }
+
+  // `<{if $a}>` is not an element. Smarty can have such delimiters, which is not covered.
+  _read_other_tag(open_token) {
+    const found = this._input.match(this._other_tag);
+    return found && this._create_token(open_token ? TOKEN.ATTRIBUTE : TOKEN.TEXT, found[0]);
+  }
+
+  // Those of Angular are tags like the others.
+  _read_control_flows() {
+    return null;
   }
 
   // Whether an element just started whose content is not HTML.
@@ -42,6 +77,15 @@ class LayoutTokenizer extends Tokenizer {
     const { text, opened } = this.__previous;
     const name = opened && text === '>' ? opened.text.slice(1).toLowerCase() : '';
     return name === 'script' || name === 'style' || this._is_content_unformatted(name);
+  }
+
+  // Scripts and styles do not have Smarty's tags as tokens yet, but have to keep them.
+  _read_script_and_style(c, previous_token) {
+    const token = super._read_script_and_style(c, previous_token);
+    if (token) {
+      token.has_smarty = this._templates.had_smarty(token.text);
+    }
+    return token;
   }
 
   _read_tag() {

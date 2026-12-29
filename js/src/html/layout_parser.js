@@ -43,14 +43,17 @@ function first_token(node) {
 
 const embedded_names = { script: 'javascript', style: 'css' }; // the only language in each
 
-const block_kinds = new Set(['html.block', 'html.embedded', 'html.blockSection', 'html.blockFrame']);
+const block_kinds = new Set(['html.block', 'html.embedded', 'html.blockSection', 'html.blockSection.flat', 'html.blockFrame']);
+
+const block_edges = new Set(['html.blockEdge', 'html.blockEdge.flat']);
 
 function has_block(nodes) {
   return nodes.some(node => block_kinds.has(node.kind));
 }
 
 function make_section(children) {
-  return make_block(has_block(children) ? 'html.blockSection' : 'html.section', children);
+  const kind = has_block(children) ? 'html.blockSection' : 'html.section';
+  return make_block(children[0].tag.is_flat ? `${kind}.flat` : kind, children);
 }
 
 // `div` for both `<div` and `</div`. Nothing for templating tags.
@@ -232,7 +235,7 @@ class Parser {
       const after_block = is_empty && this.ends_with_block(edges[i]);
       body.children.push(this.end_of_body(next, after_block, has_block(body.children.slice(-1))));
       children.push(this.edge(next, false, 0));
-      if (is_empty && children.slice(-3).some(({ kind }) => kind === 'html.blockEdge')) {
+      if (is_empty && children.slice(-3).some(({ kind }) => block_edges.has(kind))) {
         body.kind = 'html.emptyBody';
       }
     }
@@ -268,9 +271,7 @@ class Parser {
     this.frame_ends.add(last.token); // of elements in it that have no end
     const [section] = this.nodes_until(() => this.current === after, [], false, [open]);
     this.frame_ends.delete(last.token);
-    if (section.kind === 'html.blockSection') {
-      section.kind = 'html.blockEdge'; // the frame has the wraps around it
-    }
+    section.kind = section.kind.replace('blockSection', 'blockEdge'); // the frame has the wraps around it
     return section;
   }
 
@@ -402,7 +403,7 @@ class Parser {
   language_of(open, content) {
     const name = tag_name(open);
     const is_known = !!embedded_names[name] && embedded_names[name] === get_custom_beautifier_name(name, open);
-    return is_known && !content.text.startsWith('<!') && this.languages[name];
+    return is_known && !content.has_smarty && !content.text.startsWith('<!') && this.languages[name];
   }
 
   embedded({ kind, nodes, comments }, tag, allowed) {

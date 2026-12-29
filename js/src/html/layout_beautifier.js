@@ -6,6 +6,7 @@
 'use strict';
 
 const { layout } = require('../layout');
+const { find_page_language } = require('../core/page_language');
 const { Options } = require('./options');
 const { Tokenizer } = require('./layout_tokenizer');
 const { parse } = require('./layout_parser');
@@ -50,6 +51,25 @@ function create_section_style(preserve, around_middle) {
   };
 }
 
+// The styles of all sections. Those with a tag such as `{strip}` do not indent their content.
+function create_section_styles(preserve) {
+  const block_section = create_section_style(preserve, 'always');
+  const styles = {
+    'html.section': create_section_style(preserve, 'never'),
+    // With a block element in it, each tag has its own line.
+    'html.blockSection': {
+      ...block_section,
+      wrap: { before: 'always', after: 'always', afterOpen: 'always', between: 'ifTooLong', beforeClose: 'always' },
+      preserveNewlines: { ...block_section.preserveNewlines, before: preserve, after: preserve }
+    },
+    'html.blockEdge': { ...block_section, wrap: { afterOpen: 'always', between: 'ifTooLong', beforeClose: 'always' } }
+  };
+  for (const [kind, style] of Object.entries(styles)) {
+    styles[`${kind}.flat`] = { ...style, indent: 0 };
+  }
+  return styles;
+}
+
 // The content of a frame, without the edges around it.
 function create_body_style(preserve, rule) {
   return {
@@ -81,7 +101,6 @@ function create_frame_styles(options, preserve) {
 
 function create_styles(options) {
   const preserve = options.preserve_newlines ? 'always' : 'never';
-  const block_section = create_section_style(preserve, 'always');
   const tag = create_tag_style(options);
   return {
     root: { wrap: { between: 'ifTooLong' }, preserveNewlines: { between: preserve } },
@@ -105,14 +124,7 @@ function create_styles(options) {
       wrappedBubbles: true
     },
     ...create_frame_styles(options, preserve),
-    'html.section': create_section_style(preserve, 'never'),
-    // With a block element in it, each tag has its own line.
-    'html.blockSection': {
-      ...block_section,
-      wrap: { before: 'always', after: 'always', afterOpen: 'always', between: 'ifTooLong', beforeClose: 'always' },
-      preserveNewlines: { ...block_section.preserveNewlines, before: preserve, after: preserve }
-    },
-    'html.blockEdge': { ...block_section, wrap: { afterOpen: 'always', between: 'ifTooLong', beforeClose: 'always' } },
+    ...create_section_styles(preserve),
     'html.embedded': {
       wrap: { before: 'always', after: 'always', between: 'always', beforeClose: 'always' },
       preserveNewlines: { before: preserve, after: preserve, between: preserve, beforeClose: 'always' } // for a comment at the end
@@ -141,14 +153,33 @@ function create_reader({ parse_source }, options, kind) {
   };
 }
 
+// The templating languages of a page. With `auto`, that depends on what is in it.
+function find_languages(source, options) {
+  const { templating } = options;
+  if (options._get_array('templating', ['auto']).join() !== 'auto') {
+    // Smarty has other uses for the braces of Django and Handlebars. The current beautifier
+    // also has it off if one of those is on.
+    const has_others = templating.includes('django') || templating.includes('handlebars');
+    return has_others ? templating.filter(name => name !== 'smarty') : templating;
+  }
+  const language = find_page_language(source);
+  if (language === 'smarty') {
+    return ['erb', 'php', 'smarty'];
+  }
+  return language ? [...templating, language] : templating;
+}
+
 function beautify(source_text, raw_options) {
+  const source = source_text.replace(/\r\n?/g, '\n');
   const options = new Options(raw_options);
-  // A script or style can have the tags that the page has, unless the options for its language
-  // say otherwise.
-  const embedded_options = { ...raw_options, templating: options.templating };
+  options.templating = find_languages(source, options);
+  options.indent_handlebars = options.indent_handlebars && !options.templating.includes('smarty');
+  // A script or style can have the tags that the page has, except for those that only HTML
+  // has so far, unless the options for its language say otherwise.
+  const embedded_languages = options.templating.filter(name => name !== 'smarty' && name !== 'angular');
+  const embedded_options = { ...raw_options, templating: embedded_languages.length ? embedded_languages : ['none'] };
   const js_options = new JavascriptOptions(embedded_options);
   const css_options = new CssOptions(embedded_options);
-  const source = source_text.replace(/\r\n?/g, '\n');
   const languages = {
     script: create_reader(javascript, js_options, 'program'),
     style: css_options.disabled ? undefined : create_reader(css, css_options, 'css.program')

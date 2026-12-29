@@ -268,6 +268,147 @@ describe('html layout', function() {
     });
   });
 
+  describe('Smarty', () => {
+    // Makes a page Smarty.
+    const mark = '{if $z}y{/if}\n';
+
+    it('has sections that indent what is in them', () => {
+      check('<ul>{foreach $a as $b}{if $b}<li>{$b|escape:"html"}</li>{elseif $c}<li>c</li>{else}<li>{* none *}</li>{/if}{/foreach}</ul>',
+        '<ul>\n    {foreach $a as $b}{if $b}\n        <li>{$b|escape:"html"}</li>\n    {elseif $c}\n        <li>c</li>\n    {else}\n        <li>{* none *}</li>\n    {/if}{/foreach}\n</ul>');
+      check('{my_block a="}"}\n{include file="b.tpl"}\n{/my_block}', '{my_block a="}"}\n    {include file="b.tpl"}\n{/my_block}');
+      check('<p>item{if $a}s{/if}, {$b} {ldelim}c{rdelim}</p>', '<p>item{if $a}s{/if}, {$b} {ldelim}c{rdelim}</p>');
+    });
+
+    it('can have sections for the edges of elements', () => {
+      check('{if $a}<div class="b">{else}<div>{/if}<p>c</p></div>', '{if $a}<div class="b">{else}<div>{/if}\n    <p>c</p>\n</div>');
+      check('{if $a}<a href="{$b}">{/if}\nc\n{if $a}</a>{/if}', '{if $a}<a href="{$b}">{/if}\n    c\n{if $a}</a>{/if}');
+    });
+
+    it('is on in attributes', () => {
+      check(`${mark}<div {if $a}class="b"{/if} title="{$c|default:"a > b"}"   id="d">e</div>`, `${mark}<div {if $a}class="b" {/if} title="{$c|default:"a > b"}" id="d">e</div>`);
+      check(`${mark}<b title="{$a }"  id="c">d</b><i>{$b}</i>`, `${mark}<b title="{$a }" id="c">d</b><i>{$b}</i>`);
+      check(`${mark}<b {if $a }title{/if }  id={$a.b }   class=c>d</b>`, `${mark}<b {if $a }title{/if } id={$a.b } class=c>d</b>`);
+      check(`${mark}<b title='{$a }'  id="c">d</b>`, `${mark}<b title='{$a }' id="c">d</b>`);
+      check(`${mark}<b title="{literal}{/literal}{a:1 }"  id="c">d</b><i>{$b}</i>`, `${mark}<b title="{literal}{/literal}{a:1 }" id="c">d</b><i>{$b}</i>`);
+      check(`${mark}<{$a }><p>b</p></{$a }>`, `${mark}<{$a }>\n    <p>b</p>\n</{$a }>`);
+      check(`${mark}<{$a}><p>b</p></{$a}>`, `${mark}<{$a}>\n    <p>b</p>\n</{$a}>`);
+      check(`${mark}<{$a}  id="b">c</{$a}>`, `${mark}<{$a} id="b">c</{$a}>`);
+    });
+
+    it('has text level with {literal} and {strip}', () => {
+      check('{strip}<p>a</p>{if $b}<p>c</p>{/if}{/strip}', '{strip}\n<p>a</p>\n{if $b}\n    <p>c</p>\n{/if}{/strip}');
+      check('<div>\n{literal}\n<p>a</p>\n{/literal}\n</div>', '<div>\n    {literal}\n    <p>a</p>\n    {/literal}\n</div>');
+      check('{if $a} {strip}<p>b</p>{/strip} {/if}', '{if $a}\n    {strip}\n    <p>b</p>\n    {/strip}\n{/if}');
+      check('{strip}<p>a</p><div>{/strip} {strip}</div>{/strip}', '{strip}\n<p>a</p>\n<div>\n{/strip}\n{strip}</div>{/strip}');
+      check('<p>a{literal}{{/literal}b</p>', '<p>a{literal}{{/literal}b</p>');
+      check('{strip}<div>{/strip}<p>a</p>{strip}</div>{/strip}', '{strip}<div>{/strip}\n    <p>a</p>\n{strip}</div>{/strip}');
+      check('{strip}\n<p>b</p>\n<div>\n{/strip}\n<p>a</p>\n{strip}\n</div>\n{/strip}', '{strip}\n<p>b</p>\n<div>\n{/strip}\n    <p>a</p>\n{strip}\n</div>\n{/strip}');
+    });
+
+    it('is off in {literal}', () => {
+      check('{literal}\n{if $a}\n<p>{b  c}</p>\n{/if}\n{/literal}', '{literal}\n{if $a}\n<p>{b c}</p>\n{/if}\n{/literal}');
+    });
+
+    it('has scripts and styles with no tags in them', () => {
+      check('{literal}<script>if(a){b({c:1});}</script><style>a{b:c}</style>{/literal}',
+        '{literal}\n<script>\n    if (a) {\n        b({\n            c: 1\n        });\n    }\n</script>\n<style>\n    a {\n        b: c\n    }\n</style>\n{/literal}');
+      check(`${mark}<script>a( {});</script>`, `${mark}<script>\n    a({});\n</script>`);
+      check(`${mark}<script>{ a(); }<% if b %>\nc();\n<% end %></script>`, `${mark}<script>\n    {\n        a();\n    }\n    <% if b %>\n        c();\n    <% end %>\n</script>`);
+    });
+
+    it('keeps the source of scripts and styles with tags in them', () => {
+      for (const text of [
+          '<script>a( {$b|json_encode});</script>',
+          '<script>{literal}a( {});{/literal}</script>',
+          '<script>\n  a( ); {* b *}\n  </script>',
+          '<style>a{b:{$c}}</style>',
+          '<script>\n{if $a}\n  b();{/if}</script>'
+        ]) {
+        check(mark + text, mark + text);
+      }
+    });
+
+    it('can end {literal} in a script', () => {
+      check('{literal}<script>a = "{/literal}{$b}{literal}";</script>\n{if $c}\n{/literal}\n{if $c}\n<p>d</p>\n{/if}',
+        '{literal}\n<script>a = "{/literal}{$b}{literal}";</script>\n{if $c}\n{/literal}\n{if $c}\n    <p>d</p>\n{/if}');
+    });
+
+    it('keeps {php}, which is not HTML', () => {
+      check('<div>{php}\n if ($a) {\n  echo "<p>";\n }{/php}</div>', '<div>{php}\n if ($a) {\n  echo "<p>";\n }{/php}</div>');
+    });
+
+    it('turns Django and Handlebars off, but not ERB and PHP', () => {
+      check(`${mark}{{ a  b }} {% if c %}\nd\n{% endif %}`, `${mark}{{ a  b }} {% if c %}\nd\n{% endif %}`);
+      check(`${mark}<?php if ($a) { ?><p>b</p><?php } ?><% if c %><p>d</p><% end %>`, `${mark}<?php if ($a) { ?>\n    <p>b</p>\n<?php } ?><% if c %>\n    <p>d</p>\n<% end %>`);
+    });
+
+    it('needs a whole section, unless the options name it', () => {
+      const source = '{if $a  eq "b"}\n<p>c</p>';
+      check(source, '{if $a eq "b"}\n<p>c</p>');
+      check(source, '{if $a eq "b"}\n<p>c</p>', { templating: 'auto' });
+      check(source, source, { templating: ['smarty'] });
+      check(source, source, { html: { templating: 'smarty, erb' } });
+      check('{if $a}\n<p>b</p>\n{/if}', '{if $a}\n<p>b</p>\n{/if}', { templating: ['php'] });
+    });
+
+    it('is off if the options name it with Django or Handlebars', () => {
+      check('{if $a}\n<p>b</p>\n{/if}{% if c %}<p>d</p>{% endif %}', '{if $a}\n<p>b</p>\n{/if}{% if c %}\n    <p>d</p>\n{% endif %}', { templating: ['smarty', 'django'] });
+      check('{if $a}\n<p>b</p>\n{/if}{{#if c}}<p>d</p>{{/if}}', '{if $a}\n<p>b</p>\n{/if}{{#if c}}\n    <p>d</p>\n{{/if}}', { templating: ['smarty', 'handlebars'] });
+    });
+
+    it('is not damaged if it has other delimiters', () => {
+      for (const source of ['<div>\n    <{if $a}>b<{/if}>c <{* e *}>\n</div>', '<b <{if $a}> class="b<{$c}>" id=<{d}> <{/if}>>e</b>', '<p>{{if $a}}b{{/if}}</p>', '<p>[{if $a}]b[{/if}]</p>', '<p>{ if $a }b{ /if }</p>']) {
+        check(source, source);
+        check(source, source, { templating: ['smarty'] });
+      }
+      check('<div><{$a}> b</div>', '<div><{$a}> b</div>');
+    });
+  });
+
+  describe('Angular', () => {
+    it('has blocks that indent what is in them', () => {
+      check('<ul>@for (a of b; track a.id) {<li>{{ a.c }}</li>} @empty {<li>none</li>}</ul>',
+        '<ul>\n    @for (a of b; track a.id) {\n        <li>{{ a.c }}</li>\n    } @empty {\n        <li>none</li>\n    }\n</ul>');
+      check('@switch (a) {\n@case (1) {\n<p>b</p>\n}\n@default {\n<p>c</p>\n}\n}',
+        '@switch (a) {\n    @case (1) {\n        <p>b</p>\n    }\n    @default {\n        <p>c</p>\n    }\n}');
+      check('@if (a) {\n<p>b</p>\nc}', '@if (a) {\n    <p>b</p>\n    c}');
+      check('<p>a@if (b) {c} @else if (d) {e}.</p>', '<p>a@if (b) {c} @else if (d) {e}.</p>');
+    });
+
+    it('keeps the lines between a block and the next', () => {
+      check('@if (a) {\n<p>b</p>\n}\n<!-- c -->\n@else {\n<p>d</p>\n}\n<p>e</p>', '@if (a) {\n    <p>b</p>\n}\n    <!-- c -->\n@else {\n    <p>d</p>\n}\n<p>e</p>');
+    });
+
+    it('has values, messages and @let as one token', () => {
+      check('@if (a) {\n@let b = { c: 1,  d: "  " };\n{{ {e: {f:  "}}"} } }}\n{g, plural,  =1 {one}\n other {{{ g }}}}\n}',
+        '@if (a) {\n    @let b = { c: 1,  d: "  " };\n    {{ {e: {f:  "}}"} } }}\n    {g, plural,  =1 {one}\n other {{{ g }}}}\n}');
+    });
+
+    it('has text with an @ or a brace', () => {
+      check('@if (a) {<p>b@c.d {e @ f  {</p>}  }', '@if (a) {\n    <p>b@c.d {e @ f {</p>\n}\n}');
+    });
+
+    it('needs a whole block, unless the options name it', () => {
+      check('@if (a  && b) {\n<p>c</p>', '@if (a && b) {\n<p>c</p>');
+      check('@if (a  && b) {\n<p>c</p>', '@if (a  && b) {\n<p>c</p>', { templating: ['angular'] });
+      check('a }  @else {', 'a } @else {', { templating: ['angular'] });
+      check('@if (a) {\n<p>c</p>\n}', '@if (a) {\n<p>c</p>\n}', { templating: ['php'] });
+      check('@model A\n@if (a) {\n<p>c</p>\n}', '@model A\n@if (a) {\n<p>c</p>\n}');
+    });
+
+    it('can be with other languages', () => {
+      check('@if (a) {<% if b %><p>c</p><% end %>}', '@if (a) {<% if b %>\n    <p>c</p>\n<% end %>}');
+      check('@if (a) {\n{{#if b}}\n<p>c</p>\n{{else}}\n{{ d }}\n{{/if}}\n}', '@if (a) {\n    {{#if b}}\n        <p>c</p>\n    {{else}}\n        {{ d }}\n    {{/if}}\n}');
+      check('{if $a}@if (b) {<p>c</p>}{/if}', '{if $a}@if (b) {\n    <p>c</p>\n}{/if}', { templating: ['angular', 'smarty'] });
+    });
+
+    it('is off in scripts and styles', () => {
+      check('@if (a) {b}<script>/* @if (c) { */ d( );</script>', '@if (a) {b}\n<script>\n    /* @if (c) { */ d();\n</script>');
+      check('<script>a( );</script>', '<script>\n    a();\n</script>', { templating: ['angular'] });
+      check('<style>a{b:c}</style>', '<style>\n    a {\n        b: c\n    }\n</style>', { templating: ['angular'] });
+    });
+  });
+
   describe('optional wrappers', () => {
     const languages = {
       django: ['{% if a %}', '{% endif %}'],
