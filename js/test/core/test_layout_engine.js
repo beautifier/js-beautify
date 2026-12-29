@@ -205,6 +205,19 @@ describe('layout engine', function() {
     });
   });
 
+  it('keeps characters that JavaScript does not know, beside the code that they were beside', () => {
+    for (const odd of ['\f', '\v', '\0', '\u200b', '\\']) {
+      check_twice(`a;${odd}\nb`, `a;${odd}\nb`);
+      check_twice(`a;\n${odd}\nb;${odd}${odd}`, `a;\n${odd}\nb;${odd}${odd}`);
+      check_twice(`if (a) {${odd}\n  b${odd};\n}`, `if (a) {${odd}\n    b${odd};\n}`);
+      check_twice(`a${odd} = [${odd}\n1, 2]`, `a${odd} = [${odd}\n    1, 2\n]`);
+      check_twice(`a; // b${odd} \nc`, `a; // b${odd}\nc`);
+      check_twice(`/*\n * b${odd} \n */`, `/*\n * b${odd}\n */`);
+      check_twice(`f(a, ${odd}  b)`, `f(a, ${odd} b)`);
+      check_twice('`${a' + odd + ' }`', '`${a' + odd + ' }`');
+    }
+  });
+
   it('has no space after the "*" of a generator with a computed name', () => {
     check('class A { *[b]() {} }', 'class A {\n    *[b]() {}\n}');
     check('x = { *[b]() {} }', 'x = {\n    *[b]() {}\n}');

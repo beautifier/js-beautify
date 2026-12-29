@@ -511,7 +511,7 @@
       {
         "options": {},
         "input": "a᠎=᠎b;",
-        "output": "a ᠎ = ᠎ b;"
+        "output": "a᠎ =᠎ b;"
       },
       {
         "options": {

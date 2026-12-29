@@ -86,6 +86,14 @@ function comments_of(token) {
   return comments;
 }
 
+// How many of the comments are text that JavaScript does not know, such as a form feed, and
+// touch the token before them. Unlike a comment, such text has no space added before it.
+function count_touching(comments) {
+  const next = comments.findIndex(({ type, text, newlines, whitespace_before }) =>
+    type !== TOKEN.UNKNOWN || newlines || whitespace_before || text.endsWith('\n'));
+  return next < 0 ? comments.length : next;
+}
+
 function to_stream(comments) {
   if (!comments.length) {
     return null;
@@ -106,6 +114,11 @@ function follows_newline(token) {
   return is_on_new_line(token) || comments_of(token).some(comment => comment.text.includes('\n'));
 }
 
+// Not `trimEnd`, which also removes characters such as form feeds.
+function trim_end(text) {
+  return text.replace(/(?<![ \t\r\n])[ \t\r\n]+$/, '');
+}
+
 // The text of a comment without the indentation that its lines share, or
 // undefined if they do not line up. That indentation is not known, and left out, for a
 // comment that comes after code.
@@ -115,10 +128,10 @@ function aligned_text(text, indent) {
   }
   const [first, ...rest] = text.split('\n');
   if (rest.every(line => line.trim().startsWith('*'))) {
-    return [first, ...rest.map(line => ' ' + line.trim())].join('\n').trimEnd();
+    return [first, ...rest.map(line => ' ' + trim_end(line.trimStart()))].join('\n');
   }
   if (indent !== undefined && rest.every(line => !line || line.startsWith(indent))) {
-    return [first, ...rest.map(line => line.slice(indent.length))].join('\n').trimEnd();
+    return [first, ...rest.map(line => line.slice(indent.length))].join('\n');
   }
   return undefined;
 }
@@ -136,7 +149,7 @@ function own_text(token) {
 
 function convert_comment(comment, swallowed, keep_indent, is_first) {
   const is_ignored = comment.directives && comment.directives.ignore === 'start';
-  const text = is_ignored ? own_text(comment) : comment.text.trimEnd();
+  const text = is_ignored ? own_text(comment) : trim_end(comment.text);
   const newlines = comment.newlines + swallowed;
   const indent = newlines || is_first ? comment.whitespace_before : undefined;
   const aligned = is_ignored || keep_indent ? undefined : aligned_text(text, indent);
@@ -243,7 +256,9 @@ function merge_preserved(tokens) {
 
 module.exports = {
   comments_as_tokens,
+  comments_of,
   convert_comments,
+  count_touching,
   end_of_template,
   follows_newline,
   is_closer,
@@ -258,5 +273,6 @@ module.exports = {
   printed_text,
   source_indent,
   source_text_of,
-  starts_labelled
+  starts_labelled,
+  to_stream
 };

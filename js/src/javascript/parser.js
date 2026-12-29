@@ -17,7 +17,9 @@ const { Expression } = require('./parser_expression');
 const { place_tags } = require('./parser_tags');
 const {
   comments_as_tokens,
+  comments_of,
   convert_comments,
+  count_touching,
   end_of_template,
   follows_newline,
   is_closer,
@@ -29,7 +31,8 @@ const {
   print_as_is,
   printed_text,
   source_indent,
-  starts_labelled
+  starts_labelled,
+  to_stream
 } = require('./parser_nodes');
 
 const unspaced = new Set([TOKEN.SEMICOLON, TOKEN.EOF]); // even after a tag
@@ -166,7 +169,21 @@ class Parser {
     if (this.position === 1 && comments) {
       separate_shebang(comments, node);
     }
+    node.text += this.take_touching_text();
     return node;
+  }
+
+  // Such as a form feed just after the last token.
+  take_touching_text() {
+    if (!this.current || !this.current.comments_before) {
+      return '';
+    }
+    const comments = comments_of(this.current);
+    const touching = comments.splice(0, count_touching(comments));
+    if (touching.length) {
+      this.replace_comments(to_stream(comments));
+    }
+    return touching.map(({ text }) => text).join('');
   }
 
   // Reads a tag on its own, a section, or with `read` what else the block has there. Also
@@ -403,11 +420,11 @@ class Parser {
     }
   }
 
-  // Goes on with a copy of the token that has no comments before it, but that many more
+  // Goes on with a copy of the token that has those comments before it, and that many more
   // newlines.
-  drop_comments(newlines = 0) {
+  replace_comments(comments, newlines = 0) {
     this.current = Object.assign(new Token(), this.current);
-    this.current.comments_before = null;
+    this.current.comments_before = comments;
     this.current.newlines += newlines;
   }
 
@@ -422,7 +439,7 @@ class Parser {
         token.wrapBefore = 'require';
       });
       children.push(...tokens);
-      this.drop_comments(swallowed);
+      this.replace_comments(null, swallowed);
     }
   }
 
@@ -784,7 +801,7 @@ class Parser {
       children.push(this.take());
     } else if (!was_in_template) { // never closed, so it has everything that is left
       children.push(make_source_token(this.current));
-      this.drop_comments();
+      this.replace_comments(null);
     }
     this.in_template = was_in_template;
     if (!this.in_template) {
