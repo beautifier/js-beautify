@@ -78,7 +78,7 @@ function Options(options) {
   this.operator_position = this._get_selection('operator_position', validPositionValues);
 
   // Only the layout engine has this one.
-  this.align_values = this._get_selection_list('align_columns', ['none', 'values']).indexOf('values') !== -1;
+  this.align_columns = this._get_selection('align_columns', ['none', 'values']);
 
   // For testing of beautify preserve:start directive
   this.test_output_raw = this._get_boolean('test_output_raw');

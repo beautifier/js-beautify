@@ -651,7 +651,15 @@ describe('layout engine', function() {
     });
 
     it('rejects other values', () => {
-      assert.throws(() => js('a', { layout_engine: true, align_columns: 'all' }), /align_columns/);
+      for (const value of ['all', 'none,values', '']) {
+        assert.throws(() => js('a', { layout_engine: true, align_columns: value }), /align_columns/);
+      }
+    });
+
+    it('is in the default options as a user can pass it', () => {
+      const defaults = js.defaultOptions();
+      assert.strictEqual(defaults.align_columns, 'none');
+      assert.ok(!('align_values' in defaults));
     });
   });
 

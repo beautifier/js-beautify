@@ -111,7 +111,7 @@ function create_brace_styles(options) {
     countsAsWrap: { before: false }
   };
   // On one line or not, each object has its own column.
-  const columns = options.align_values ? { value: { maxPadding: max_padding } } : {};
+  const columns = options.align_columns === 'values' ? { value: { maxPadding: max_padding } } : {};
   const inline = {
     wrap: { afterOpen: 'ifNothingElse' },
     wrapFollows: { afterOpen: 'branch', between: 'branch', beforeClose: 'branch' },
@@ -157,7 +157,7 @@ function create_statement_styles(options, separators) {
     case: lines,
     caseWithBlock: { ...lines, indent: 0 },
     caseLabel: code,
-    property: options.align_values ? { separators: { ...separators, colon: { alignTo: { after: 'value' } } } } : code,
+    property: options.align_columns === 'values' ? { separators: { ...separators, colon: { alignTo: { after: 'value' } } } } : code,
     item: { ...code, indentMode: 'merged', wrappedBubbles: true },
     bodyStatement: { ...code, indentMode: 'merged' },
     clause: { wrap: { between: 'ifTooLong' }, preserveNewlines: { between: preserve } },
