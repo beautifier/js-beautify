@@ -148,6 +148,8 @@ test('ERB and PHP tags are like the others', () => {
     'a {\n    color: <?= $c ?>;\n    <?php if ($a): ?>\n        b: <%= d %>px;\n    <?php else: ?>\n        b: #<?php echo $e; ?>;\n    <?php endif; ?>\n}', code);
   check('<% a.each do |b| %>\n.c-<%= b %>{d:url(<%= e("f)") %>);g:"<?= h("i") ?>"}\n<% end %>', '<% a.each do |b| %>\n    .c-<%= b %> {\n        d: url(<%= e("f)") %>);\n        g: "<?= h("i") ?>"\n    }\n<% end %>', code);
   check('<?php foreach ($a as $b): ?>c:d;<?php if ($b): ?>e:f;<?php endif; endforeach; ?>g:h', '<?php foreach ($a as $b): ?>\n    c: d;\n    <?php if ($b): ?>\n        e: f;\n<?php endif; endforeach; ?>\ng: h', code);
+  // The last tag ends the inner section, and continues one that has no end.
+  check('a{<?php if ($a): ?>b:c;<?php if ($d): ?>e:f;<?php endif; else: ?>g:h}', 'a {\n    <?php if ($a): ?>b: c;\n    <?php if ($d): ?>\n        e: f;\n    <?php endif; else: ?>\n    g: h\n}', code);
   check('<?php /* a */ ?>\nb{c:d}\n<?php include "e.css"; ?>\n<?xml ?>{}', format('<?php /* a */ ?>\nb{c:d}\n<?php include "e.css"; ?>\n<?xml ?>{}', code), code);
   check('a{b:c <% if d %>!important<% end %>}\n<?php } ?>', 'a {\n    b: c <% if d %>!important<% end %>\n}\n<?php } ?>', code);
 });

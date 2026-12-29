@@ -7,7 +7,7 @@
 'use strict';
 
 const { make_block } = require('../layout/nodes');
-const { is_tag_of } = require('../layout/sections');
+const { is_tag_of, own_closer } = require('../layout/sections');
 
 // These get no space on either side.
 const attribute_operators = new Set(['=', '~=', '|=', '^=', '$=', '*=']);
@@ -24,7 +24,6 @@ const bracket_depths = { '[': 1, ']': -1 };
 const ends_brackets = new Set(['{', '}', ';']); // even if they are open
 
 const last_of = list => list[list.length - 1];
-const is_middle = ({ tag }) => tag.kind === 'middle';
 
 function set_newline(piece) {
   piece.newlinesBefore = piece.newlinesBefore || 1;
@@ -246,7 +245,7 @@ class Parser {
     const opener = this.current.tag;
     const is_own = () => this.at_section_end() && is_tag_of(opener, this.current.tag); // and not of a section around it
     const children = [this.take({ role: 'open' }), ...this.statements()];
-    while (is_own() && is_middle(this.current)) {
+    while (is_own() && this.current.tag !== own_closer(opener)) {
       children.push(this.take({ role: 'separator', kind: 'section.middle' }), ...this.statements());
     }
     if (is_own()) {
