@@ -2,6 +2,7 @@
 'use strict';
 
 const assert = require('assert');
+const vm = require('vm');
 const { beautify } = require('../../src/javascript/layout_beautifier');
 
 // Handlebars and Django tags in JavaScript, in the layout engine only.
@@ -15,6 +16,8 @@ describe('templating tags in JavaScript', function() {
     assert.strictEqual(beautify(expected, options), expected);
   };
   const stays = (source, options) => check(source, source, options);
+  // Fails if it takes too long, rather than never ending.
+  const in_time = run => vm.runInNewContext('run()', { run }, { timeout: 5000 });
 
   describe('sections around statements', () => {
     it('indent them', () => {
@@ -301,6 +304,14 @@ describe('templating tags in JavaScript', function() {
         '<?php if ($a): ?>\n    <?php foreach ($b as $c): ?>\n        d()\n<?php endforeach; else: ?>\n    /e( f/.g()\n<?php endif; ?>\nh()');
       same('x = <?php if ($a): ?><?php foreach ($b as $c): ?>1 + <?php endforeach; ?>2<?php endif; ?>;');
       same('x = <?php if ($a): ?>[<?php if ($b): ?>1, <?php endif; endif; ?>2];');
+    });
+
+    it('can end at a tag that continues a section with no end', () => {
+      const formats_in_time = (source, expected) => in_time(() => formats(source, expected));
+      formats_in_time('x = {\n<?php if ($a): ?>\nb: 1,\n<?php if ($c): ?>\nd: 2,\n<?php endif; else: ?>\ne: 3\n}',
+        'x = {\n    <?php if ($a): ?>\n    b: 1,\n    <?php if ($c): ?>\n        d: 2,\n    <?php endif; else: ?>\n    e: 3\n}');
+      formats_in_time('f(<% if a %>b, <% if c %>d, <% end; else %>e);', 'f(<% if a %>b, <% if c %>d, <% end; else %>e);');
+      formats_in_time('<?php foreach ($a as $b) { ?>\nc();\n<?php if ($b) { ?>\nd();\n<?php } } else { ?>\ne();', '<?php foreach ($a as $b) { ?>\nc();\n<?php if ($b) { ?>\n    d();\n<?php } } else { ?>\ne();');
     });
 
     it('leave `{{` as code', () => {

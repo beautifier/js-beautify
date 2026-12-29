@@ -11,7 +11,7 @@
 const { Token } = require('../core/token');
 const { run_nested } = require('../layout/nesting');
 const { make_block, make_token, space_word } = require('../layout/nodes');
-const { is_tag_of } = require('../layout/sections');
+const { is_tag_of, own_closer } = require('../layout/sections');
 const { TOKEN } = require('./tokenizer');
 const { Expression } = require('./parser_expression');
 const { place_tags } = require('./parser_tags');
@@ -222,7 +222,7 @@ class Parser {
         this.add(children, yield this.member(children, kind, read));
       } else if (!is_tag_of(opener, this.current.tag)) { // it goes with a section around this one
         break;
-      } else if (this.current.tag.kind === 'middle') {
+      } else if (this.current.tag !== own_closer(opener)) {
         children.push(this.take_tag('separator', 'section.middle'));
       } else {
         children.push(this.take_tag('close'));
