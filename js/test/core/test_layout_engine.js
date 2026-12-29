@@ -166,6 +166,33 @@ describe('layout engine', function() {
     check_twice('class A {\n    async\n    * b() {}\n}', 'class A {\n    async\n    * b() {}\n}');
   });
 
+  // With a newline there, `async` would be a field, and the method a plain generator.
+  it('keeps "async" and the "*" of a method on one line', () => {
+    const methods = ['async *bbbbbbbbbbbbbbbbbb', 'static async *b', 'async *#b', 'async *[b]', 'async *"b"', 'async *\nb', 'async /* c */ *b', 'async {{! c }} *b'];
+    for (const operator_position of ['before-newline', 'after-newline', 'preserve-newline']) {
+      for (const wrap_line_length of [0, 1, 20]) {
+        const options = { operator_position, wrap_line_length, templating: ['handlebars'] };
+        for (const method of methods) {
+          for (const start of ['class A {', 'export default {']) {
+            const output = js(`${start} ${method}() {} }`, { layout_engine: true, ...options });
+            assert.match(output, /async (\/\* c \*\/ |{{! c }} )?\*/);
+            check(output, output, options);
+          }
+        }
+      }
+    }
+    const after = { operator_position: 'after-newline', wrap_line_length: 20 };
+    check_twice('class A {\n    async *bbbbbbbbbbbbbbbb() {}\n}', 'class A {\n    async * bbbbbbbbbbbbbbbb() {}\n}', after);
+    check_twice('xxxxxxxx = async * bbbbbbbbbb', 'xxxxxxxx =\n    async * bbbbbbbbbb', after);
+  });
+
+  it('keeps a newline between "async" and "*", with a tag there too', () => {
+    const options = { operator_position: 'after-newline', templating: ['handlebars'] };
+    check_twice('class A {\nasync\n*b() {}\n}', 'class A {\n    async\n    * b() {}\n}', options);
+    check_twice('class A {\nasync\n{{! c }} *b() {}\n}', 'class A {\n    async\n        {{! c }} * b() {}\n}', options);
+    check_twice('class A {\nasync {{! c }}\n*b() {}\n}', 'class A {\n    async {{! c }}\n    * b() {}\n}', options);
+  });
+
   it('tells apart the uses of ":" and "{"', () => {
     check('switch (a) { case b ? c : d: e }', 'switch (a) {\n    case b ? c : d:\n        e\n}');
     check('{ a: for (;;) b }', '{\n    a: for (;;) b\n}');

@@ -260,16 +260,16 @@ class Expression {
   }
 
   // A tag that is part of the expression. Its spaces stay as they were.
-  add_section_tag({ tag }) {
+  add_section_tag(token) {
     const starts_value = !this.parser.follows_tag() && !!this.previous && this.previous.type === TOKEN.EQUALS;
     const node = this.parser.take_tag('separator', 'tag');
     if (starts_value) {
       node.spaceBefore = 'prefer';
     }
-    node.wrapBefore = this.wrap_before();
+    node.wrapBefore = this.after_restricted && is_on_new_line(token) ? 'require' : this.wrap_before();
     this.nodes.push(node);
     this.glued = false;
-    this.follow_section(tag);
+    this.follow_section(token.tag);
   }
 
   // The code after a tag follows what is before it, but each branch follows what is
@@ -398,8 +398,10 @@ class Expression {
     } else if (text === '=>') {
       kind = 'arrow';
     }
+    // On a new line after `async`, a `*` would start another member or statement.
+    const wrap_before = text === '*' ? this.wrap_before() : undefined;
     // After a tag, it stays on its line whatever `operator_position` says.
-    this.push(this.parser.take(true, undefined, 'separator', starts_branch ? 'tag' : kind), false);
+    this.push(this.parser.take(true, wrap_before, 'separator', starts_branch ? 'tag' : kind), false);
   }
 
   braces() {
