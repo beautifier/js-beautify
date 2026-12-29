@@ -266,7 +266,8 @@ Only the HTML trial has Angular. `js/src/core/angular_blocks.js` reads its tags,
 - A `}` ends the block. With no block open, it is text.
 - `} @else {` on one line is one middle tag. `@else if`, `@empty`, `@placeholder`, `@loading`
   and `@error` work the same way. If there are lines or comments between the `}` and the
-  `@else {`, those are two middle tags.
+  `@else {`, those are two middle tags. A comment there is in neither block, so it lines up
+  with them.
 - `@let a = b;`, `{{ a }}` and messages such as `{count, plural, =1 {one} other {many}}` are
   one token each.
 - Any other `@` is text, as in an e-mail address.

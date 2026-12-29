@@ -35,8 +35,8 @@ function create_tag_style(options) {
   };
 }
 
-// Sections of templating tags. A middle tag, such as `{{else}}`, lines up with the
-// tags around the section.
+// Sections of templating tags. A middle tag, such as `{{else}}`, and a comment
+// between two branches line up with the tags around the section.
 function create_section_style(preserve, around_middle) {
   return {
     wrap: { between: 'ifTooLong' },

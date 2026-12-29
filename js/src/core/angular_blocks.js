@@ -60,7 +60,7 @@ function read_end(input) {
   if (next) {
     return { text: `}${next[0]}`, steps: [continuing_step(next[1])] };
   }
-  return { text: '}', steps: [input.test(goes_on) ? 'middle' : 'close'] };
+  return { text: '}', steps: [input.test(goes_on) ? 'gap' : 'close'] };
 }
 
 function read_start(input) {

@@ -56,7 +56,7 @@ describe('angular blocks', () => {
   it('continue one that goes on after a line or a comment', () => {
     const steps = text => read(text, true);
     ['}\n@else {', '}\n<!-- a --> <!-- b -->\n@else if (a) {', '}<!-- a -->@empty {'].forEach(text => {
-      assert.deepStrictEqual(steps(text), { text: '}', steps: ['middle'] });
+      assert.deepStrictEqual(steps(text), { text: '}', steps: ['gap'] });
     });
     ['}\n@if (a) {', '} a @else {', '}\n@else a', '}<!-- @else {'].forEach(text => {
       assert.deepStrictEqual(steps(text), { text: '}', steps: ['close'] });

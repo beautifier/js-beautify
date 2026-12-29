@@ -489,7 +489,28 @@ describe('html layout', function() {
     });
 
     it('keeps the lines between a block and the next', () => {
-      check('@if (a) {\n<p>b</p>\n}\n<!-- c -->\n@else {\n<p>d</p>\n}\n<p>e</p>', '@if (a) {\n    <p>b</p>\n}\n    <!-- c -->\n@else {\n    <p>d</p>\n}\n<p>e</p>');
+      check('@if (a) {\n<p>b</p>\n}\n\n@else {\n<p>d</p>\n}\n<p>e</p>', '@if (a) {\n    <p>b</p>\n}\n\n@else {\n    <p>d</p>\n}\n<p>e</p>');
+    });
+
+    it('lines up a comment between two blocks with them', () => {
+      for (const [start, next] of [
+          ['@if (a) {', '@else {'],
+          ['@if (a) {', '@else if (b) {'],
+          ['@for (a of b; track a) {', '@empty {'],
+          ['@defer {', '@placeholder {']
+        ]) {
+        const middle = `}\n\n<!-- c -->\n<!-- d -->\n${next}`;
+        check(`<div>${start}<p>b</p>${middle}<p>f</p>}</div>`,
+          `<div>\n${start}\n    <p>b</p>\n${middle}\n    <p>f</p>\n}\n`.replace(/\n(?=.)/g, '\n    ') + '</div>');
+      }
+      check('@switch (a) {\n@case (1) {<p>b</p>}\n<!-- c -->\n@default {<p>d</p>}\n}',
+        '@switch (a) {\n    @case (1) {\n        <p>b</p>\n    }\n    <!-- c -->\n    @default {\n        <p>d</p>\n    }\n}');
+      check('<p>a @if (b) {c}\n<!-- d -->\n@else {e}</p>', '<p>\n    a @if (b) {c}\n    <!-- d -->\n    @else {e}\n</p>');
+      check('<p>a @if (b) {c} <!-- d --> @else {e}</p>', '<p>a @if (b) {c} <!-- d --> @else {e}</p>');
+    });
+
+    it('indents a comment in a block', () => {
+      check('@if (a) {\n<p>b</p>\n<!-- c -->\n} @else {\n<!-- d -->\n<p>e</p>\n}', '@if (a) {\n    <p>b</p>\n    <!-- c -->\n} @else {\n    <!-- d -->\n    <p>e</p>\n}');
     });
 
     it('has values, messages and @let as one token', () => {
