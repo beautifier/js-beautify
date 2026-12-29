@@ -2243,6 +2243,31 @@ exports.test_data = {
         '<p>.',
         '<p>.</p>'
       ]
+    }, {
+      comment: 'P element optional closing tag before dialog, hgroup and search - HTML standard',
+      input: '<div><p>a<dialog>b</dialog></div>',
+      output: [
+        '<div>',
+        '    <p>a',
+        '    <dialog>b</dialog>',
+        '</div>'
+      ]
+    }, {
+      input: '<div><p>a<hgroup>b</hgroup></div>',
+      output: [
+        '<div>',
+        '    <p>a',
+        '    <hgroup>b</hgroup>',
+        '</div>'
+      ]
+    }, {
+      input: '<div><p>a<search>b</search></div>',
+      output: [
+        '<div>',
+        '    <p>a',
+        '    <search>b</search>',
+        '</div>'
+      ]
     }]
   }, {
     name: "Unformatted tags",
