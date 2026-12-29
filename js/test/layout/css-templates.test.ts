@@ -30,6 +30,10 @@ test('strings and urls can hold tags with quotes and brackets', () => {
   check('a{b:"{{ c }}\nd:e}', format('a{b:"{{ c }}\nd:e}'));
 });
 
+test('a string ends with its line, even in a tag', () => {
+  check('a{b:"{% c\n%} d;e:f}', 'a {\n    b: "{% c\n        %\n}\n\nd;\ne: f\n}');
+});
+
 test('plain CSS comes out as with templating off', () => {
   const end = '\n/* {{ a }} {# b #} {% c %} <% d %> <? e ?> */\n{{ a }}{# b #}{% c %}<% d %><? e ?>'; // so that each tag has an end
   for (const source of [

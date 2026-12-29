@@ -22,7 +22,7 @@ function content(depth) {
 const rest = `${content(4)}\\}`;
 const comment = /\{\*[^]*?(?:\*\}|$)/y;
 const named = new RegExp(`\\{(\\/?)([a-zA-Z_][\\w-]*?)(?=[\\s}|]|->)${rest}`, 'y');
-const value_start = /[$#(!\-\/+@{\\"']|\d+\D|[a-zA-Z_][\w\\:]*(?:\(|::\w)/.source;
+const value_start = /[$#(!\-\/+@{\\"']|\d+\D|[a-zA-Z_][\w\\]*(?:\(|::\w)/.source;
 const code_start = /"[^"]*"\s*:|'[^']*'\s*:|-[\w-]+:|#\w+\s*[{(]/.source; // such as `{"a": 1}` and `{#a {`
 const value = new RegExp(`\\{(?=${value_start})(?!${code_start})${rest}`, 'y');
 
@@ -76,4 +76,39 @@ function find_smarty_tags(page) {
   return result;
 }
 
-module.exports = { find_smarty_tags };
+const braces = { ldelim: '{', rdelim: '}' };
+// These are not values for the code around them. Neither is `{$a = 1}`.
+const silent_names = new Set(['append', 'assign', 'config_load', ...flat_names, ...Object.keys(braces)]);
+const assignment = /^\{\$(?:->|[^\s=(|<>!])+\s*=(?!=)/;
+
+// Whether the tag has a partner that it may indent with. An opening one needs one that closes it.
+function is_in_section({ kind, name }, closed_names) {
+  return !flat_names.has(name) && (kind !== 'open' || closed_names.has(name));
+}
+
+function code_tag({ text, tag, is_kept }, closed_names) {
+  if (tag && is_in_section(tag, closed_names)) {
+    return { text, tag, prints: false };
+  }
+  const name = tag && tag.name;
+  const is_silent = is_kept || silent_names.has(name) || text.startsWith('{*') || assignment.test(text);
+  return { text, prints: !is_silent, brace: braces[name], is_flat: flat_names.has(name) };
+}
+
+// The tags in one part of a page, such as a script, for the tokenizer of its language: a map
+// from their positions in it to { text, tag, prints, brace, is_flat }. Only a tag of a section
+// that indents has a `tag`. Any other `prints` a value, stands for a `brace`, is a tag of a
+// section that `is_flat`, or is none of those, such as a comment.
+function tags_in_code(tags, start, end) {
+  const found = [];
+  for (let position = start; position < end; position++) {
+    if (tags.has(position)) {
+      found.push([position - start, tags.get(position)]);
+    }
+  }
+  const closers = found.flatMap(([, { tag }]) => tag && tag.kind === 'close' ? tag.name : []);
+  const closed_names = new Set(closers);
+  return new Map(found.map(([position, tag]) => [position, code_tag(tag, closed_names)]));
+}
+
+module.exports = { find_smarty_tags, tags_in_code };

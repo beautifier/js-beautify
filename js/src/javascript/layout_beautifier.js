@@ -218,11 +218,11 @@ function create_settings(options, first_indent = '') {
 
 const tag_starts = { django: /{[{%#]/, handlebars: /{{/, erb: /<%/, php: /<\?/ };
 
-function create_tokenizer(source_text, options) {
+// `create_reader` is for tags that only the caller can read. See layout_tokenizer.js.
+function create_tokenizer(source_text, options, create_reader) {
   const { templating } = options;
-  const has_tags = templating.some(language => tag_starts[language] && tag_starts[language].test(source_text));
-  const AnyTokenizer = has_tags ? TagTokenizer : Tokenizer;
-  const tokenizer = new AnyTokenizer(source_text, options);
+  const has_tags = create_reader || templating.some(language => tag_starts[language] && tag_starts[language].test(source_text));
+  const tokenizer = has_tags ? new TagTokenizer(source_text, options, create_reader) : new Tokenizer(source_text, options);
   tokenizer.start();
   return tokenizer;
 }
@@ -231,8 +231,8 @@ function has_preserved(source_text) {
   return source_text.includes(' preserve:start ');
 }
 
-function parse_source(source_text, options) {
-  return parse(create_tokenizer(source_text, options), options, has_preserved(source_text));
+function parse_source(source_text, options, create_reader) {
+  return parse(create_tokenizer(source_text, options, create_reader), options, has_preserved(source_text));
 }
 
 // Whether the parser can read the same tokens again. Not if it merged some of them. And a `/`

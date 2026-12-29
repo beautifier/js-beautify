@@ -373,6 +373,10 @@ describe('templating tags in JavaScript', function() {
     });
   });
 
+  it('of Smarty are only names, except in the scripts of a page', () => {
+    check('{if $a}\nb( {$c},"{$d["e"]}");{/if}', '{if $a}\nb({$c}, "{$d["e"]}");\n{/if}', { templating: ['smarty'] });
+  });
+
   it('do not hide where a regular expression can start', () => {
     stays('{% if a %}\n    /b( c/.test(d);\n{% endif %}\nx = {% if a %}1{% else %}/b( c/{% endif %};\ny = a {% if b %} / 2{% endif %} / 3;');
   });

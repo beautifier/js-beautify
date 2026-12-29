@@ -17,7 +17,8 @@ const code_tags = { erb: /<%(?!%)[^]*?%>/, php: /<\?(?!xml\b)[^]*?\?>/ };
 const tags_in_text = { django: [value_in_text, /{%[^]*?%}|{#[^]*?#}/], handlebars: [value_in_text], ...code_tags };
 
 function any_tag(patterns, languages) {
-  return new RegExp(languages.flatMap(language => patterns[language] || []).map(({ source }) => source).join('|'), 'iy');
+  const sources = languages.flatMap(language => patterns[language] || []).map(({ source }) => source);
+  return new RegExp(sources.join('|') || '(?!)', 'iy');
 }
 
 const can_precede_string = /[\s([{,:.=+\-!?&|<>*\/%"'`]$/;
@@ -41,18 +42,31 @@ function is_in_string(tag, quote, operators = goes_on) {
 }
 
 // The text of a string and the tags in it, up to where `pattern` stops for something else.
-// `tag` finds one, and is_part(its text) says whether all of that is in the string.
-function read_text(input, pattern, tag, is_part) {
+// `tag` finds one, and is_part(its text) says whether all of that is in the string. A tag
+// that the reader knows from a list is.
+function read_text(reader, pattern, tag, is_part) {
+  const { input } = reader;
   let text = pattern.read();
-  while (input.test(tag_start)) {
-    const [found] = input.match(tag) || [''];
-    const is_tag = found && is_part(found);
-    if (!is_tag && found) {
-      input.back(found.length);
-    }
-    text += (is_tag ? found : input.next()) + pattern.read();
+  while (input.test(reader.text_tag_start)) {
+    const known = reader.read_known();
+    text += (known ? known.text : read_tag_in_text(input, tag, is_part) || input.next()) + pattern.read();
   }
   return text;
 }
 
-module.exports = { any_tag, code_tags, is_in_string, quoted, read_text, tag_start, tags_in_text, value_of };
+function read_tag_in_text(input, tag, is_part) {
+  const [found] = input.match(tag) || [''];
+  const is_tag = found && is_part(found);
+  if (!is_tag && found) {
+    input.back(found.length);
+  }
+  return is_tag ? found : '';
+}
+
+// Whether a tag prints a brace of the code around it. Not right after a `{`: with nothing
+// between them, the two would come out as one tag.
+function is_brace({ brace }, previous_token) {
+  return !!brace && !(brace === '}' && previous_token.text === '{' && !previous_token.source);
+}
+
+module.exports = { any_tag, code_tags, is_brace, is_in_string, quoted, read_text, tag_start, tags_in_text, value_of };

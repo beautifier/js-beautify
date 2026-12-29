@@ -27,6 +27,7 @@ const {
   make_source_token,
   merge_preserved,
   print_as_is,
+  printed_text,
   source_indent,
   starts_labelled
 } = require('./parser_nodes');
@@ -145,7 +146,7 @@ class Parser {
     const keep_indent = keep_array_indentation && this.in_array;
     const { comments, swallowed } = convert_comments(token, keep_indent);
     const node = {
-      text: token.text,
+      text: printed_text(token),
       role,
       kind,
       spaceBefore: space_word(spaced),
@@ -296,8 +297,10 @@ class Parser {
   }
 
   statement_kind() {
-    // A function gets a blank line above it, unless it has a comment there.
-    if (this.at_word('function') && !this.current.comments_before) {
+    // A function gets a blank line above it, unless it has a comment there, or a tag of a
+    // section that does not indent.
+    const before = this.tokens[this.position - 1];
+    if (this.at_word('function') && !this.current.comments_before && !(before && before.is_flat)) {
       return 'functionStatement';
     }
     if (this.current.type === TOKEN.OPERATOR && this.peek(1).text === 'function') {

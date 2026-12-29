@@ -340,7 +340,9 @@ class Parser {
 // `tokens` is what layout_tokenizer.js returns.
 function parse(tokens) {
   separate_comments(tokens);
-  return new Parser(tokens).root();
+  const root = new Parser(tokens).root();
+  tokens.filter(({ source }) => source).forEach(token => { token.text = token.source; });
+  return root;
 }
 
 module.exports.parse = parse;
