@@ -303,9 +303,14 @@ function namedStyles<Name extends string>(settings: BoundarySettings<Name>): Par
   return styles;
 }
 
+// Everywhere in the settings, undefined is the same as leaving the name out.
+function definedIn<Value>(named: Record<string, Value> = {}): [string, Value][] {
+  return Object.entries(named).filter(([, value]) => value !== undefined);
+}
+
 function separatorStylesOf(settings: BlockStyle['separators']): SeparatorStyles {
   const separators: SeparatorStyles = {};
-  for (const [kind, sides] of Object.entries(settings ?? {})) {
+  for (const [kind, sides] of definedIn(settings)) {
     separators[kind] = { before: defaults, after: defaults, ...namedStyles(sides) };
   }
   return separators;
@@ -363,14 +368,15 @@ interface Features {
 }
 
 function featuresOf(settings: Settings): Features {
-  const styles = Object.values(settings.styles);
+  const named = definedIn(settings.styles);
+  const styles = named.map(([, style]) => style);
   // Kinds of block often share one object of separators.
   const separators = new Map([...new Set(styles.map(style => style.separators))].map(shared => [shared, separatorStylesOf(shared)]));
   return {
-    boundaryStyles: new Map(Object.entries(settings.styles).map(([kind, style]) => [kind, boundaryStylesOf(style, separators.get(style.separators)!)])),
+    boundaryStyles: new Map(named.map(([kind, style]) => [kind, boundaryStylesOf(style, separators.get(style.separators)!)])),
     sharedIndent: styles.some(style => style.indentMode === 'shared'),
     outerEffects: styles.some(style => style.wrappedBubbles || followsBranch(style)) ||
-      [...separators.keys()].some(shared => Object.values(shared ?? {}).some(followsBranch)),
+      [...separators.keys()].some(shared => definedIn(shared).some(([, sides]) => followsBranch(sides))),
     overrides: styles.some(style => style.beforeOverrides),
   };
 }
@@ -840,7 +846,7 @@ export function layout(root: Block, settings: Settings): LaidOutBlock {
 // Pads the boundaries that align to a column. The wraps are final by now, so that padding
 // cannot cause one, which could move the column again.
 function alignColumns(leaves: Boundary[], settings: Settings) {
-  const names = new Set(Object.values(settings.styles).flatMap(style => Object.keys(style.columns ?? {})));
+  const names = new Set(definedIn(settings.styles).flatMap(([, style]) => Object.keys(style.columns ?? {})));
   for (const name of names) for (const run of findRuns(leaves, settings, name)) padRun(run, name, settings.width);
 }
 

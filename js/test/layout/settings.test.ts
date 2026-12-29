@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { layout } from '../../src/layout/index.ts';
-import type { Settings } from '../../src/layout/index.ts';
+import type { Block, Settings } from '../../src/layout/index.ts';
 
 const valid = { width: 80, indent: 4, maxBlankLines: 1, wrapOrder: 'outermost', styles: {} };
 const run = (settings: unknown) => layout({ kind: 'root', children: [{ text: 'a' }] }, settings as Settings).toString();
@@ -47,6 +47,23 @@ test('every setting there is', () => {
 
 test('a setting that is undefined is one that is left out', () => {
   assert.equal(run({ ...valid, indentText: undefined, styles: { call: { wrap: undefined, space: { before: undefined } } } }), 'a');
+});
+
+test('a kind of block, separator or column that is undefined is one that is left out', () => {
+  const token = (text: string, more = {}) => ({ text, ...more });
+  const inner = { kind: 'item', children: [token('b'), token(':', { role: 'separator', kind: 'colon' }), token('c')] };
+  const call = { kind: 'call', children: [token('a(', { role: 'open' }), inner, token(',', { role: 'separator', kind: 'comma' }), token('d'), token(')', { role: 'close' })] };
+  const tree = { kind: 'root', children: [call] } as Block;
+  const wrap = { afterOpen: 'always', afterSeparator: 'always', beforeClose: 'always' };
+  const outputs = [
+    [{ call: { wrap } }, { call: { wrap }, item: undefined, other: undefined }],
+    [{ call: { wrap, separators: {} } }, { call: { wrap, separators: { comma: undefined } } }],
+    [{ call: { wrap, columns: {} }, item: {} }, { call: { wrap, columns: { value: undefined } }, item: { separators: undefined, columns: undefined } }],
+  ].map(pair => pair.map(styles => layout(tree, { ...valid, styles } as unknown as Settings).toString()));
+  for (const [leftOut, isUndefined] of outputs) {
+    assert.equal(leftOut, 'a(\n    b:c,\n    d\n)');
+    assert.equal(isUndefined, leftOut);
+  }
 });
 
 // Every call of layout reads all of its settings, which counts for small files.
