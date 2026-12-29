@@ -53,7 +53,13 @@ describe('templating tags in JavaScript', function() {
       stays('x = a ? {% if b %}1 :{% endif %} 2;');
     });
 
+    it('can hold a label that is not one of a case', () => {
+      check('{% if a %}if (b) {} c:{% endif %} d();', '{% if a %}if (b) {}\nc:{% endif %} d();');
+    });
+
     it('can end without a semicolon if it is clear that they do', () => {
+      check('try {\nif (a) {} {% if b %}c();{% endif %}\n} finally {}', 'try {\n    if (a) {}\n    {% if b %}\n        c();\n    {% endif %}\n} finally {}');
+      stays('{% if a %}b(){% endif %} new C();');
       check('{% if a %}if (b) {}{% endif %} c();', '{% if a %}\n    if (b) {}\n{% endif %}\nc();');
       check('{% if a %}b(){% endif %} var c;', '{% if a %}\n    b()\n{% endif %}\nvar c;');
       check('{% if a %}b(){% endif %}{# c #}\nd()', '{% if a %}\n    b()\n{% endif %}{# c #}\nd()');
@@ -63,6 +69,9 @@ describe('templating tags in JavaScript', function() {
     });
 
     it('are part of the statement before them if they go on with it', () => {
+      check('a\n{% if b %}\n!c && d()\n{% endif %}', 'a\n{% if b %}\n    !c && d()\n{% endif %}');
+      check('a = b\n{% if c %}\n= d\n{% endif %};', 'a = b\n    {% if c %} = d\n    {% endif %};');
+      check('a = b +\n{% if c %}\nd\n{% else %}\ne\n{% endif %};', 'a = b +\n    {% if c %}\n    d\n    {% else %}\n    e\n    {% endif %};');
       check('a\n{% if b %}\n+ 1\n{% endif %}\n&& d', 'a\n    {% if b %}\n    + 1\n    {% endif %}\n    && d');
       check('a\n{% if b %}\n(c)\n{% endif %}\nd', 'a\n    {% if b %}\n    (c)\n    {% endif %}\nd');
       check('a;\n{% if b %}\n(c)\n{% endif %}\nd', 'a;\n{% if b %}\n    (c)\n{% endif %}\nd');
@@ -70,12 +79,15 @@ describe('templating tags in JavaScript', function() {
     });
 
     it('can follow brackets that do not match', () => {
+      stays('x = [`${ ) }`, {% if a %}b, c,{% endif %} d];');
+      check('x = [a, { b: ( }, {% if c %}d,{% endif %} e];', 'x = [a, {\n    b: (\n}, {% if c %}d,{% endif %} e];');
       check(')\n{% if a %}\nb();\n{% endif %}', ')\n{% if a %}\n    b();\n{% endif %}');
       check('`${ ) } `;\n{% if a %}\nb();\n{% endif %}', '`${ ) } `;\n{% if a %}\n    b();\n{% endif %}');
       check('{ (\n}\n{% if a %}\nb();\n{% endif %}', beautify('{ (\n}\n', django) + '\n{% if a %}\n    b();\n{% endif %}');
     });
 
     it('can be the body of a clause', () => {
+      check('if (a) b();\nelse {% if c %}d();{% endif %}\ne();', 'if (a) b();\nelse\n    {% if c %}\n        d();\n    {% endif %}\ne();');
       check('if (a)\n{% if b %}\nc();\n{% else %}\nd();\n{% endif %}\ne();', 'if (a)\n    {% if b %}\n        c();\n    {% else %}\n        d();\n    {% endif %}\ne();');
     });
   });
@@ -88,6 +100,7 @@ describe('templating tags in JavaScript', function() {
     });
 
     it('are in an object if the braces are a value', () => {
+      check('return {\n[a]: b,\n{% if c %}d, e,{% endif %}\n};', 'return {\n    [a]: b,\n    {% if c %}\n        d,\n        e,\n    {% endif %}\n};');
       const inside = '{\n    {% if a %}\n        b: 1\n    {% endif %}\n}';
       for (const start of ['x = ', 'export default ', 'f(']) {
         check(`${start}{ {% if a %}b: 1{% endif %} }`, start + inside);
@@ -102,9 +115,19 @@ describe('templating tags in JavaScript', function() {
     });
 
     it('stay on their line if the source has them there', () => {
+      stays('x = [{% if a %}b{% endif %} + c];');
       stays('x = [{% for a in b %}{{ a }}, {% endfor %}1];');
       stays('f(a, {% if b %} b, {% endif %} c);');
       stays('x = [{{#each a}}"{{this}}", {{/each}}];', handlebars);
+    });
+
+    it('can hold a section at the start of a branch', () => {
+      check('f({% if a %}\n{% if b %}\nc\n{% endif %}\n{% else %}\nd\n{% endif %}, e)', 'f({% if a %}\n    {% if b %}\n        c\n    {% endif %}\n{% else %}\n    d\n{% endif %}, e)');
+    });
+
+    it('can be part of the name of a property', () => {
+      check('x = {\na: 1,\n{% if b %}c{% endif %}_d: 2\n}', 'x = {\n    a: 1,\n    {% if b %}c{% endif %}_d: 2\n}');
+      check('x = {\na: 1\n{% if b %}c{% else %}d{% endif %}: 2\n}', 'x = {\n    a: 1\n    {% if b %}c{% else %}d{% endif %}: 2\n}');
     });
 
     it('have a comma of their own', () => {
@@ -160,6 +183,26 @@ describe('templating tags in JavaScript', function() {
     it('can be comments, and those stay beside code', () => {
       check('a(); {# b #}\n{# c #}\nd();', 'a(); {# b #}\n{# c #}\nd();');
       check('{{! a }}\nb();\n{{!-- c }} --}}\nd();', '{{! a }}\nb();\n{{!-- c }} --}}\nd();', handlebars);
+    });
+
+    it('stay beside a value, or the section after them', () => {
+      check('{% include "a.js" %} {% if b %}\nc();\n{% endif %}', '{% include "a.js" %} {% if b %}\n    c();\n{% endif %}');
+      stays('{% include "a.js" %}\nb{% if c %}d{% endif %} = 1;');
+      check('a(); {# b #}{% if c %}(d());{% endif %}', 'a(); {# b #}\n{% if c %}\n    (d());\n{% endif %}');
+      stays('{% if a %}{# b #}\n    c{% endif %}.d();');
+      stays('a(); {# b #} {% include "c.js" %}');
+    });
+
+    it('do not end the statement before them if the code after them goes on with it', () => {
+      stays('a\n    {# b #}, c;');
+      check('a\n{# b #}\n? c : d;', 'a\n    {# b #}\n    ? c : d;');
+      stays('a()\n    {# b #};');
+    });
+
+    it('do not change the braces around them, or others', () => {
+      check('f(function() {\n{# a #}\nb, c;\n})', 'f(function() {\n    {# a #}\n    b,\n    c;\n})');
+      check('f(a => {\n{# b #}\nif (c) d();\nelse e();\n})', 'f(a => {\n    {# b #}\n    if (c) d();\n    else e();\n})');
+      check('a: {\nif (b) c();\nelse d();\n}\n{# e #}', 'a: {\n    if (b) c();\n    else d();\n}\n{# e #}');
     });
 
     it('get the line endings of the output', () => {
