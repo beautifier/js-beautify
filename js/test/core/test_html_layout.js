@@ -49,6 +49,8 @@ describe('html layout', function() {
 
     it('stay as they are if they start with a template tag', () => {
       check('<script>{{a}}\n  if(b){}</script>', '<script>{{a}}\n  if(b){}</script>');
+      check('<script>{{! a }}</script><style>\n{{!-- b --}}</style>', '<script>{{! a }}</script>\n<style>\n{{!-- b --}}</style>');
+      check('<style>{{! a }}</style', '<style>{{! a }}</style');
     });
 
     it('have the tags of the languages that the page has', () => {

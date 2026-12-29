@@ -369,8 +369,8 @@ class Parser {
   raw_element(open, tag, kind, allowed) {
     const start = this.current;
     const text = this.raw_text(tag_name(open));
-    // More than one token means that there are templating tags at the start.
-    const is_whole = !this.at_end() && start.next === this.current;
+    // Templating tags at the start are tokens of their own: a comment, or more than one.
+    const is_whole = start.type === TOKEN.TEXT && !this.at_end() && start.next === this.current;
     const language = is_whole && this.language_of(open, start);
     const code = language && language(start);
     if (code) {
