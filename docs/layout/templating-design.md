@@ -1,12 +1,11 @@
 # Templating tags in the layout engine
 
-A design, tested with throwaway prototypes. Part of [the plan](#plan) is built, for
+A design, tested with throwaway prototypes. [The plan](#plan) is built, for
 Handlebars, Django, ERB and PHP. The HTML trial has sections that nest, sections that cross
 elements, and a setting for [optional wrappers](#optional-wrappers). It also has
 [Smarty](#smarty-as-built), also in scripts and styles, and [Angular](#angular-as-built).
 JavaScript has [sections and kept source](#javascript-as-built), and so does
 [the CSS trial](#css-as-built).
-Nothing else is built.
 [The layout notes](../../js/src/layout/README.md) explain boundary, wrap point, wrap and block.
 
 ## Recommendation

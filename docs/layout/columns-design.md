@@ -264,13 +264,13 @@ has `"alignTo": { "before": "assign" }`. In CSS, the rule defines it for its dec
 
 - A step between fitting and printing. For each block with columns, it finds the runs, works out the
   padding, and puts it in the boundaries. Columns go from left to right, so comments come last.
-- A boundary that never wraps is not kept today: its space joins the text before it. One
-  with `alignTo` has to be kept.
+- A boundary that never wraps is not kept: its space joins the text before it. One with
+  `alignTo` is kept.
 - Checks for the new settings.
 
 **Tokenizers and parsers:** `ifAligned` would need the number of spaces before a token in the
-source. Tokens only have newlines now. The JavaScript parser has to mark the `:` of a
-property as a separator. `=` is one already.
+source. Tokens only have newlines now. The JavaScript parser marks the `:` of a property as a
+separator, like `=`.
 
 **Tabs:** the padding is always spaces, also when the indent is tabs.
 
