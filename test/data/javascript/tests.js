@@ -602,6 +602,25 @@ exports.test_data = {
         { input: 'x = y\n/* a */ !/["]/.test(z);', output: 'x = y\n/* a */\n!/["]/.test(z);' }
       ]
     }, {
+      name: "TypeScript non-null assertion",
+      description: "The ! after a value ends the operand, so a line break after it can end the statement",
+      tests: [
+        { unchanged: 'const a = b.get(c)!\nconst d = e!\nd.f()' },
+        { unchanged: 'foo()!\nbar[0]!\n// comment\nbaz.delete!\nx()' },
+        { unchanged: 'let a = b!,\n    c = d!\ne()' },
+        { unchanged: 'if (a) b!\nelse c()' },
+        { unchanged: 'x = a! as B\nx = a! + b\nx = (a!)[0]!.b!\n    .c' },
+        { unchanged: 'x = await (a)!\nb()' },
+        { comment: 'logical not', unchanged: 'x = a\n!b\nif (a) !b()\nwhile (a) !b()\nfor await (a of b) !c()\nx = !a && !b' }
+      ]
+    }, {
+      name: "TypeScript non-null assertion without preserve_newlines",
+      description: "The line break that ends a statement is kept",
+      options: [{ name: 'preserve_newlines', value: 'false' }],
+      tests: [
+        { input: 'x = a!\n\nb()!\nc()', output: 'x = a!\nb()!\nc()' }
+      ]
+    }, {
       name: "Slash and less-than after increment and decrement",
       description: "Postfix ++/-- end an operand so / and < are operators; prefix ++/-- are followed by an operand",
       tests: [

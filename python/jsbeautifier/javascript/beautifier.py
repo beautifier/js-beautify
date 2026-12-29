@@ -153,6 +153,23 @@ def reserved_array(token, words):
     return token and token.type == TOKEN.RESERVED and token.text in words
 
 
+# The "!" of TypeScript "value!", as opposed to the logical not of "!value"
+def is_non_null_assertion(token):
+    operand = token.previous
+    if token.text != "!" or has_newline_before(token):
+        return False
+    if operand.type == TOKEN.END_EXPR and operand.opened:
+        # "if (a) !b": the parentheses belong to the statement
+        keyword = operand.opened.previous
+        return not reserved_array(keyword, ["if", "while", "for"]) and not (
+            reserved_word(keyword, "await") and reserved_word(keyword.previous, "for")
+        )
+    return operand.type == TOKEN.WORD and (
+        operand.text not in ["void", "delete", "instanceof"]
+        or operand.previous.type == TOKEN.DOT
+    )
+
+
 # QML declarations such as `property var x`. These words on one line are never
 # valid JavaScript, so they can be kept together without affecting JavaScript.
 def is_qml_property_declaration(token):
@@ -1437,6 +1454,14 @@ class Beautifier:
         return False
 
     def handle_operator(self, current_token):
+        if is_non_null_assertion(current_token):
+            # It ends the operand, so what follows it is formatted as if it
+            # followed a name
+            self.handle_whitespace_and_comments(current_token, True)
+            self.print_token(current_token)
+            current_token.type = TOKEN.WORD
+            return
+
         isGeneratorAsterisk = current_token.text == "*" and (
             reserved_array(self._flags.last_token, ["function", "yield"])
             or (

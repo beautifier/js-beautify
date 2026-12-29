@@ -174,6 +174,22 @@ function has_newline_before(token) {
   return false;
 }
 
+// The "!" of TypeScript "value!", as opposed to the logical not of "!value"
+function is_non_null_assertion(token) {
+  var operand = token.previous;
+  if (token.text !== '!' || has_newline_before(token)) {
+    return false;
+  }
+  if (operand.type === TOKEN.END_EXPR && operand.opened) {
+    // "if (a) !b": the parentheses belong to the statement
+    var keyword = operand.opened.previous;
+    return !reserved_array(keyword, ['if', 'while', 'for']) &&
+      !(reserved_word(keyword, 'await') && reserved_word(keyword.previous, 'for'));
+  }
+  return operand.type === TOKEN.WORD &&
+    (!in_array(operand.text, ['void', 'delete', 'instanceof']) || operand.previous.type === TOKEN.DOT);
+}
+
 function all_lines_start_with(lines, c) {
   for (var i = 0; i < lines.length; i++) {
     var line = lines[i].trim();
@@ -1253,6 +1269,14 @@ Beautifier.prototype.is_unary_prefix_operator = function(current_token, isUnary)
 };
 
 Beautifier.prototype.handle_operator = function(current_token) {
+  if (is_non_null_assertion(current_token)) {
+    // It ends the operand, so what follows it is formatted as if it followed a name
+    this.handle_whitespace_and_comments(current_token, true);
+    this.print_token(current_token);
+    current_token.type = TOKEN.WORD;
+    return;
+  }
+
   var isGeneratorAsterisk = current_token.text === '*' &&
     (reserved_array(this._flags.last_token, ['function', 'yield']) ||
       (in_array(this._flags.last_token.type, [TOKEN.START_BLOCK, TOKEN.COMMA, TOKEN.END_BLOCK, TOKEN.SEMICOLON]))
