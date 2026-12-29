@@ -53,6 +53,12 @@ describe('html layout', function() {
       check('<style>{{! a }}</style', '<style>{{! a }}</style');
     });
 
+    it('do not end in a templating tag', () => {
+      for (const tag of ['{% a "</script>" %}', '{# </script> #}', '{{ a "</script>" }}', '{{!-- </script> --}}', '<%= "</script>" %>', '<?php echo "</SCRIPT >"; ?>']) {
+        check(`<script>a( );\n${tag}\nb( );</script><p>c</p>`, `<script>\n    a();\n    ${tag}\n    b();\n</script>\n<p>c</p>`);
+      }
+    });
+
     it('have the tags of the languages that the page has', () => {
       const source = (code, end) => `<script>\n${code}{{#if b}}\nc();\n${end}\n</script>`;
       check(source('a({{ b }});\n', '{{/if}}'), '<script>\n    a({{ b }});\n    {{#if b}}\n        c();\n    {{/if}}\n</script>');
@@ -200,6 +206,18 @@ describe('html layout', function() {
       check(`<div>\n${kept}\n<p>x</p></div>`, `<div>\n    ${kept}\n    <p>x</p>\n</div>`);
       check('<p>{% blocktranslate %} a  b\n\n{% plural %}  c {% endblocktranslate %}</p>', '<p>{% blocktranslate %} a  b\n\n{% plural %}  c {% endblocktranslate %}</p>');
       check('{% comment %}\n<p>x</p>', '{% comment %}\n<p>x</p>');
+    });
+
+    it('can hold the end of the element around them, if that is not HTML', () => {
+      for (const [start, end] of [
+          ['<style type="text/less">', '</style>'],
+          ['<pre>', '</pre>'],
+          ['<TEXTAREA>', '</TEXTAREA >'],
+          ['<script type="text/template">', '</script>']
+        ]) {
+        const source = `${start}{# ${end} #}  a <?= "${end}" ?>  b${end.replace(' ', '')}`;
+        check(source, source);
+      }
     });
 
     it('are not looked for in preformatted text, or if their language is off', () => {
@@ -363,6 +381,13 @@ describe('html layout', function() {
           ['{literal}', 'function a() {', '    if (b) {{/literal}', '        c({$d});', '        {literal}', '    }', '    e = {/literal}{$f}{literal};', '}', '{/literal}']);
       });
 
+      it('has tags that hold the end of a script', () => {
+        script('a( );{$b|c:"</script>"};\n{* </script> *}\nd( );', ['a();', '{$b|c:"</script>"};', '{* </script> *}', 'd();']);
+        const all = [`${mark}<script>a( );{b </script>}`, `${mark}<script>a( );{php}</script>{/php}<p>  c`, `${mark}<style>{b </style>}`, `${mark}<pre>{* </pre> *}  a</pre>`];
+        all.forEach(source => check(source, source));
+        check('<script>a({$b|c:"</script>"} );</script>', '<script>\n    a({$b|c:"</script>"});\n</script>', { js: { templating: ['smarty'] } });
+      });
+
       it('goes by the {literal} around the script', () => {
         check('{literal}<script>a={$b:1};c="{/literal}{$d}{literal}";</script>\n{if $c}\n{/literal}\n{if $c}\n<p>d</p>\n{/if}',
           '{literal}\n<script>\n    a = {\n        $b: 1\n    };\n    c = "{/literal}{$d}{literal}";\n</script>\n{if $c}\n{/literal}\n{if $c}\n    <p>d</p>\n{/if}');
@@ -496,6 +521,10 @@ describe('html layout', function() {
         '@switch (a) {\n    @case (1) {\n        <p>b</p>\n    }\n    @default {\n        <p>c</p>\n    }\n}');
       check('@if (a) {\n<p>b</p>\nc}', '@if (a) {\n    <p>b</p>\n    c}');
       check('<p>a@if (b) {c} @else if (d) {e}.</p>', '<p>a@if (b) {c} @else if (d) {e}.</p>');
+    });
+
+    it('has no values in scripts, so those can end in what looks like one', () => {
+      check('<script>a("{{ b }}</script>"}}</script>', '<script>\n    a("{{ b }}\n</script>\n"}}</script>', { templating: ['angular'] });
     });
 
     it('has blocks that can be empty', () => {

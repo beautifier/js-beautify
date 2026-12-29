@@ -235,7 +235,7 @@ function beautify(source_text, raw_options) {
     script: create_reader(javascript, js_options, 'program', is_smarty_page),
     style: css_options.disabled ? undefined : create_reader(css, css_options, 'css.program', is_smarty_page)
   };
-  const tree = parse(new Tokenizer(source, options, smarty).tokenize(), options, languages);
+  const tree = parse(new Tokenizer(source, options, smarty, { script: js_options, style: css_options }).tokenize(), options, languages);
   const settings = {
     width: Math.max(options.wrap_line_length, 0) || Infinity,
     indent: options.indent_size,

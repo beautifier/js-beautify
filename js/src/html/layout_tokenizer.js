@@ -8,15 +8,18 @@
 const { Tokenizer, TOKEN } = require('./tokenizer');
 const { Pattern } = require('../core/pattern');
 const { tags_in_code } = require('../core/smarty_tags');
+const { any_tag, read_text, tags_in_text } = require('../core/tag_patterns');
 const { TagReader } = require('./layout_tag_reader');
 
 const languages_with_sections = new Set(['django', 'erb', 'php', 'smarty', 'angular']);
 
 class LayoutTokenizer extends Tokenizer {
-  // `smarty` has the Smarty tags of the page. See core/smarty_tags.js.
-  constructor(source_text, options, smarty) {
+  // `smarty` has the Smarty tags of the page. See core/smarty_tags.js. `code_options` has the
+  // options for what is in a `script` and in a `style`.
+  constructor(source_text, options, smarty, code_options) {
     super(source_text, options);
     this._smarty = smarty;
+    this._code_options = code_options;
     const languages = options.templating.filter(name => languages_with_sections.has(name));
     this._languages = options.indent_handlebars ? [...languages, 'handlebars'] : languages;
     const has_smarty = languages.includes('smarty');
@@ -58,7 +61,7 @@ class LayoutTokenizer extends Tokenizer {
 
   // The first method that gets to see what is after the whitespace.
   _read_open_handlebars(c, open_token) {
-    const can_be_tag = /[<{}@]/.test(c) && !this._is_after_raw_tag();
+    const can_be_tag = /[<{}@]/.test(c) && !this._raw_name();
     const token = can_be_tag && (this._read_other_tag(open_token) || !open_token && this._read_tag());
     return token || super._read_open_handlebars(c, open_token);
   }
@@ -74,21 +77,43 @@ class LayoutTokenizer extends Tokenizer {
     return null;
   }
 
-  // Whether an element just started whose content is not HTML.
-  _is_after_raw_tag() {
+  // If an element just started whose content is not HTML, its name.
+  _raw_name() {
     const { text, opened } = this.__previous;
     const name = opened && text === '>' ? opened.text.slice(1).toLowerCase() : '';
-    return name === 'script' || name === 'style' || this._is_content_unformatted(name);
+    return name === 'script' || name === 'style' || this._is_content_unformatted(name) ? name : '';
+  }
+
+  // The content of that element. A `</script>` in a templating tag is not its end, since the tag
+  // is gone before a browser reads the page. If there is no other, it goes on to the end.
+  _read_raw_text(name) {
+    const { templating } = this._code_options[name] || this._options;
+    const reader = new TagReader(this._input, templating, this._smarty);
+    const stop = new RegExp(`</${name}[\\n\\r\\t ]*?>|${reader.text_tag_start.source}`, 'ig');
+    return read_text(reader, { read: () => this._input.readUntil(stop) }, any_tag(tags_in_text, templating), () => true);
   }
 
   // Only the page can tell which Smarty tags are in a script or style.
-  _read_script_and_style(c, previous_token) {
-    const token = super._read_script_and_style(c, previous_token);
-    if (token) {
-      const end = this._input.__position;
-      token.smarty = tags_in_code(this._smarty, end - token.text.length, end);
+  _read_script_and_style(c) {
+    const name = this._raw_name();
+    if (name !== 'script' && name !== 'style') {
+      return null;
     }
+    const comment = this._read_comment_or_cdata(c);
+    const text = comment ? comment.text : this._read_raw_text(name);
+    if (!text) {
+      return null;
+    }
+    const token = this._create_token(TOKEN.TEXT, text);
+    const end = this._input.__position;
+    token.smarty = tags_in_code(this._smarty, end - text.length, end);
     return token;
+  }
+
+  _read_raw_content(c, previous_token, open_token) {
+    const name = this._raw_name();
+    const text = name && this._read_raw_text(name);
+    return text ? this._create_token(TOKEN.TEXT, text) : super._read_raw_content(c, previous_token, open_token);
   }
 
   _read_tag() {
