@@ -83,7 +83,8 @@ class BracketFinder {
     for (const token of this.tokens) {
       if (closers.has(token.type)) {
         const closed = bracket.closed_by(token);
-        const outside = bracket.holds === 'source' ? bracket : root; // for a stray closer
+        // The code after a stray one is in no brackets, unless parser.js reads it as an operand.
+        const outside = bracket.holds === 'source' || token.type === TOKEN.END_TEMPLATE_STRING ? bracket : root;
         bracket = closed ? closed.parent : outside;
       }
       token.inside = bracket;

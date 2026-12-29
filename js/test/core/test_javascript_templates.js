@@ -229,6 +229,11 @@ describe('templating tags in JavaScript', function() {
       check(`${block}\ne( );`, `${block}\ne();`);
     });
 
+    it('can follow code that is preserved, and holds only the start of a template string', () => {
+      in_time(() => check('[{/* beautify preserve:start */`${/* beautify preserve:end */}`\n{% if a %}){% endif %}',
+        '[{\n        /* beautify preserve:start */`${/* beautify preserve:end */\n    }`\n    {% if a %}\n){% endif %}'));
+    });
+
     it('are laid out if a later branch opens some, and those do not close', () => {
       check('{% if a %}b( );{% elif c %}({% else %}d( );{% endif %}\n)', '{% if a %}b();\n{% elif c %}({% else %}d(); {% endif %})');
     });
