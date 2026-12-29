@@ -10,7 +10,7 @@
 
 const { Token } = require('../core/token');
 const { run_nested } = require('../layout/nesting');
-const { make_block, make_token, space_word } = require('../layout/nodes');
+const { make_block, make_nothing, make_section, space_word } = require('../layout/nodes');
 const { is_tag_of, own_closer } = require('../layout/sections');
 const { TOKEN } = require('./tokenizer');
 const { Expression } = require('./parser_expression');
@@ -229,7 +229,7 @@ class Parser {
         break;
       }
     }
-    return make_block(kind, children);
+    return make_section(kind, children);
   }
 
   class_member() {
@@ -461,9 +461,7 @@ class Parser {
       return yield this.brace('block');
     }
     if (this.at_closer()) {
-      const nothing = make_token('', 0, false);
-      nothing.wrapBefore = 'forbid';
-      return nothing;
+      return make_nothing();
     }
     const wrap_before = this.current.type === TOKEN.RESERVED && on_own_line.has(this.current.text) ? 'require' : 'allow';
     const node = yield this.statement();

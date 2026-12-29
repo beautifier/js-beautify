@@ -41,6 +41,13 @@ describe('templating tags in JavaScript', function() {
       check('a;\n\n{% if a %}\n// b\nc; // d\n\n/* e */\n{% endif %}\n\nf;', 'a;\n\n{% if a %}\n    // b\n    c; // d\n\n    /* e */\n{% endif %}\n\nf;');
     });
 
+    it('can have empty branches, whose tags line up with the others', () => {
+      check('{% if a %}{% else %}b();{% endif %}', '{% if a %}\n{% else %}\n    b();\n{% endif %}');
+      check('{{#if a}}\n{{else if b}}\n\n{{else if c}}{{else}}\nd();\n{{/if}}', '{{#if a}}\n{{else if b}}\n\n{{else if c}}\n{{else}}\n    d();\n{{/if}}', handlebars);
+      check('{% if a %}\n\n{% else %}{% endif %}\nb();', '{% if a %}\n\n{% else %}\n{% endif %}\nb();');
+      check('{% if a %}{% if b %}{% else %}{% endif %}{% else %}c();{% endif %}', '{% if a %}\n    {% if b %}\n    {% else %}\n    {% endif %}\n{% else %}\n    c();\n{% endif %}');
+    });
+
     it('can be in any block, and around functions, classes and cases', () => {
       check('{% if a %}\nfunction b() {}\n{% endif %}\nfunction c() {}', '{% if a %}\n    function b() {}\n{% endif %}\n\nfunction c() {}');
       check('class A {\n{% if a %}\nb() {}\nc = 1;\n{% endif %}\n}', 'class A {\n    {% if a %}\n        b() {}\n        c = 1;\n    {% endif %}\n}');
@@ -152,6 +159,13 @@ describe('templating tags in JavaScript', function() {
     it('can be part of the name of a property', () => {
       check('x = {\na: 1,\n{% if b %}c{% endif %}_d: 2\n}', 'x = {\n    a: 1,\n    {% if b %}c{% endif %}_d: 2\n}');
       check('x = {\na: 1\n{% if b %}c{% else %}d{% endif %}: 2\n}', 'x = {\n    a: 1\n    {% if b %}c{% else %}d{% endif %}: 2\n}');
+    });
+
+    it('can have empty branches', () => {
+      check('x = { {% if a %}{% elif b %}{% else %}c: 1,{% endif %} d: 2 };', 'x = {\n    {% if a %}\n    {% elif b %}\n    {% else %}\n        c: 1,\n    {% endif %}\n    d: 2\n};');
+      check('x = [\n{% if a %}\n{% else %}\nb,\n{% endif %}\nc];', 'x = [\n    {% if a %}\n    {% else %}\n        b,\n    {% endif %}\n    c\n];');
+      check('f({% if a %}\n{% else %}\nb\n{% endif %});', 'f({% if a %}\n{% else %}\n    b\n{% endif %});');
+      stays('x = [{% if a %}{% else %}b,{% endif %} {% if c %} {% else %} d,{% endif %} e];');
     });
 
     it('have a comma of their own', () => {
@@ -287,6 +301,11 @@ describe('templating tags in JavaScript', function() {
       formats('f({\n<% if a %>\nb: 2,\n<% end %>\nc: 3\n})', 'f({\n    <% if a %>\n        b: 2,\n    <% end %>\n    c: 3\n})');
       formats('x = [\n<?php foreach ($a as $b) { ?>\n"<?= $b ?>",\n<?php } ?>\n];', 'x = [\n    <?php foreach ($a as $b) { ?>\n        "<?= $b ?>",\n    <?php } ?>\n];');
       formats('<% a.each do |b| %>\nc(<%= b %>);\n<% end %>', '<% a.each do |b| %>\n    c(<%= b %>);\n<% end %>');
+    });
+
+    it('can have empty branches', () => {
+      formats('<?php if ($a): ?><?php elseif ($b): ?><?php else: ?>c();<?php endif; ?>', '<?php if ($a): ?>\n<?php elseif ($b): ?>\n<?php else: ?>\n    c();\n<?php endif; ?>');
+      formats('<% if a %><% else %>b();<% end %>', '<% if a %>\n<% else %>\n    b();\n<% end %>');
     });
 
     it('can be made by tags that do several things', () => {

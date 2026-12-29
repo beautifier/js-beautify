@@ -16,7 +16,7 @@
 
 'use strict';
 
-const { make_block, make_token } = require('../layout/nodes');
+const { make_block, make_section, make_token } = require('../layout/nodes');
 const { group_sections } = require('../layout/sections');
 const { find_frames, with_parts } = require('../layout/frames');
 const { TOKEN } = require('./tokenizer');
@@ -51,9 +51,9 @@ function has_block(nodes) {
   return nodes.some(node => block_kinds.has(node.kind));
 }
 
-function make_section(children) {
+function make_html_section(children) {
   const kind = has_block(children) ? 'html.blockSection' : 'html.section';
-  return make_block(children[0].tag.is_flat ? `${kind}.flat` : kind, children);
+  return make_section(children[0].tag.is_flat ? `${kind}.flat` : kind, children);
 }
 
 // `div` for both `<div` and `</div`. Nothing for templating tags.
@@ -181,7 +181,7 @@ class Parser {
       nodes.push(this.node(space, allowed, open_names));
       beside_block = edges.after;
     }
-    return group_sections(nodes, make_section);
+    return group_sections(nodes, make_html_section);
   }
 
   // Whether what starts at the token has the edge of a block element before and after it.

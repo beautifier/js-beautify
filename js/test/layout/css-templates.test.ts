@@ -74,6 +74,11 @@ test('sections around declarations indent them', () => {
   check('{% if a %}\n{% endif %}\n$b:c;', '{% if a %}\n{% endif %}\n$b: c;');
 });
 
+test('empty branches have tags that line up with the others', () => {
+  check('{% if a %}{% else %}b{c:d}{% endif %}', '{% if a %}\n{% else %}\n    b {\n        c: d\n    }\n{% endif %}');
+  check('a{ {{#if b}}{{else if c}}\n\n{{else}}d:e;{{/if}} }', 'a {\n    {{#if b}}\n    {{else if c}}\n\n    {{else}}\n        d: e;\n    {{/if}}\n}');
+});
+
 test('sections around rules indent them, and are apart like rules', () => {
   check('{% if dark %}\nbody{color:white}\np{color:red}\n{% else %}\n@media print{a{b:c}}\n{% endif %}\n.b{color:red}',
     '{% if dark %}\n    body {\n        color: white\n    }\n\n    p {\n        color: red\n    }\n{% else %}\n    @media print {\n        a {\n            b: c\n        }\n    }\n{% endif %}\n\n.b {\n    color: red\n}');

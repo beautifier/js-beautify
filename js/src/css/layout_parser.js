@@ -6,7 +6,7 @@
 
 'use strict';
 
-const { make_block } = require('../layout/nodes');
+const { make_block, make_section } = require('../layout/nodes');
 const { is_tag_of, own_closer } = require('../layout/sections');
 
 // These get no space on either side.
@@ -251,7 +251,7 @@ class Parser {
     if (is_own()) {
       children.push(this.take({ role: 'close' }));
     }
-    return make_block(children.some(({ kind }) => rule_kinds.has(kind)) ? 'css.section.rules' : 'css.section', children);
+    return make_section(children.some(({ kind }) => rule_kinds.has(kind)) ? 'css.section.rules' : 'css.section', children);
   }
 
   statement() {

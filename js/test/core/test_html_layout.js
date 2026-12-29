@@ -143,6 +143,14 @@ describe('html layout', function() {
         '<ul>\n    {% for i in x %}\n        {% if i %}\n            <li>{{ i }}</li>\n        {% endif %}\n    {% endfor %}\n</ul>');
     });
 
+    it('can have empty branches, whose tags line up with the others', () => {
+      check('{% if a %}\n{% elif b %}\n\n{% else %}\n<p>c</p>\n{% endif %}', '{% if a %}\n{% elif b %}\n\n{% else %}\n    <p>c</p>\n{% endif %}');
+      check('<p>a {{#if b}}\n{{else}}\nc\n{{/if}}</p>', '<p>\n    a {{#if b}}\n    {{else}}\n        c\n    {{/if}}\n</p>');
+      check('<p>a{% if b %}{% else %}c{% endif %}</p>', '<p>a{% if b %}{% else %}c{% endif %}</p>');
+      check('{% if a %}\n{% else %}\n<div>\n{% endif %}\n<p>b</p>\n{% if a %}\n{% else %}\n</div>\n{% endif %}',
+        '{% if a %}\n{% else %}\n    <div>\n{% endif %}\n    <p>b</p>\n{% if a %}\n{% else %}\n    </div>\n{% endif %}');
+    });
+
     it('need no list of tag names', () => {
       check('<div>\n{% load a %}\n{% cache 500 side %}\n{% include "a" %}\n{% endcache %}\n{% widget %}\n<p>x</p>\n</div>',
         '<div>\n    {% load a %}\n    {% cache 500 side %}\n        {% include "a" %}\n    {% endcache %}\n    {% widget %}\n    <p>x</p>\n</div>');
@@ -486,6 +494,11 @@ describe('html layout', function() {
         '@switch (a) {\n    @case (1) {\n        <p>b</p>\n    }\n    @default {\n        <p>c</p>\n    }\n}');
       check('@if (a) {\n<p>b</p>\nc}', '@if (a) {\n    <p>b</p>\n    c}');
       check('<p>a@if (b) {c} @else if (d) {e}.</p>', '<p>a@if (b) {c} @else if (d) {e}.</p>');
+    });
+
+    it('has blocks that can be empty', () => {
+      check('@if (a) {\n} @else {\n<p>b</p>\n}', '@if (a) {\n} @else {\n    <p>b</p>\n}');
+      check('@if (a) {\n}\n<!-- c -->\n@else {\n<p>b</p>\n}', '@if (a) {\n}\n<!-- c -->\n@else {\n    <p>b</p>\n}');
     });
 
     it('keeps the lines between a block and the next', () => {
