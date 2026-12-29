@@ -6,10 +6,9 @@
 'use strict';
 
 const { TOKEN, positionable_operators } = require('./tokenizer');
-const { is_on_new_line, is_word } = require('./parser_nodes');
+const { is_on_new_line, is_word, never_starts, prefix_operators } = require('./parser_nodes');
 
 const positionable = new Set(positionable_operators);
-const prefix_operators = new Set(['!', '~', '+', '-', '++', '--', '...']);
 const postfix_operators = new Set(['!', '++', '--']);
 const starts_operand = new Set(['!', '~', '++', '--']); // on a new line
 const word_operators = new Set(['in', 'of', 'instanceof', 'as']);
@@ -34,6 +33,12 @@ function continues_operand(token) {
     return !starts_operand.has(token.text);
   }
   return word_operators.has(token.text) || token.type === TOKEN.START_BLOCK;
+}
+
+// Whether the token starts a statement after one of the `restricted` words, which may need
+// nothing after them. A `*` can start a method of a class.
+function starts_after_restricted(token) {
+  return is_on_new_line(token) && (!never_starts(token) || token.text === '*');
 }
 
 function never_starts_item(token) {
@@ -179,10 +184,10 @@ class Expression {
     if (this.parser.at_word('else') || this.parser.at_default_label()) {
       return true;
     }
-    const on_new_line = is_on_new_line(token);
     if (this.after_restricted) {
-      return on_new_line;
+      return starts_after_restricted(token);
     }
+    const on_new_line = is_on_new_line(token);
     if (this.previous.type === TOKEN.END_BLOCK) {
       return this.ends_after_brace(token, on_new_line);
     }

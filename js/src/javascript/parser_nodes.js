@@ -12,11 +12,18 @@ const { TOKEN } = require('./tokenizer');
 
 const object_prefixes = new Set(['get', 'set', '...']);
 const key_types = new Set([TOKEN.STRING, TOKEN.START_TEMPLATE_STRING, TOKEN.WORD, TOKEN.RESERVED]);
+const prefix_operators = new Set(['!', '~', '+', '-', '++', '--', '...']);
 const labelled = new Set(['do', 'for', 'if', 'switch', 'try', 'while', 'with']);
 const no_comments = { comments: undefined, swallowed: 0 };
 
 function is_word(token) {
   return token.type === TOKEN.WORD || token.type === TOKEN.RESERVED;
+}
+
+// Whether the token can only go on with what is before it.
+function never_starts({ type, text }) {
+  return type === TOKEN.DOT || type === TOKEN.COMMA || type === TOKEN.EQUALS || type === TOKEN.SEMICOLON ||
+    (type === TOKEN.OPERATOR && !prefix_operators.has(text));
 }
 
 function is_closer(token) {
@@ -239,6 +246,8 @@ module.exports = {
   looks_like_object,
   make_source_token,
   merge_preserved,
+  never_starts,
+  prefix_operators,
   print_as_is,
   printed_text,
   source_indent,

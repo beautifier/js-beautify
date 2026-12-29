@@ -152,6 +152,20 @@ describe('layout engine', function() {
     check('a = function()\n{ c }', 'a = function() {\n    c\n}');
   });
 
+  it('goes on with a word such as "yield" on the line before, if the code cannot start a statement', () => {
+    check_twice('x = a ? yield\n: b', 'x = a ? yield :\n    b');
+    check_twice('x = a\n? yield // c\n: d', 'x = a ?\n    yield // c\n    : d');
+    check_twice('let a = yield\n, b = 2', 'let a = yield,\n    b = 2');
+    check_twice('async\n.series([]);\nasync\n= 1', 'async\n    .series([]);\nasync = 1');
+  });
+
+  it('ends a statement after a word such as "yield" at the end of a line', () => {
+    for (const next of ['[a]', '(a)', '-a', '!a', '/a/', '`a`']) {
+      check_twice(`yield\n${next}`, `yield\n${next}`);
+    }
+    check_twice('class A {\n    async\n    * b() {}\n}', 'class A {\n    async\n    * b() {}\n}');
+  });
+
   it('tells apart the uses of ":" and "{"', () => {
     check('switch (a) { case b ? c : d: e }', 'switch (a) {\n    case b ? c : d:\n        e\n}');
     check('{ a: for (;;) b }', '{\n    a: for (;;) b\n}');

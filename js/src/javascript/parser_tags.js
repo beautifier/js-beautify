@@ -10,7 +10,7 @@ const { Token } = require('../core/token');
 const { end_of_split, find_tags, is_part, merge_parts } = require('../layout/section_tokens');
 const { own_closer } = require('../layout/sections');
 const { TOKEN } = require('./tokenizer');
-const { is_on_new_line, looks_like_object, source_text_of } = require('./parser_nodes');
+const { is_on_new_line, looks_like_object, never_starts, source_text_of } = require('./parser_nodes');
 
 const openers = new Set([TOKEN.START_EXPR, TOKEN.START_BLOCK, TOKEN.START_TEMPLATE_STRING]);
 const closers = new Set([TOKEN.END_EXPR, TOKEN.END_BLOCK, TOKEN.END_TEMPLATE_STRING]);
@@ -22,7 +22,6 @@ const closer_of = {
 const operand_ends = new Set([TOKEN.WORD, TOKEN.STRING, TOKEN.TAG, TOKEN.UNKNOWN, ...closers]);
 const before_object = new Set([TOKEN.EQUALS, TOKEN.COMMA, TOKEN.START_EXPR, TOKEN.OPERATOR]);
 const before_operand = new Set(['return', 'throw', 'yield', 'default']);
-const prefix_operators = new Set(['!', '~', '+', '-', '++', '--', '...']);
 const postfix_operators = new Set(['!', '++', '--']);
 const before_statement = new Set(['else', 'do']);
 const line_starters = new Set(['case', 'default', 'var', 'let', 'const', 'return', 'if', 'for', 'while', 'do', 'switch', 'try', 'throw', 'break', 'continue']);
@@ -140,12 +139,6 @@ function is_code(token) {
 function ends_operand({ type, text }) {
   return operand_ends.has(type) || (type === TOKEN.RESERVED && complete_words.has(text)) ||
     (type === TOKEN.OPERATOR && postfix_operators.has(text));
-}
-
-// Whether the token can only go on with what is before it.
-function never_starts({ type, text }) {
-  return type === TOKEN.DOT || type === TOKEN.COMMA || type === TOKEN.EQUALS || type === TOKEN.SEMICOLON ||
-    (type === TOKEN.OPERATOR && !prefix_operators.has(text));
 }
 
 // Whether the token can start something after an operand.
