@@ -7,7 +7,7 @@
 'use strict';
 
 const { Token } = require('../core/token');
-const { end_of_split, find_tags, is_part, merge_parts } = require('../layout/section_tokens');
+const { code_after, end_of_split, find_tags, is_part, merge_parts } = require('../layout/section_tokens');
 const { own_closer } = require('../layout/sections');
 const { TOKEN } = require('./tokenizer');
 const { is_on_new_line, looks_like_object, never_starts, source_text_of } = require('./parser_nodes');
@@ -161,10 +161,7 @@ class TagPlaces {
   }
 
   code_after(position) {
-    do {
-      position++;
-    } while (position < this.tokens.length && !is_code(this.tokens[position]));
-    return position;
+    return code_after(this.tokens, position, is_code);
   }
 
   has_newline(from, to) {
@@ -193,7 +190,7 @@ class TagPlaces {
     const after = this.code_after(position);
     const token = this.tokens[after];
     const { holds } = this.tokens[position].inside;
-    if (!token || ends_all.has(token.type) || this.is_before_place(position, after, holds)) {
+    if (ends_all.has(token.type) || this.is_before_place(position, after, holds)) {
       return true;
     }
     if (holds === 'item' || token.type === TOKEN.COMMA) {
@@ -221,8 +218,7 @@ class TagPlaces {
   starts_member(position) {
     const { holds } = this.tokens[position].inside;
     const next = this.tokens[this.code_after(position)];
-    return (holds === 'statement' || holds === 'object') && !!next && this.is_after_whole(position) &&
-      may_start(next);
+    return (holds === 'statement' || holds === 'object') && this.is_after_whole(position) && may_start(next);
   }
 
   is_separator({ type, ends_label }, holds) {
@@ -253,7 +249,7 @@ class TagPlaces {
 
   // The first and last code between two tags, if any.
   branch(start, end) {
-    const last = this.code_before(end, start + 1);
+    const last = this.code_before(end, start);
     return last < 0 ? undefined : { first: this.tokens[this.code_after(start)], last: this.tokens[last] };
   }
 

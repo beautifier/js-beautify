@@ -10,6 +10,14 @@ const { own_closer } = require('./sections');
 
 const last_of = list => list[list.length - 1];
 
+// The place of the first code after a tag. There is always some: the end of the input counts.
+function code_after(tokens, position, is_code) {
+  do {
+    position++;
+  } while (!is_code(tokens[position]));
+  return position;
+}
+
 // Returns the first tag of each section, and the tags that are in none, in order:
 // { position, section, outer }. A section is { tags, crosses }: the positions of its
 // tags, and whether it crosses brackets or another section. `outer` is the one around it. If
@@ -162,4 +170,4 @@ function merge_parts(tokens, find_end, merge) {
   return result;
 }
 
-module.exports = { find_tags, is_part, end_of_split, merge_parts };
+module.exports = { code_after, find_tags, is_part, end_of_split, merge_parts };

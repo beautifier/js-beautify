@@ -7,7 +7,7 @@
 
 'use strict';
 
-const { end_of_split, find_tags, is_part, merge_parts } = require('../layout/section_tokens');
+const { code_after, end_of_split, find_tags, is_part, merge_parts } = require('../layout/section_tokens');
 
 const last_of = list => list[list.length - 1];
 const is_code = token => !token.is_tag;
@@ -74,10 +74,7 @@ class Places {
   }
 
   code_after(i) {
-    do {
-      i++;
-    } while (!is_code(this.tokens[i]));
-    return i;
+    return code_after(this.tokens, i, is_code);
   }
 
   // Whether the code before a tag is a whole rule or declaration.
