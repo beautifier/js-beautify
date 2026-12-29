@@ -53,6 +53,7 @@ class Parser {
   constructor(tokenizer, options, has_preserved) {
     this.tokenizer = tokenizer;
     this.options = options;
+    this.width = Math.max(options.wrap_line_length, 0) || Infinity;
     this.tokens = []; // those read so far
     this.position = 0;
     const { has_tags } = tokenizer;
@@ -545,15 +546,22 @@ class Parser {
       return false;
     }
     const is_inside = this.once_wrapped && !this.has_reread; // then the scan for those covered it
-    return is_inside || this.is_empty_pair() || this.is_on_one_line();
+    return is_inside || this.is_empty_pair() || this.fits_on_one_line();
   }
 
-  // Whether there is no newline from a `{` to its `}`.
-  is_on_one_line() {
+  // Whether there is no newline from a `{` to its `}`, and not more text than fits in the
+  // width, wherever the line starts.
+  fits_on_one_line() {
+    let left = this.width;
     let depth = 0;
     let offset = 0;
     for (let token = this.current; token; token = this.peek(offset)) {
       if (token.place || (offset > 0 && follows_newline(token))) {
+        return false;
+      }
+      const end = end_of_template(ahead => this.peek(ahead), offset);
+      left = this.room_after(offset, end, left);
+      if (left < 0) {
         return false;
       }
       if (token.type === TOKEN.START_BLOCK) {
@@ -561,9 +569,21 @@ class Parser {
       } else if (token.type === TOKEN.END_BLOCK && --depth === 0) {
         return true;
       }
-      offset = end_of_template(ahead => this.peek(ahead), offset) + 1;
+      offset = end + 1;
     }
     return false;
+  }
+
+  // The most room there can be on the line after the tokens at those offsets, which are read
+  // already, given how much there was before them. A string can have newlines in it.
+  room_after(first, last, left) {
+    const end = Math.min(this.position + last + 1, this.tokens.length); // a string may never end
+    for (let i = this.position + first; i < end; i++) {
+      const token = this.tokens[i];
+      const line_start = token.text.lastIndexOf('\n') + 1;
+      left = (line_start > 0 || follows_newline(token) ? this.width : left) - (token.text.length - line_start);
+    }
+    return left;
   }
 
   // `do {`, and `function() {}` with nothing in it.

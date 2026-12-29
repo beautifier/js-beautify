@@ -251,8 +251,9 @@ The JavaScript adapter uses all of these, and js-beautify's own tests cover them
 HTML trial, `wrap_attributes: force` is `always`, `wrap_attributes_min_attrs` is
 `minItems`, and the `aligned` values are `indentMode: aligned`.
 
-If the braces of `brace_preserve_inline` do not stay on one line after all, the adapter
-changes them to ordinary braces in the same tree, and lays that out again.
+With `brace_preserve_inline`, braces with more text than fits in the width are ordinary
+braces from the start. If others do not stay on one line after all, the adapter changes
+them to ordinary braces in the same tree, and lays that out again.
 
 ## Performance
 

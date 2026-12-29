@@ -331,6 +331,26 @@ describe('layout engine', function() {
       assert.strictEqual(count, 2);
     });
 
+    it('are read as any others if they have more text than fits in the width', () => {
+      const kind_of = (source, width) => {
+        const options = new Options(Object.assign({ templating: ['none'] }, inline(width)));
+        return parse_source(source, options).children[0].children[2].kind;
+      };
+      const source = 'x = { a: bbbbbbbb };';
+      assert.strictEqual(kind_of(source, 11), 'object'); // the text is `{a:bbbbbbbb}`
+      assert.strictEqual(kind_of(source, 12), 'inlineObject');
+      assert.strictEqual(kind_of(source, 0), 'inlineObject');
+      assert.strictEqual(kind_of(source, -1), 'inlineObject');
+      // Each line counts on its own if there are some in a string. The last ones here have 10
+      // characters without the spaces.
+      for (const lines of ['x = { a: `bbbb\nbbbbbb`, c };', 'x = { a: "bbbb\\\nbbbbbb", c };',
+          'x = { a: `${b}\nbbbbbb`, c };', 'x = { a: `${b\n + bbbb}`, c };', 'x = { a: `${b /*\n*/ + bbbb}`, c };'
+        ]) {
+        assert.strictEqual(kind_of(lines, 9), 'object');
+        assert.strictEqual(kind_of(lines, 10), 'inlineObject');
+      }
+    });
+
     // To see whether the outer ones stay on one line, the parser reads ahead.
     it('leave a `/` after an object to be read as an operator', () => {
       check_twice('x = function() { return { a: 1 }/b/c };', 'x = function() { return { a: 1 } / b / c };', inline(0));
