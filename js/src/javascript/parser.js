@@ -151,7 +151,7 @@ class Parser {
     }
     const { keep_array_indentation } = this.options;
     const keep_indent = keep_array_indentation && this.in_array;
-    const { comments, swallowed } = convert_comments(token, keep_indent);
+    const { comments, swallowed } = convert_comments(token, keep_indent, this.position === 1);
     const node = {
       text: printed_text(token),
       role,

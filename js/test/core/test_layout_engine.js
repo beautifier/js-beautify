@@ -137,6 +137,29 @@ describe('layout engine', function() {
     check('if (x) { /* a */ y; }', 'if (x) { /* a */ y; }', inline);
   });
 
+  describe('further lines of a comment', () => {
+    it('stay as they are if the comment does not start its line', () => {
+      for (const options of [{}, { keep_array_indentation: true }]) {
+        for (const code of ['x = [\n    a, /* b\n c */ d\n]', 'if (a) {\n    b; /* c\n        d */\n}', 'f(a, /* b\n        c */ d)', '/* a */ /* b\n      c */ d']) {
+          check_twice(code, code, options);
+        }
+      }
+      check_twice('if (a) { b; /* c\n d */ e }', 'if (a) {\n    b;\n    /* c\n d */ e\n}');
+    });
+
+    it('line up again if it does, or if they start with a "*"', () => {
+      check_twice('if (a) {\n  /* b\n     c */\n}', 'if (a) {\n    /* b\n       c */\n}');
+      check_twice('  /* a\n     b */ c', '\t/* a\n\t   b */ c', { indent_with_tabs: true, indent_level: 1 });
+      check_twice('if (a) {\n  b; /* c\n* d\n*/\n}', 'if (a) {\n    b; /* c\n     * d\n     */\n}');
+    });
+
+    it('stay as they are in an array that keeps its indentation', () => {
+      const keep = { keep_array_indentation: true };
+      check_twice('x = [\n  1,\n    /* a\n  * b\n   */\n  2]', 'x = [\n  1,\n    /* a\n  * b\n   */\n  2]', keep);
+      check_twice('x = [a\n/* b\n*/]', 'x = [a /* b\n*/\n]', keep);
+    });
+  });
+
   it('has no space after the "*" of a generator with a computed name', () => {
     check('class A { *[b]() {} }', 'class A {\n    *[b]() {}\n}');
     check('x = { *[b]() {} }', 'x = {\n    *[b]() {}\n}');

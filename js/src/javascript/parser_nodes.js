@@ -107,13 +107,17 @@ function follows_newline(token) {
 }
 
 // The text of a comment without the indentation that its lines share, or
-// undefined if they do not line up.
+// undefined if they do not line up. That indentation is not known, and left out, for a
+// comment that comes after code.
 function aligned_text(text, indent) {
+  if (!text.includes('\n')) {
+    return undefined;
+  }
   const [first, ...rest] = text.split('\n');
   if (rest.every(line => line.trim().startsWith('*'))) {
     return [first, ...rest.map(line => ' ' + line.trim())].join('\n').trimEnd();
   }
-  if (rest.every(line => !line || line.startsWith(indent))) {
+  if (indent !== undefined && rest.every(line => !line || line.startsWith(indent))) {
     return [first, ...rest.map(line => line.slice(indent.length))].join('\n').trimEnd();
   }
   return undefined;
@@ -130,13 +134,15 @@ function own_text(token) {
   return token.directives ? token.text.replace(/\n+$/, '') : printed_text(token);
 }
 
-function convert_comment(comment, swallowed, keep_indent) {
+function convert_comment(comment, swallowed, keep_indent, is_first) {
   const is_ignored = comment.directives && comment.directives.ignore === 'start';
   const text = is_ignored ? own_text(comment) : comment.text.trimEnd();
-  const aligned = text.includes('\n') && !is_ignored ? aligned_text(text, comment.whitespace_before) : undefined;
+  const newlines = comment.newlines + swallowed;
+  const indent = newlines || is_first ? comment.whitespace_before : undefined;
+  const aligned = is_ignored || keep_indent ? undefined : aligned_text(text, indent);
   return {
     text: aligned === undefined ? text : aligned,
-    newlinesBefore: comment.newlines + swallowed,
+    newlinesBefore: newlines,
     toEndOfLine: comment.type === TOKEN.COMMENT || comment.text.endsWith('\n'),
     alignLines: aligned !== undefined,
     spaceBefore: 'require',
@@ -147,13 +153,13 @@ function convert_comment(comment, swallowed, keep_indent) {
 // The comments before a token, and how many newlines after them are part of
 // their text. Unknown text counts as a comment here. For `#!` and `#include`
 // lines, it includes the newline after them.
-function convert_comments(token, keep_indent) {
+function convert_comments(token, keep_indent, starts_input) {
   if (!token.comments_before) {
     return no_comments;
   }
   let swallowed = 0;
-  const comments = comments_of(token).map(comment => {
-    const converted = convert_comment(comment, swallowed, keep_indent);
+  const comments = comments_of(token).map((comment, index) => {
+    const converted = convert_comment(comment, swallowed, keep_indent, starts_input && index === 0);
     swallowed = comment.text.endsWith('\n') ? 1 : 0;
     return converted;
   });
