@@ -3,8 +3,10 @@
 
 const assert = require('assert');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
-const { js } = require('../../src/index');
+const { execFileSync } = require('child_process');
+const { html, js } = require('../../src/index');
 const { parse_source } = require('../../src/javascript/layout_beautifier');
 const { Options } = require('../../src/javascript/options');
 const { Tokenizer } = require('../../src/javascript/tokenizer');
@@ -21,6 +23,49 @@ describe('layout engine', function() {
     check(source, expected, options);
     check(expected, expected, options);
   };
+
+  describe('option', () => {
+    // The current engine moves the comment to its own line.
+    const source = 'a; /* b\nc */';
+    const moved = 'a;\n/* b\nc */';
+
+    it('can have a dash, or be one of the options for JavaScript only', () => {
+      for (const options of [{ layout_engine: true }, { 'layout-engine': true }, { js: { layout_engine: true } }, { 'layout-engine': false, js: { layout_engine: true } }]) {
+        assert.strictEqual(js(source, options), source);
+      }
+      for (const options of [undefined, {}, { layout_engine: false }, { layout_engine: true, js: { layout_engine: false } }, { css: { layout_engine: true } }]) {
+        assert.strictEqual(js(source, options), moved);
+      }
+    });
+
+    it('applies to the scripts of a page', () => {
+      const page = code => `<script>\n${code.replace(/^(?!c)/gm, '    ')}\n</script>`;
+      for (const options of [{ layout_engine: true }, { 'layout-engine': true }, { js: { layout_engine: true } }, { html: { js: { layout_engine: true } } }]) {
+        assert.strictEqual(html(page(source), options), page(source));
+      }
+      assert.strictEqual(html(page(source), { css: { layout_engine: true } }), page(moved));
+    });
+
+    it('is not one of the defaults', () => {
+      assert.ok(!Object.keys(js.defaultOptions()).includes('layout_engine'));
+    });
+
+    it('can be in the config file of the command line', () => {
+      const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'layout-engine-'));
+      try {
+        const file = path.join(folder, 'a.js');
+        const run = () => execFileSync(process.execPath, [path.join(__dirname, '../../bin/js-beautify.js'), file], { cwd: folder, encoding: 'utf8' }).trimEnd();
+        fs.writeFileSync(file, source);
+        assert.strictEqual(run(), moved);
+        for (const options of [{ layout_engine: true }, { 'layout-engine': true }, { js: { layout_engine: true } }]) {
+          fs.writeFileSync(path.join(folder, '.jsbeautifyrc'), JSON.stringify(options));
+          assert.strictEqual(run(), source);
+        }
+      } finally {
+        fs.rmSync(folder, { recursive: true });
+      }
+    });
+  });
 
   it('adds a blank line after #!, whatever comes next', () => {
     check('#!/bin/node\na;', '#!/bin/node\n\na;');

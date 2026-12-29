@@ -6,7 +6,8 @@ language supplies a tree of blocks and tokens; the user supplies settings.
     file -> tokenizer -> parser -> [ layout(tree, settings) ] -> text
 
 It is experimental. JavaScript uses it with the undocumented `layout_engine`
-option. `../html/layout_beautifier.js` is a trial for HTML, and
+option, from the API, a config file or the options for a page with scripts. The command
+line has no flag for it yet. `../html/layout_beautifier.js` is a trial for HTML, and
 `../css/layout_beautifier.js` is one for CSS. Nothing in this
 folder depends on a language, or on the rest of js-beautify.
 
