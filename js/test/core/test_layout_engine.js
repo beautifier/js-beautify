@@ -105,6 +105,19 @@ describe('layout engine', function() {
       check_case('b();\n\n// c\n', '        b();\n\n        // c\n');
     });
 
+    it('stay beside the code above if they are all on one line', () => {
+      const lines = (...cases) => ['switch (a) {', ...cases, '}'].join('\n');
+      for (const options of [{}, { preserve_newlines: false }]) {
+        for (const label of ['case 2', 'default']) {
+          const next = [`    ${label}:`, '        c();'];
+          check_twice(`switch (a) { case 1: /* b */ ${label}: c(); }`, lines('    case 1: /* b */', ...next), options);
+          check_twice(`switch (a) { case 1: b(); /* c */ /* d */ ${label}: c(); }`, lines('    case 1:', '        b(); /* c */ /* d */', ...next), options);
+          check_twice(`switch (a) { case 1: { b(); } /* c */ ${label}: c(); }`, lines('    case 1: {', '        b();', '    } /* c */', ...next), options);
+          check_twice(`switch (a) { case 1: break; /* c */ ${label}: c(); }`, lines('    case 1:', '        break;', '    /* c */ ' + next[0].trim(), next[1]), options);
+        }
+      }
+    });
+
     it('keep the shape of further lines', () => {
       check_case('b();\n/*\n * c\n *\n * d\n */', '        b();\n        /*\n         * c\n         *\n         * d\n         */');
       check_case('b();\n/* c\n\n   d */', '        b();\n        /* c\n\n           d */');

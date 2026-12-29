@@ -395,9 +395,18 @@ class Parser {
       this.add(children, yield this.member(children, 'section.block', this.statement));
     }
     if (runs_on && !this.at_closer()) {
-      this.take_own_line_comments(children);
+      this.take_case_comments(children);
     }
     return make_block(has_block ? 'caseWithBlock' : 'case', children);
+  }
+
+  // Those that go with the statements before them, and not with the next case.
+  take_case_comments(children) {
+    this.take_own_line_comments(children);
+    // Any others are beside the code above, so the next case has to be on a new line.
+    if (!is_on_new_line(this.current)) {
+      this.replace_comments(this.current.comments_before, 1);
+    }
   }
 
   * case_label() {
