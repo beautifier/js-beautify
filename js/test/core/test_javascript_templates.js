@@ -57,7 +57,17 @@ describe('templating tags in JavaScript', function() {
     });
 
     it('can hold a label that is not one of a case', () => {
+      check('switch (a) {\ncase 1:\n{% if a %}if (b) {} c:{% endif %} d();\n}', 'switch (a) {\n    case 1:\n        {% if a %}if (b) {}\n        c:{% endif %} d();\n}');
       check('{% if a %}if (b) {} c:{% endif %} d();', '{% if a %}if (b) {}\nc:{% endif %} d();');
+    });
+
+    it('hold statements in the braces after a label', () => {
+      check('l: {\n{% if c %}\nif (a) b();\nbreak l;\n{% endif %}\n}', 'l: {\n    {% if c %}\n        if (a) b();\n        break l;\n    {% endif %}\n}');
+      check('l: m: { {{#if c}} d(); n: { {{#if e}}if (a) b();{{/if}} } {{/if}} }',
+        'l: m: {\n    {{#if c}}\n        d();\n        n: {\n            {{#if e}}\n                if (a) b();\n            {{/if}}\n        }\n    {{/if}}\n}', handlebars);
+      check('switch (a ? b : c) {\ncase d:\nl: { {% if c %}if (a) b();{% endif %} }\n}',
+        'switch (a ? b : c) {\n    case d:\n        l: {\n            {% if c %}\n                if (a) b();\n            {% endif %}\n        }\n}');
+      check(': { {% if c %}d;{% endif %} }', ': {\n    {% if c %}\n        d;\n    {% endif %}\n}'); // with no name
     });
 
     it('can end without a semicolon if it is clear that they do', () => {
@@ -110,6 +120,17 @@ describe('templating tags in JavaScript', function() {
       }
       check('f(x => { {% if a %}b(); c(){% endif %} });', 'f(x => {\n    {% if a %}\n        b();\n        c()\n    {% endif %}\n});');
       check('{ "a": 1, {% if b %}"c": 2,{% endif %} "d": 3 }', '{\n    "a": 1,\n    {% if b %}\n        "c": 2,\n    {% endif %}\n    "d": 3\n}');
+    });
+
+    it('are in an object if the braces are after a name in an object, or after a `?`', () => {
+      // In an object, `if` is the name of a method.
+      const object = '{\n    {% if c %}\n        if() {}\n    {% endif %}\n}';
+      const inner = object.replace(/\n/g, '\n    ');
+      stays(`x = a ? ${object} : ${object};`);
+      stays(`a ? b + c : ${object};`);
+      stays(`l: x = ${object};`);
+      stays(`l: f({\n    m: ${inner}\n});`);
+      stays(`x = {\n    m: ${inner},\n    default: ${inner}\n};`);
     });
 
     it('indent the items of an array', () => {

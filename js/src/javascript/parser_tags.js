@@ -10,7 +10,7 @@ const { Token } = require('../core/token');
 const { code_after, end_of_split, find_tags, is_part, merge_parts } = require('../layout/section_tokens');
 const { own_closer } = require('../layout/sections');
 const { TOKEN } = require('./tokenizer');
-const { is_on_new_line, looks_like_object, never_starts, source_text_of } = require('./parser_nodes');
+const { is_on_new_line, is_word, looks_like_object, never_starts, source_text_of } = require('./parser_nodes');
 
 const openers = new Set([TOKEN.START_EXPR, TOKEN.START_BLOCK, TOKEN.START_TEMPLATE_STRING]);
 const closers = new Set([TOKEN.END_EXPR, TOKEN.END_BLOCK, TOKEN.END_TEMPLATE_STRING]);
@@ -23,6 +23,7 @@ const operand_ends = new Set([TOKEN.WORD, TOKEN.STRING, TOKEN.TAG, TOKEN.UNKNOWN
 const before_object = new Set([TOKEN.EQUALS, TOKEN.COMMA, TOKEN.START_EXPR, TOKEN.OPERATOR]);
 const before_operand = new Set(['return', 'throw', 'yield', 'default']);
 const postfix_operators = new Set(['!', '++', '--']);
+const case_words = new Set(['case', 'default']);
 const before_statement = new Set(['else', 'do']);
 const line_starters = new Set(['case', 'default', 'var', 'let', 'const', 'return', 'if', 'for', 'while', 'do', 'switch', 'try', 'throw', 'break', 'continue']);
 const complete_words = new Set(['break', 'continue', 'return', 'yield']); // on a line of their own
@@ -37,7 +38,8 @@ class Bracket {
     this.holds = parent && parent.holds === 'source' ? 'source' : holds;
     this.opener = opener;
     this.parent = parent;
-    this.label = undefined; // after `case`, how many `?` have no `:` yet
+    this.is_case = false; // after `case` or `default`, up to the `:`
+    this.ternaries = 0; // how many `?` have no `:` yet
   }
 
   // The one that a closer closes, if any. In broken code, others in it may be open.
@@ -52,19 +54,30 @@ class Bracket {
     }
     return undefined;
   }
-}
 
-// Marks the `:` of `case a:` and `default:` with `ends_label`.
-function find_label_end(token, bracket) {
-  const { type, text } = token;
-  if (type === TOKEN.RESERVED && (text === 'case' || text === 'default')) {
-    bracket.label = 0;
-  } else if (type === TOKEN.OPERATOR && bracket.label !== undefined) {
-    if (text === '?') {
-      bracket.label++;
-    } else if (text === ':' && bracket.label-- === 0) {
-      token.ends_label = true;
-      bracket.label = undefined;
+  // Marks the `:` of each label in it, given its tokens in order and the code before each.
+  // `label` is 'case' for `case a:` and `default:`, and otherwise 'name'.
+  find_label(token, before) {
+    const { type, text } = token;
+    if (this.holds !== 'statement') {
+      return;
+    }
+    if (type === TOKEN.RESERVED && case_words.has(text)) {
+      this.is_case = true;
+      this.ternaries = 0;
+    } else if (type === TOKEN.OPERATOR && text === '?') {
+      this.ternaries++;
+    } else if (type === TOKEN.OPERATOR && text === ':') {
+      this.read_colon(token, before);
+    }
+  }
+
+  read_colon(token, before) {
+    if (this.ternaries) {
+      this.ternaries--;
+    } else if (this.is_case || (before && is_word(before))) {
+      token.label = this.is_case ? 'case' : 'name';
+      this.is_case = false;
     }
   }
 }
@@ -91,7 +104,7 @@ class BracketFinder {
       if (openers.has(token.type)) {
         bracket = new Bracket(this.holds_of(token), token, bracket);
       } else {
-        find_label_end(token, bracket);
+        bracket.find_label(token, this.before);
       }
       this.note(token);
     }
@@ -121,7 +134,7 @@ class BracketFinder {
 
   needs_value() {
     const { before } = this;
-    if (!before || before.ends_label || before.text === '=>') {
+    if (!before || before.label || before.text === '=>') {
       return false;
     }
     return before_object.has(before.type) || (before.type === TOKEN.RESERVED && before_operand.has(before.text));
@@ -222,8 +235,8 @@ class TagPlaces {
     return (holds === 'statement' || holds === 'object') && this.is_after_whole(position) && may_start(next);
   }
 
-  is_separator({ type, ends_label }, holds) {
-    return type === TOKEN.SEMICOLON || (holds === 'statement' && ends_label) || type === (holds === 'statement' ? TOKEN.END_BLOCK : TOKEN.COMMA);
+  is_separator({ type, label }, holds) {
+    return type === TOKEN.SEMICOLON || label === 'case' || type === (holds === 'statement' ? TOKEN.END_BLOCK : TOKEN.COMMA);
   }
 
   // Whether the tag there can have a line of its own.
