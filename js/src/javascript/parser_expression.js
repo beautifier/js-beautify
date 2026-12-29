@@ -65,6 +65,7 @@ class Expression {
     this.is_operand = false; // whether `previous` ends an operand
     this.glued = false; // no space after `previous`
     this.label_end = -1; // where a `:` that is not part of `?:` ended
+    this.colon_end = -1; // where a `:` ended that the `{` after it can leave once it wraps
     this.ternary_depth = 0;
     this.assigned = false; // since the last comma
     this.is_class = false; // the next `{` starts the body of a class
@@ -370,8 +371,9 @@ class Expression {
     // Only the one after the name of a property counts as a separator.
     const ends_name = this.context === 'property' && this.nodes.length === 1;
     const colon = ends_name ? parser.take(false, 'forbid', 'separator', 'colon') : parser.take(false, 'forbid');
-    const stays = !parser.at_text('{') || parser.options.brace_style !== 'expand' || parser.is_inline();
-    if (stays && !never_starts_item(parser.current)) {
+    if (parser.at_text('{') && parser.options.brace_style === 'expand') {
+      this.colon_end = parser.position; // it only stays beside the colon if it is on one line
+    } else if (!never_starts_item(parser.current)) {
       colon.wrapAfter = 'forbid';
     }
     if (this.is_statement) {
@@ -397,11 +399,13 @@ class Expression {
 
   braces() {
     const kind = !this.is_class && this.is_object() ? 'object' : 'block';
-    const wrap_before = this.wrap_before_brace();
+    const must_stay = this.must_stay();
+    const stays = must_stay || this.stays_if_wrapped();
+    const stays_if_inline = must_stay || this.colon_end === this.parser.position;
     this.needs_body = false;
     this.is_method = this.last === ')';
     const has_specifiers = this.is_module && before_specifiers.has(this.last);
-    const braces = this.parser.brace(kind, wrap_before, this.is_class);
+    const braces = this.parser.brace(kind, stays, stays_if_inline, this.is_class);
     this.is_class = false;
     return has_specifiers ? this.specifiers(braces) : braces;
   }
@@ -431,12 +435,14 @@ class Expression {
   }
 
   // `{` stays beside these even when braces are expanded.
-  wrap_before_brace() {
-    if (this.after_restricted || (this.previous && this.previous.type === TOKEN.EQUALS)) {
-      return 'forbid';
-    }
+  must_stay() {
+    return this.after_restricted || (!!this.previous && this.previous.type === TOKEN.EQUALS);
+  }
+
+  // Whether `{` stays beside what is before it if there is a wrap inside the braces.
+  stays_if_wrapped() {
     const may_stay = this.previous ? this.last === '=>' : this.context === 'item' && !this.is_own_row();
-    return may_stay && this.parser.is_collapsed() ? 'forbid' : undefined;
+    return may_stay && this.parser.is_collapsed();
   }
 
   // For a `{` that starts an item: whether it can get a line of its own.

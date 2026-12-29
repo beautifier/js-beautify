@@ -168,6 +168,25 @@ Tokenizer.prototype._reset = function() {
   in_html_comment = false;
 };
 
+// Where to go on after the last token so far. See go_back.
+Tokenizer.prototype.get_place = function() {
+  return { position: this._input.__position, in_html_comment: in_html_comment };
+};
+
+// Reads the tokens after that one again, for a parser that found out more about it. Needs the
+// place from when it was the last one.
+Tokenizer.prototype.go_back = function(token, place) {
+  this._input.__position = place.position;
+  in_html_comment = place.in_html_comment;
+  this.__previous = token;
+  this.__open_token = token.parent;
+  this.__open_stack = [];
+  for (var open_token = token.parent; open_token; open_token = open_token.parent) {
+    this.__open_stack.push(open_token.parent);
+  }
+  this.__open_stack.reverse();
+};
+
 Tokenizer.prototype._get_next_token = function(previous_token, open_token) {
   var token = null;
   var whitespace = this._readWhitespace();

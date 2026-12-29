@@ -323,11 +323,59 @@ describe('layout engine', function() {
         return start.call(this);
       };
       try {
-        check('x = { a: bbbbbbbbbbbbbbb };', 'x = {\n    a: bbbbbbbbbbbbbbb\n};', inline(20));
+        check('x = { a: bbbbbbbbb };', 'x = {\n    a: bbbbbbbbb\n};', inline(20));
+        check('x = function() { return { a: b }/c/d };', 'x = function() {\n    return { a: b } / c / d\n};', inline(30));
       } finally {
         Tokenizer.prototype.start = start;
       }
-      assert.strictEqual(count, 1);
+      assert.strictEqual(count, 2);
+    });
+
+    // To see whether the outer ones stay on one line, the parser reads ahead.
+    it('leave a `/` after an object to be read as an operator', () => {
+      check_twice('x = function() { return { a: 1 }/b/c };', 'x = function() { return { a: 1 } / b / c };', inline(0));
+      check_twice('x = function() { return { a: 1 }/b/c;\n};', 'x = function() {\n    return { a: 1 } / b / c;\n};', inline(0));
+      check_twice('x = function() { y = { a: { b: 1 }/c/d }/e/f; if (g) { h } /i/.j(); };',
+        'x = function() { y = { a: { b: 1 } / c / d } / e / f; if (g) { h } /i/.j(); };', inline(0));
+      // Braces after it that do not end on the line are not part of the outer ones.
+      check_twice('x = function() { y = { a: 1 }/"b/c }", { d: 1,\ne: 2 }; };',
+        'x = function() {\n    y = { a: 1 } / "b/c }", {\n        d: 1,\n        e: 2\n    };\n};', inline(0));
+      // What is open there is still open, such as a template, brackets or an HTML comment.
+      check_twice('x = function() { return [`${[{ a: 1 }/b/c]}d  e`,f] };', 'x = function() { return [`${[{ a: 1 }/b/c]}d  e`, f] };', inline(0));
+      check_twice('x = [function() { return [`${[{ a: 1 }/b/c]}d  e`, (f\n)] }];',
+        'x = [function() {\n    return [`${[{ a: 1 }/b/c]}d  e`, (f)]\n}];', inline(0));
+      check_twice('<!-- a\nx = function() { return { a: 1 }/b/c;\n-->\nd\n};', '<!-- a\nx = function() {\n    return { a: 1 } / b / c;\n    -->\n    d\n};', inline(0));
+    });
+
+    it('stay beside what is before them if they do not wrap', () => {
+      check_twice('xxxxxxxxxx = { a: bbbb };', 'xxxxxxxxxx = {\n    a: bbbb\n};', inline(16));
+      check_twice('x = {\na:\n/* c */\nb };', 'x = {\n    a: /* c */ b\n};', expand);
+      check_twice('x = {\na:\n/* c */ { b: 1 } };', 'x = {\n    a: /* c */ { b: 1 }\n};', expand);
+      check_twice('x = {\na: /* c */\n{ b: 1 } };', 'x = {\n    a: /* c */\n        {\n            b: 1\n        }\n};',
+        Object.assign({ wrap_line_length: 12 }, expand));
+      check_twice('do\n/* c */\n{ b } while (a);', 'do /* c */ { b } while (a);', expand);
+      check_twice('ffffffffffff(/* a */ { b: 1 });', 'ffffffffffff(\n    /* a */ { b: 1 });', Object.assign({ wrap_line_length: 24 }, expand));
+      check_twice('f(/* a */ { b: ccccccccccc });', 'f( /* a */\n    {\n        b: ccccccccccc\n    });', Object.assign({ wrap_line_length: 16 }, expand));
+    });
+
+    // All tokens are read first if some of the code is kept as it is.
+    it('are not read again beside code that is kept', () => {
+      const kept = '/* beautify preserve:start */\na  =  1;\n/* beautify preserve:end */';
+      check_twice(`x = function() { return { a: 1 }/b/c };\n${kept}`, `x = function() { return { a: 1 } /b/c };\n${kept}`, inline(0));
+    });
+
+    it('can hold a template string that never ends', () => {
+      check_twice('x = { a: `b${ c };', 'x = {\n    a: `b${ c };', inline(80));
+    });
+
+    it('have the same rules as any others once they wrap', () => {
+      const wrapped = brace_style => ({ brace_style, wrap_line_length: 28 });
+      check_twice('x = function() { if (a) { b } else { c } };',
+        'x = function() {\n    if (a) { b } else { c }\n};', wrapped('collapse,preserve-inline'));
+      check_twice('x = function() { if (a) { b } else { c } };',
+        'x = function() {\n    if (a) { b }\n    else { c }\n};', wrapped('end-expand,preserve-inline'));
+      check_twice('f({ a: { bbbbbbbb: cc } });',
+        'f(\n{\n    a:\n    {\n        bbbbbbbb: cc\n    }\n});', { brace_style: 'expand,preserve-inline', wrap_line_length: 20 });
     });
 
     it('include empty ones, unless they keep a blank line', () => {

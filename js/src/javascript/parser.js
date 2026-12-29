@@ -50,14 +50,14 @@ function separate_shebang(comments, token) {
 
 // The methods that read code which can nest are generators: see run_nested.
 class Parser {
-  constructor(tokenizer, options, has_preserved, expanded, tokens) {
+  constructor(tokenizer, options, has_preserved) {
     this.tokenizer = tokenizer;
     this.options = options;
-    this.expanded = expanded; // positions of each `{` that does not stay on one line
-    this.tokens = tokens; // those read so far
+    this.tokens = []; // those read so far
     this.position = 0;
     const { has_tags } = tokenizer;
-    if (has_preserved || has_tags) {
+    this.reads_all = has_preserved || has_tags; // before it parses any
+    if (this.reads_all) {
       while (this.peek(this.tokens.length)) {} // jshint ignore:line
       this.tokens = merge_preserved(this.tokens);
     }
@@ -67,7 +67,10 @@ class Parser {
     }
     this.current = this.peek(0);
     this.last_text = '';
-    this.in_inline = false; // directly in braces that stay on one line
+    // Directly in braces that stay on one line: what to change in the tree if they do not
+    // after all. Pairs of a node and its new properties. Otherwise null.
+    this.once_wrapped = null;
+    this.has_reread = false; // whether any tokens were read again: see note_end
     this.in_array = false; // directly in one, not in a call or braces inside it
     this.in_template = false; // where the source is kept as it is
   }
@@ -79,6 +82,9 @@ class Parser {
       const token = this.tokenizer.read_token();
       if (!token) {
         return undefined;
+      }
+      if (token.type === TOKEN.END_BLOCK && !this.reads_all) {
+        token.end = this.tokenizer.get_place(); // see note_end
       }
       this.tokens.push(token);
     }
@@ -397,7 +403,7 @@ class Parser {
   }
 
   // Goes on with a copy of the token that has no comments before it, but that many more
-  // newlines. The token itself can be read again: see layout_beautifier.js.
+  // newlines.
   drop_comments(newlines = 0) {
     this.current = Object.assign(new Token(), this.current);
     this.current.comments_before = null;
@@ -420,12 +426,19 @@ class Parser {
   }
 
   // Such as `while (...) body`, given the words that start it.
-  * clause(children, has_head, wrap_before) {
+  * clause(children, has_head) {
     if (has_head) {
       yield this.head(children);
     }
     children.push(yield this.body());
-    return make_block('clause', children, wrap_before);
+    return make_block('clause', children);
+  }
+
+  // One that comes after another, such as `else`.
+  * next_clause(children, has_head, wrap_before) {
+    const node = yield this.clause(children, has_head);
+    this.unless_inline(node, 'wrapBefore', wrap_before);
+    return node;
   }
 
   // The bracketed part of `if (...)`; missing in broken code.
@@ -464,9 +477,6 @@ class Parser {
   // Whether `else`, `catch` or `finally` goes on the line of the `}` before it.
   // Not if the `}` closes something further in, as in `if (a) for (;;) {} else`.
   wrap_after_brace(previous) {
-    if (this.in_inline) {
-      return undefined;
-    }
     const last = previous.children[previous.children.length - 1];
     let joins = false;
     if (block_kinds.has(last.kind) && !this.current.comments_before) {
@@ -479,7 +489,7 @@ class Parser {
     const children = [(yield this.clause([this.take(true)], false))];
     while (this.at_word('catch') || this.at_word('finally')) {
       const wrap_before = this.wrap_after_brace(children[children.length - 1]);
-      children.push(yield this.clause([this.take(true)], true, wrap_before));
+      children.push(yield this.next_clause([this.take(true)], true, wrap_before));
     }
     return make_block('if', children);
   }
@@ -493,7 +503,7 @@ class Parser {
       if (is_else_if) {
         words.push(this.take(true, 'forbid'));
       }
-      children.push(yield this.clause(words, is_else_if, wrap_before));
+      children.push(yield this.next_clause(words, is_else_if, wrap_before));
       if (!is_else_if) {
         break;
       }
@@ -531,10 +541,11 @@ class Parser {
 
   // With "preserve-inline", a block with no newline in it stays on one line.
   is_inline() {
-    if (!this.options.brace_preserve_inline || this.expanded.has(this.position)) {
+    if (!this.options.brace_preserve_inline) {
       return false;
     }
-    return this.is_empty_pair() || this.is_on_one_line();
+    const is_inside = this.once_wrapped && !this.has_reread; // then the scan for those covered it
+    return is_inside || this.is_empty_pair() || this.is_on_one_line();
   }
 
   // Whether there is no newline from a `{` to its `}`.
@@ -565,9 +576,9 @@ class Parser {
       this.peek(1).text === '}' && !this.peek(1).comments_before);
   }
 
-  // Whether `{` stays on the line, whatever the source had.
+  // Whether a `{` that wraps inside stays on the line, whatever the source had.
   is_collapsed() {
-    return !wraps_before_brace.has(this.options.brace_style) && !this.is_inline() &&
+    return !wraps_before_brace.has(this.options.brace_style) &&
       !(this.in_array && this.options.keep_array_indentation);
   }
 
@@ -588,26 +599,57 @@ class Parser {
     children.push(close);
   }
 
-  * brace(kind, wrap_before, is_class) {
+  // `stays` is whether the `{` stays beside what is before it, and `stays_if_inline` the same
+  // for braces that stay on one line.
+  * brace(kind, stays, stays_if_inline, is_class) {
     const inline = this.is_inline();
-    if (!wrap_before && this.stays_when_expanded()) {
-      wrap_before = 'forbid';
-    }
-    const { position, in_array: was_in_array, in_inline: was_in_inline } = this;
+    const always_stays = this.stays_when_expanded();
+    const wrap_before = always_stays || stays ? 'forbid' : undefined;
+    const { in_array: was_in_array, once_wrapped: was_once_wrapped } = this;
+    const changes = inline ? [] : null;
     this.in_array = false;
-    this.in_inline = inline;
-    const children = [this.open_brace(!inline && wrap_before !== 'forbid')];
-    children[0].position = position;
+    this.once_wrapped = changes;
+    const children = [this.open_brace(!wrap_before)];
+    children[0].once_wrapped = changes;
     yield this.brace_members(children, kind, is_class);
     this.in_array = was_in_array;
-    this.in_inline = was_in_inline;
+    this.once_wrapped = was_once_wrapped;
     if (this.at_text('}')) {
-      this.current.ends_operand = kind === 'object';
+      this.note_end(kind);
       this.close_brace(children);
     } else {
       this.take_unclosed_comments(children);
     }
-    return make_block(inline ? inline_kinds[kind] : kind, children, wrap_before);
+    if (!inline) {
+      return make_block(kind, children, wrap_before);
+    }
+    const block = make_block(inline_kinds[kind], children, always_stays || stays_if_inline ? 'forbid' : undefined);
+    changes.push([block, { kind, wrapBefore: wrap_before }]);
+    return block;
+  }
+
+  // The value of a property that only applies once the braces around it wrap.
+  unless_inline(node, name, value) {
+    if (this.once_wrapped) {
+      this.once_wrapped.push([node, {
+        [name]: value
+      }]);
+    } else {
+      node[name] = value;
+    }
+  }
+
+  // At a `}`. After an object, a `/` or `<` is an operator. If the tokens after it are read
+  // already, to see if other braces stay on one line, the tokenizer did not know that yet.
+  note_end(kind) {
+    const { current, position } = this;
+    current.ends_operand = kind === 'object';
+    const next = this.tokens[position + 1];
+    if (current.ends_operand && current.end && next && next.type === TOKEN.STRING) { // a regular expression, or XML
+      this.tokens.length = position + 1;
+      this.tokenizer.go_back(current, current.end);
+      this.has_reread = true;
+    }
   }
 
   * brace_members(children, kind, is_class) {
@@ -621,7 +663,7 @@ class Parser {
   open_brace(may_wrap) {
     const open = this.take(true, undefined, 'open');
     if (this.options.brace_style === 'expand' && may_wrap && open.commentsBefore) {
-      open.newlinesBefore = Math.max(open.newlinesBefore, 1); // the newline goes after the comments
+      this.unless_inline(open, 'newlinesBefore', Math.max(open.newlinesBefore, 1)); // the newline goes after the comments
     }
     return open;
   }
@@ -746,8 +788,8 @@ class Parser {
   }
 }
 
-function parse(tokenizer, options, has_preserved, expanded = new Set(), tokens = []) {
-  return run_nested(new Parser(tokenizer, options, has_preserved, expanded, tokens).root());
+function parse(tokenizer, options, has_preserved) {
+  return run_nested(new Parser(tokenizer, options, has_preserved).root());
 }
 
 module.exports.parse = parse;

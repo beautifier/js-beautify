@@ -252,7 +252,7 @@ HTML trial, `wrap_attributes: force` is `always`, `wrap_attributes_min_attrs` is
 `minItems`, and the `aligned` values are `indentMode: aligned`.
 
 If the braces of `brace_preserve_inline` do not stay on one line after all, the adapter
-parses again with them as ordinary braces, and lays that out.
+changes them to ordinary braces in the same tree, and lays that out again.
 
 ## Performance
 
