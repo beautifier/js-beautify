@@ -2730,6 +2730,16 @@ exports.test_data = {
         ]
       }],
       tests: [{
+        comment: 'Keep the alternatives indented when operators end the line',
+        unchanged: [
+          'send(',
+          '    ready ?',
+          '        one :',
+          '        two,',
+          '    last',
+          ');'
+        ]
+      }, {
         comment: 'comprehensive, various newlines',
         input: inputlib.operator_position.comprehensive,
         output: [
@@ -2807,6 +2817,42 @@ exports.test_data = {
         value: "'after-newline'"
       }],
       tests: [{
+        comment: 'Issue #1676: indent a ternary within a multiline argument list',
+        unchanged: [
+          'console.log(',
+          '    true',
+          '        ? true',
+          '        : false',
+          ');'
+        ]
+      }, {
+        comment: 'Do not indent twice when the condition starts beside the opening parenthesis',
+        unchanged: [
+          'send(ready',
+          '    ? one',
+          '    : two);'
+        ]
+      }, {
+        comment: 'End the ternary indentation at the next argument',
+        input: [
+          'send(',
+          '    first,',
+          '    ready ?',
+          '    one :',
+          '    two,',
+          '    last',
+          ');'
+        ],
+        output: [
+          'send(',
+          '    first,',
+          '    ready',
+          '        ? one',
+          '        : two,',
+          '    last',
+          ');'
+        ]
+      }, {
         comment: 'comprehensive, various newlines',
         input: inputlib.operator_position.comprehensive,
         output: [
@@ -2883,6 +2929,47 @@ exports.test_data = {
         value: "'preserve-newline'"
       }],
       tests: [{
+        comment: 'A nested call stays relative to the ternary branch',
+        unchanged: [
+          'send(',
+          '    ready',
+          '        ? select(',
+          '            value',
+          '        )',
+          '        : missing,',
+          '    last',
+          ');'
+        ]
+      }, {
+        comment: 'A line break inside a call does not split an inline ternary',
+        unchanged: [
+          'send(',
+          '    ready ? select(',
+          '        value',
+          '    ) : other,',
+          '    last',
+          ');'
+        ]
+      }, {
+        comment: 'Keep the ternary after an instanceof expression and end it at the comma',
+        input: [
+          'send(',
+          '    ready',
+          '    ? item',
+          '    instanceof Type',
+          '    : async value => value,',
+          '    last',
+          ');'
+        ],
+        output: [
+          'send(',
+          '    ready',
+          '        ? item instanceof Type',
+          '        : async value => value,',
+          '    last',
+          ');'
+        ]
+      }, {
         comment: 'comprehensive, various newlines',
         input: inputlib.operator_position.comprehensive,
         output: [
