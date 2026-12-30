@@ -32,7 +32,6 @@
 
 */
 /*jshint strict:false */
-/*jshint esversion: 6 */
 
 const { globSync } = require('glob');
 
