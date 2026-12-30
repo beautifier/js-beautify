@@ -1022,7 +1022,8 @@ Beautifier.prototype.handle_word = function(current_token) {
   } else if (this._flags.last_token.type === TOKEN.SEMICOLON && is_expression(this._flags.mode)) {
     prefix = 'SPACE';
   } else if (this._flags.last_token.type === TOKEN.STRING) {
-    prefix = 'NEWLINE';
+    // import data from 'data.json' with { type: 'json' }
+    prefix = in_array(current_token.text, ['with', 'assert']) && this._tokens.peek().text === '{' ? 'SPACE' : 'NEWLINE';
   } else if (this._flags.last_token.type === TOKEN.RESERVED || this._flags.last_token.type === TOKEN.WORD ||
     (this._flags.last_token.text === '*' &&
       (in_array(this._last_last_text, ['function', 'yield']) ||
