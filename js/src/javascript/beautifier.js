@@ -544,7 +544,33 @@ Beautifier.prototype.start_of_object_property = function() {
     (this._flags.last_token.text === ':' && this._flags.ternary_depth === 0) || (reserved_array(this._flags.last_token, ['get', 'set'])));
 };
 
+// A line break after break, continue, return or yield ends the statement:
+// return
+// [a, b].forEach(c)
+Beautifier.prototype.is_after_ended_statement = function(current_token) {
+  return reserved_array(this._flags.last_token, ['break', 'continue', 'return', 'yield']) &&
+    has_newline_before(current_token) &&
+    (in_array(current_token.type, [TOKEN.START_EXPR, TOKEN.START_BLOCK, TOKEN.STRING, TOKEN.START_TEMPLATE_STRING]) ||
+      in_array(current_token.text, ['+', '-', '!', '~']));
+};
+
+Beautifier.prototype.start_after_ended_statement = function(current_token) {
+  if (!this.is_after_ended_statement(current_token)) {
+    return false;
+  }
+  var last_token = this._flags.last_token;
+  this.handle_whitespace_and_comments(current_token);
+  this.print_newline();
+  // print_newline can close the statement, whose parent has an older last_token
+  this._flags.last_token = last_token;
+  return true;
+};
+
 Beautifier.prototype.start_of_statement = function(current_token) {
+  if (this.start_after_ended_statement(current_token)) {
+    return true;
+  }
+
   var start = false;
   start = start || reserved_array(this._flags.last_token, ['var', 'let', 'const']) && current_token.type === TOKEN.WORD;
   start = start || reserved_word(this._flags.last_token, 'do');
@@ -744,7 +770,10 @@ Beautifier.prototype.handle_end_expr = function(current_token) {
 };
 
 Beautifier.prototype.handle_start_block = function(current_token) {
-  this.handle_whitespace_and_comments(current_token);
+  var after_ended_statement = this.start_after_ended_statement(current_token);
+  if (!after_ended_statement) {
+    this.handle_whitespace_and_comments(current_token);
+  }
 
   // Check if this is should be treated as a ObjectLiteral
   var next_token = this._tokens.peek();
@@ -752,7 +781,7 @@ Beautifier.prototype.handle_start_block = function(current_token) {
   if (this._flags.last_word === 'switch' && this._flags.last_token.type === TOKEN.END_EXPR) {
     this.set_mode(MODE.BlockStatement);
     this._flags.in_case_statement = true;
-  } else if (this._flags.case_body) {
+  } else if (this._flags.case_body || after_ended_statement) {
     this.set_mode(MODE.BlockStatement);
   } else if (second_token && (
       (in_array(second_token.text, [':', ',']) && in_array(next_token.type, [TOKEN.STRING, TOKEN.START_TEMPLATE_STRING, TOKEN.WORD, TOKEN.RESERVED])) ||
@@ -1260,7 +1289,8 @@ Beautifier.prototype.handle_operator = function(current_token) {
   var isUnary = in_array(current_token.text, ['-', '+']) && (
     in_array(this._flags.last_token.type, [TOKEN.START_BLOCK, TOKEN.START_EXPR, TOKEN.EQUALS, TOKEN.OPERATOR]) ||
     in_array(this._flags.last_token.text, line_starters) ||
-    this._flags.last_token.text === ','
+    this._flags.last_token.text === ',' ||
+    this.is_after_ended_statement(current_token)
   );
 
   // Remember prefix unary operators so that no line wrap is ever inserted
