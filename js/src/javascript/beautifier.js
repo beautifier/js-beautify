@@ -63,6 +63,25 @@ function reserved_array(token, words) {
   return token && token.type === TOKEN.RESERVED && in_array(token.text, words);
 }
 
+// The block of an if, for, while, etc. is never part of an expression, so the
+// token after its '}' starts a new statement. This also matches class methods with
+// these names, where the token after the '}' starts a new member.
+function ends_control_block(token) {
+  if (token.type !== TOKEN.END_BLOCK || !token.opened) {
+    return false;
+  }
+  var before = token.opened.previous;
+  if (before && before.type === TOKEN.END_EXPR && before.opened) {
+    // for await (...) {}
+    before = before.opened.previous;
+    if (reserved_word(before, 'await')) {
+      before = before.previous;
+    }
+    return reserved_array(before, ['if', 'for', 'while', 'switch', 'catch']);
+  }
+  return reserved_array(before, ['else', 'try', 'catch', 'finally']);
+}
+
 // QML declarations such as `property var x`. These words on one line are never
 // valid JavaScript, so they can be kept together without affecting JavaScript.
 function is_qml_property_declaration(token) {
@@ -689,6 +708,13 @@ Beautifier.prototype.handle_start_expr = function(current_token) {
 
   if (this._flags.last_token.text === ';' || this._flags.last_token.type === TOKEN.START_BLOCK) {
     this.print_newline();
+  } else if (ends_control_block(this._flags.last_token)) {
+    if (this._previous_flags.inline_frame && !current_token.newlines) {
+      this.allow_wrap_or_preserved_newline(current_token);
+      this._output.space_before_token = true;
+    } else {
+      this.print_newline();
+    }
   } else if (this._flags.last_token.type === TOKEN.END_EXPR || this._flags.last_token.type === TOKEN.START_EXPR || this._flags.last_token.type === TOKEN.END_BLOCK || this._flags.last_token.text === '.' || this._flags.last_token.type === TOKEN.COMMA) {
     // do nothing on (( and )( and ][ and ]( and .(
     // TODO: Consider whether forcing this is required.  Review failing tests when removed.

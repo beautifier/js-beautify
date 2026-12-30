@@ -4146,6 +4146,110 @@ exports.test_data = {
         ]
       }]
     }, {
+      name: "New line after the block of a control statement",
+      description: "A bracket or parenthesis after the block starts a new statement, issue #1342",
+      tests: [{
+        input: 'for (;;) {a()}[b, c].forEach(d);',
+        output: [
+          'for (;;) {',
+          '    a()',
+          '}',
+          '[b, c].forEach(d);'
+        ]
+      }, {
+        input: 'if (a) {b()}(function() {})();',
+        output: [
+          'if (a) {',
+          '    b()',
+          '}',
+          '(function() {})();'
+        ]
+      }, {
+        input: 'if (a) {} else {}[b].c(); try {} catch (e) {}[b].c(); try {} catch {}(b); try {} finally {}(b); switch (a) {}(b);',
+        output: [
+          'if (a) {} else {}',
+          '[b].c();',
+          'try {} catch (e) {}',
+          '[b].c();',
+          'try {} catch {}',
+          '(b);',
+          'try {} finally {}',
+          '(b);',
+          'switch (a) {}',
+          '(b);'
+        ]
+      }, {
+        input: 'async () => {for await (a of b) {}[c].d()}',
+        output: [
+          'async () => {',
+          '    for await (a of b) {}',
+          '    [c].d()',
+          '}'
+        ]
+      }, {
+        comment: 'nested statements end as well',
+        input: 'while (a) if (b) {}[c].d(); e();',
+        output: [
+          'while (a)',
+          '    if (b) {}',
+          '[c].d();',
+          'e();'
+        ]
+      }, {
+        input: 'while (a) {}(b);',
+        output: [
+          'while (a) {}',
+          '(b);'
+        ]
+      }, {
+        comment: 'other blocks can be part of an expression',
+        unchanged: [
+          'a = function() {}(b);',
+          'a.if(b) {}(c);'
+        ]
+      }]
+    }, {
+      name: "Blocks of control statements with preserve-inline",
+      description: "An inline block and the statement after it stay on the line",
+      options: [
+        { name: "brace_style", value: "'collapse,preserve-inline'" }
+      ],
+      tests: [{
+        unchanged: 'foo(function() { if (a) { b() } [c].d(); });'
+      }, {
+        unchanged: 'foo(function() { if (a) { b() } (c); });'
+      }, {
+        comment: 'a line break after the inline block is kept',
+        fragment: true,
+        unchanged: 'if (a) { b() }\n[c].d();'
+      }]
+    }, {
+      name: "Wrap before the statement after an inline block",
+      description: "The line can still wrap after the block, the block stays inline",
+      options: [
+        { name: "brace_style", value: "'collapse,preserve-inline'" },
+        { name: "wrap_line_length", value: "14" }
+      ],
+      tests: [{
+        fragment: true,
+        input: 'if (a) { b() } [c, d];',
+        output: [
+          'if (a) { b() }',
+          '[c, d];'
+        ]
+      }]
+    }, {
+      name: "A line break after an inline block is kept without preserve_newlines",
+      description: "",
+      options: [
+        { name: "brace_style", value: "'collapse,preserve-inline'" },
+        { name: "preserve_newlines", value: "false" }
+      ],
+      tests: [{
+        fragment: true,
+        unchanged: 'if (a) { b() }\n[c].d();'
+      }]
+    }, {
       name: "Smarty templating",
       description: "Smarty can only be used without django and handlebars",
       options: [
