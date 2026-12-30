@@ -37,3 +37,5 @@ class Token:
         self.closed = None
         self.directives = None
         self.is_unary_prefix = False
+        self.is_list_item_prefix = False
+        self.follows_list_item_prefix = False

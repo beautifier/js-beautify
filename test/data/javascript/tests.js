@@ -216,6 +216,39 @@ exports.test_data = {
         output: 'var a = [~x]'
       }]
     }, {
+      name: "Keep block comments on the line of the list item they precede",
+      description: "Issue #702",
+      matrix: [{
+        options: [{ name: "preserve_newlines", value: "true" }]
+      }, {
+        options: [{ name: "preserve_newlines", value: "false" }]
+      }],
+      tests: [{
+        unchanged: 'var lst = [\n    /* 0 */ foo,\n    /* 1 */ bar(a, b),\n    /* 2 */ baz\n];'
+      }, {
+        unchanged: 'foo(\n    /* a */ 1,\n    /* b */ 2);'
+      }, {
+        unchanged: 'foo(\n    /* a */ function() {},\n    /* b */ x => 1);'
+      }, {
+        comment: 'several comments before one item',
+        unchanged: 'var lst = [\n    /* a */ /* b */ foo\n];'
+      }, {
+        comment: 'comments on their own line stay there',
+        unchanged: 'var lst = [\n    /* a */\n    foo,\n    /* b */\n    baz\n];'
+      }, {
+        unchanged: 'var lst = [\n    /*\n     * a\n     */\n    foo\n];'
+      }, {
+        comment: 'comments that do not precede an item',
+        unchanged: 'var lst = [\n    foo\n    /* end */\n];'
+      }, {
+        comment: 'comments before a block or a statement are not list items',
+        input: 'foo(\n/* a */ {\nb: 1\n});',
+        output: 'foo(\n    /* a */\n    {\n        b: 1\n    });'
+      }, {
+        input: '/* a */ foo();\n/* b */ bar();',
+        output: '/* a */\nfoo();\n/* b */\nbar();'
+      }]
+    }, {
       name: "Unicode Support",
       description: "",
       tests: [{
