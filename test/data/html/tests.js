@@ -5064,6 +5064,38 @@ exports.test_data = {
         '}'
       ]
     }, {
+      comment: 'Issue #2351 - Interpolation right after a non-space character must not break control flow indenting',
+      input: [
+        '@if (item.parent) {',
+        '<a [routerLink]="item.parent.link">',
+        '{{ item.parent.name }} ({{ item.parent.tag }})',
+        '</a>',
+        '} @else {',
+        '<ng-container i18n>No parent assigned</ng-container>',
+        '}',
+        '@if (a) {',
+        '<p>{{ numerator }}/{{ denominator }}</p>',
+        '<p>{{ firstName }}&nbsp;{{ lastName }}</p>',
+        '} @else {',
+        '<p>x</p>',
+        '}'
+      ],
+      output: [
+        '@if (item.parent) {',
+        '    <a [routerLink]="item.parent.link">',
+        '        {{ item.parent.name }} ({{ item.parent.tag }})',
+        '    </a>',
+        '} @else {',
+        '    <ng-container i18n>No parent assigned</ng-container>',
+        '}',
+        '@if (a) {',
+        '    <p>{{ numerator }}/{{ denominator }}</p>',
+        '    <p>{{ firstName }}&nbsp;{{ lastName }}</p>',
+        '} @else {',
+        '    <p>x</p>',
+        '}'
+      ]
+    }, {
       comment: 'Indentation should work if opening brace is in new line',
       input: [
         '@if( condition )',
