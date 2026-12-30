@@ -2938,6 +2938,22 @@ exports.test_data = {
         unchanged: inputlib.operator_position.catch_all
       }]
     }, {
+      name: "ES2015 formatting examples",
+      description: "Issue #780 - format ES6 syntax in both implementations",
+      tests: [{
+          input: 'const [first,...rest]=items;',
+          output: 'const [first, ...rest] = items;'
+        },
+        {
+          input: 'const greet=name=>`Hello, ${name}!`;',
+          output: 'const greet = name => `Hello, ${name}!`;'
+        },
+        {
+          input: 'const add=(a,b=1)=>a+b;',
+          output: 'const add = (a, b = 1) => a + b;'
+        }
+      ]
+    }, {
       name: "Yield tests",
       description: "ES6 yield tests",
       tests: [
