@@ -1,4 +1,4 @@
-/*jshint node:true, esversion:6 */
+/*jshint node:true */
 
 // Formats files for compare-js-and-python.py.
 // Reads a list of [language, file, options] from stdin, and writes the list of outputs to stdout.
