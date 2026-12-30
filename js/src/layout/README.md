@@ -1,6 +1,6 @@
 # Layout engine
 
-Decides line breaks, indentation and spacing for source code in any language. A
+Decides line wraps, indentation and spacing for source code in any language. A
 language supplies a tree of blocks and tokens; the user supplies settings.
 
     file -> tokenizer -> parser -> [ layout(tree, settings) ] -> text

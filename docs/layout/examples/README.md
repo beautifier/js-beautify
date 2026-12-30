@@ -61,7 +61,7 @@ Each property names the boundaries it applies to:
 - **Each variant** shows only the settings it changes. They merge into the shared ones.
 - **Settings left out** are `width` 80, `indent` 4, `maxBlankLines` 1 and
   `wrapOrder` `outermost`. A boundary that a style does not name
-  never wraps and has no space.
+  never wraps, and has a space only if the token after it asks for one.
 
 The sources are JavaScript-like. A small test parser turns them into these blocks:
 `call`, `object`, `array`, `binary` (operators), `chain` (dots), `statement` and
