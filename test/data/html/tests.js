@@ -5537,6 +5537,68 @@ exports.test_data = {
       unchanged: '<img src=a />'
     }]
   }, {
+    name: "Quotes in attribute names",
+    description: "https://github.com/beautifier/js-beautify/issues/1170",
+    template: "^^^ $$$",
+    tests: [{
+      input: '<div "><div>hello</div></div>',
+      output: '<div ">\n    <div>hello</div>\n</div>'
+    }, {
+      comment: 'DOM serialization adds an empty value to the attribute',
+      input: '<div "=""><div>hello</div></div>',
+      output: '<div "="">\n    <div>hello</div>\n</div>'
+    }, {
+      input: '<div \\\'><div>hello</div></div>',
+      output: '<div \\\'>\n    <div>hello</div>\n</div>'
+    }, {
+      input: '<div \\\'=\\\'\\\'><div>hello</div></div>',
+      output: '<div \\\'=\\\'\\\'>\n    <div>hello</div>\n</div>'
+    }, {
+      input: '<div "a="x y"><div>hello</div></div>',
+      output: '<div "a="x y">\n    <div>hello</div>\n</div>'
+    }, {
+      input: '<div " disabled><div title="hi">hello</div></div>',
+      output: '<div " disabled>\n    <div title="hi">hello</div>\n</div>'
+    }, {
+      input: '<div " class="a b"><div>hello</div></div>',
+      output: '<div " class="a b">\n    <div>hello</div>\n</div>'
+    }, {
+      input: '<div "  =  ">"><div>hello</div></div>',
+      output: '<div "=">">\n    <div>hello</div>\n</div>'
+    }, {
+      input: '<img "/><div><div>hello</div></div>',
+      output: '<img " />\n<div>\n    <div>hello</div>\n</div>'
+    }, {
+      comment: 'templates can come before a quoted value',
+      unchanged: '<input value={{#if ok}} "a   b" {{else}} "c   d" {{/if}}>'
+    }, {
+      unchanged: '<input value={% if ok %} "a   b" {% else %} "c   d" {% endif %}>'
+    }, {
+      unchanged: '<input value=<?php /* preserve */ ?> "a   b">'
+    }, {
+      fragment: true,
+      unchanged: '<input<?= $editing ? " value=" : " placeholder=" ?> "a   b">'
+    }, {
+      fragment: true,
+      unchanged: '<{{{field}}} "a   b">'
+    }, {
+      unchanged: '<input value=\\f "a   b">'
+    }, {
+      comment: 'quoted values can contain tag and attribute delimiters',
+      input: '<div title = "> = />"><div>hello</div></div>',
+      output: '<div title="> = />">\n    <div>hello</div>\n</div>'
+    }, {
+      input: '<div title = \\\'= > / >\\\'><div>hello</div></div>',
+      output: '<div title=\\\'= > / >\\\'>\n    <div>hello</div>\n</div>'
+    }, {
+      comment: 'DOCTYPE identifiers are quoted without an equals sign',
+      fragment: true,
+      unchanged: '<!DOCTYPE html PUBLIC "a    b > c" "d    e">'
+    }, {
+      fragment: true,
+      unchanged: '<!DOCTYPE html SYSTEM \\\'a   >   b\\\'>'
+    }]
+  }, {
     name: "Slash at the end of an unquoted attribute value",
     description: "A slash written directly after an unquoted value is part of the value",
     template: "^^^ $$$",

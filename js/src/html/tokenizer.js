@@ -295,10 +295,12 @@ Tokenizer.prototype._read_attribute = function(c, previous_token, open_token) {
   var token = null;
   var resulting_string = '';
   if (open_token && open_token.text[0] === '<') {
-
+    // Recover a quoted attribute name only after a plain tag name. A template
+    // can supply the attribute and equals sign before a quoted value.
+    var first_attribute = previous_token === open_token && /^<[a-zA-Z][\w:.-]*$/.test(open_token.text);
     if (c === '=') {
       token = this._create_token(TOKEN.EQUALS, this._input.next());
-    } else if (c === '"' || c === "'") {
+    } else if ((c === '"' || c === "'") && !first_attribute) {
       var content = this._input.next();
       if (c === '"') {
         content += this.__patterns.double_quote.read();
