@@ -111,6 +111,7 @@ class TokenizerPatterns(BaseTokenizerPatterns):
         # Except for comments, each pattern also stops at a backslash. See _read_escaped()
         self.comment = pattern.starting_with(r"//").until(r"[\n\r\u2028\u2029]")
         self.block_comment = pattern.starting_with(r"/\*").until_after(r"\*/")
+        self.handlebars = pattern.matching(r"\{\{[^{}\r\n]+\}\}")
         # These must stop at the same whitespace as above, or whitespace could be read as an empty word
         self.word = pattern.until("[" + whitespace_chars + word_end_chars + "]")
         self.name = pattern.until("[" + whitespace_chars + name_end_chars + "]")
@@ -133,6 +134,8 @@ class Tokenizer(BaseTokenizer):
     def __init__(self, input_string, options=None):
         BaseTokenizer.__init__(self, input_string, options)
 
+        templating = getattr(options, "templating", ["auto"])
+        self._handlebars = "auto" in templating or "handlebars" in templating
         self._patterns = TokenizerPatterns(self._input)
 
     def _is_opening(self, current_token):
@@ -251,6 +254,11 @@ class Tokenizer(BaseTokenizer):
         return token
 
     def _read_interpolation(self, c, open_token):
+        if self._handlebars and c == "{" and self._input.peek(1) == "{":
+            expression = self._patterns.handlebars.read()
+            if expression:
+                return self._create_token(TOKEN.WORD, expression)
+
         if (c == "#" or c == "@") and self._input.peek(1) == "{":
             return self._create_token(
                 TOKEN.INTERPOLATION_OPEN, self._input.next() + self._input.next()

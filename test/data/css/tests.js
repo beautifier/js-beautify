@@ -1434,6 +1434,15 @@ exports.test_data = {
       ]
     },
     {
+      name: "Keep Handlebars expressions intact (#1775)",
+      template: "^^^ $$$",
+      description: "",
+      tests: [
+        { unchanged: '.box {\n    display: flex;\n    color: {{data.color}};\n}' },
+        { input: 'a{color:{{ theme.color }};}', output: 'a {\n    color: {{ theme.color }};\n}' }
+      ]
+    },
+    {
       name: "Handle LESS property name interpolation",
       description: "",
       tests: [
