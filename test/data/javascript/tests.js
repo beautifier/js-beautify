@@ -5991,6 +5991,93 @@ exports.test_data = {
         }
       ]
     }, {
+      name: "Import and export lists",
+      description: "export { } and export { } from are formatted like import { } from",
+      template: "< >",
+      matrix: [
+        { keyword: 'import', end: ' from "b"' },
+        { keyword: 'export', end: ' from "b"' },
+        { keyword: 'import type', end: ' from "b"' },
+        { keyword: 'export type', end: ' from "b"' },
+        { keyword: 'export', end: '' }
+      ],
+      tests: [{
+          input: '<keyword> { a }<end>;',
+          output: [
+            '<keyword> {',
+            '    a',
+            '}<end>;'
+          ]
+        },
+        {
+          input: '<keyword> { a as b, c, d as e }<end>;',
+          output: [
+            '<keyword> {',
+            '    a as b,',
+            '    c,',
+            '    d as e',
+            '}<end>;'
+          ]
+        },
+        {
+          input: '<keyword> { a as default }<end>;',
+          output: [
+            '<keyword> {',
+            '    a as default',
+            '}<end>;'
+          ]
+        }
+      ]
+    }, {
+      name: "Import and export lists - brace_style",
+      description: "The braces and from follow brace_style for both",
+      template: "< >",
+      matrix: [{
+          options: [
+            { name: "brace_style", value: "'expand'" }
+          ],
+          before: '\n',
+          open: '\n    ',
+          between: '\n    ',
+          close: '\n',
+          after: '\n'
+        },
+        {
+          options: [
+            { name: "brace_style", value: "'collapse,preserve-inline'" }
+          ],
+          before: ' ',
+          open: ' ',
+          between: ' ',
+          close: ' ',
+          after: ' '
+        }
+      ],
+      tests: [{
+          input: 'import { a as b, c } from "d";',
+          output: 'import<before>{<open>a as b,<between>c<close>}<after>from "d";'
+        },
+        {
+          input: 'export { a as b, c } from "d";',
+          output: 'export<before>{<open>a as b,<between>c<close>}<after>from "d";'
+        }
+      ]
+    }, {
+      name: "Names that look like export lists",
+      description: "",
+      tests: [{
+          comment: "from is only part of the export when a string follows",
+          input: 'export { a }\nfrom(1)',
+          output: [
+            'export {',
+            '    a',
+            '}',
+            'from(1)'
+          ]
+        },
+        { unchanged: 'export * as default from "b";' }
+      ]
+    }, {
       name: "keep_array_indentation false",
       description: "",
       options: [

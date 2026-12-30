@@ -46,6 +46,25 @@ def default_options():
     return BeautifierOptions()
 
 
+def is_module_list(start_block):
+    keyword = start_block.previous
+    if keyword is not None and keyword.text == "type":
+        keyword = keyword.previous
+    return reserved_array(keyword, ["import", "export"])
+
+
+def is_module_from(token, next_token):
+    end_block = token.previous
+    return (
+        token.text == "from"
+        and next_token.type == TOKEN.STRING
+        and end_block is not None
+        and end_block.type == TOKEN.END_BLOCK
+        and end_block.opened is not None
+        and is_module_list(end_block.opened)
+    )
+
+
 # The text of a token, after the comments, newlines and whitespace that come before it.
 def text_with_whitespace_before(token):
     text = ""
@@ -822,13 +841,11 @@ class Beautifier:
         ):
             # arrow function: (param1, paramN) => { statements }
             self.set_mode(MODE.BlockStatement)
-        elif self._flags.last_token.type in [
-            TOKEN.EQUALS,
-            TOKEN.START_EXPR,
-            TOKEN.COMMA,
-            TOKEN.OPERATOR,
-        ] or reserved_array(
-            self._flags.last_token, ["return", "throw", "import", "default"]
+        elif (
+            self._flags.last_token.type
+            in [TOKEN.EQUALS, TOKEN.START_EXPR, TOKEN.COMMA, TOKEN.OPERATOR]
+            or reserved_array(self._flags.last_token, ["return", "throw", "default"])
+            or is_module_list(current_token)
         ):
             # Detecting shorthand function syntax is difficult by scanning forward,
             #     so check the surrounding context.
@@ -972,7 +989,11 @@ class Beautifier:
                 ".",
             ]:
                 current_token.type = TOKEN.WORD
-            elif current_token.text in ["as", "from"] and not self._flags.import_block:
+            elif (
+                current_token.text in ["as", "from"]
+                and not self._flags.import_block
+                and not is_module_from(current_token, self._tokens.peek())
+            ):
                 current_token.type = TOKEN.WORD
             elif self._flags.mode == MODE.ObjectLiteral:
                 next_token = self._tokens.peek()
@@ -1181,6 +1202,10 @@ class Beautifier:
                 or self._flags.last_token.text == "else "
                 or self._flags.last_token.text == "export"
                 or is_qml_property_declaration(current_token)
+                or (
+                    self._flags.last_token.text == "as"
+                    and current_token.text == "default"
+                )
             ):
                 prefix = "SPACE"
             else:
