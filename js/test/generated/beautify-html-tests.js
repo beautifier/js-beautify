@@ -585,6 +585,35 @@ function run_html_tests(test_obj, Urlencoded, js_beautify, html_beautify, css_be
             '     console.log("</script>" + "</style>");\n' +
             '    ]]>\n' +
             '</script>');
+        bth('<simple><![CDATA[You will see this in the document]]></simple>');
+        bth(
+            '<document><cases><case><simple><![CDATA[You will see this in the document]]></simple></case></cases></document>',
+            //  -- output --
+            '<document>\n' +
+            '    <cases>\n' +
+            '        <case>\n' +
+            '            <simple><![CDATA[You will see this in the document]]></simple>\n' +
+            '        </case>\n' +
+            '    </cases>\n' +
+            '</document>');
+        
+        // CDATA directly after a comment stays on the same line
+        bth('<div><!-- c --><![CDATA[x]]></div>');
+        
+        // CDATA directly before a comment
+        bth('<div><![CDATA[x]]><!-- c --></div>');
+        
+        // unterminated CDATA is kept as it is
+        bth('<div><![CDATA[ unterminated</div>');
+        
+        // unterminated CDATA at the end of the input
+        bth('<![CDATA[ abc');
+        
+        // multi-line CDATA content is not reindented
+        bth(
+            '<root><a><![CDATA[line1\n' +
+            '  line2\n' +
+            '    line3]]></a></root>');
         bth(
             '<script type="test/null"><![CDATA[\n' +
             ' console.log("</script>" + "</style>");\n' +
@@ -2520,6 +2549,56 @@ function run_html_tests(test_obj, Urlencoded, js_beautify, html_beautify, css_be
 
 
         //============================================================
+        // Issue #1707 -- Preserve newline before closing bracket - (wrap_attributes = ""preserve-aligned"")
+        reset_options();
+        set_name('Issue #1707 -- Preserve newline before closing bracket - (wrap_attributes = ""preserve-aligned"")');
+        opts.wrap_attributes = 'preserve-aligned';
+        bth(
+            '<tag\n' +
+            ' attr1="val1"\n' +
+            ' attr2="val2"\n' +
+            '>content</tag>',
+            //  -- output --
+            '<tag\n' +
+            '     attr1="val1"\n' +
+            '     attr2="val2"\n' +
+            '>content</tag>');
+        bth(
+            '<img\n' +
+            ' src="image.png"\n' +
+            '/>',
+            //  -- output --
+            '<img\n' +
+            '     src="image.png"\n' +
+            '/>');
+        test_fragment('<tag attr="value">content</tag>');
+
+        // Issue #1707 -- Preserve newline before closing bracket - (wrap_attributes = ""preserve"")
+        reset_options();
+        set_name('Issue #1707 -- Preserve newline before closing bracket - (wrap_attributes = ""preserve"")');
+        opts.wrap_attributes = 'preserve';
+        bth(
+            '<tag\n' +
+            ' attr1="val1"\n' +
+            ' attr2="val2"\n' +
+            '>content</tag>',
+            //  -- output --
+            '<tag\n' +
+            '    attr1="val1"\n' +
+            '    attr2="val2"\n' +
+            '>content</tag>');
+        bth(
+            '<img\n' +
+            ' src="image.png"\n' +
+            '/>',
+            //  -- output --
+            '<img\n' +
+            '    src="image.png"\n' +
+            '/>');
+        test_fragment('<tag attr="value">content</tag>');
+
+
+        //============================================================
         // Test wrap_attributes_min_attrs with force/force-xx options - (wrap_attributes = ""force"", wrap_attributes_min_attrs = "4")
         reset_options();
         set_name('Test wrap_attributes_min_attrs with force/force-xx options - (wrap_attributes = ""force"", wrap_attributes_min_attrs = "4")');
@@ -3022,6 +3101,52 @@ function run_html_tests(test_obj, Urlencoded, js_beautify, html_beautify, css_be
         bth('<div class=\'{{#if thingIs \'value\'}}{{field}}{{/if}}\'></div>');
         bth('<span>{{condition < 0 ? "result1" : "result2"}}</span>');
         bth('<span>{{condition1 && condition2 && condition3 && condition4 < 0 ? "resForTrue" : "resForFalse"}}</span>');
+        
+        // Issue #2045 - {{#tr}} helper inside a table must not pop the HTML <tr> from the tag stack
+        bth(
+            '<table>\n' +
+            '<tr>\n' +
+            '<td>\n' +
+            '{{#tr}}translated{{/tr}}\n' +
+            '</td>\n' +
+            '</tr>\n' +
+            '</table>',
+            //  -- output --
+            '<table>\n' +
+            '    <tr>\n' +
+            '        <td>\n' +
+            '            {{#tr}}translated{{/tr}}\n' +
+            '        </td>\n' +
+            '    </tr>\n' +
+            '</table>');
+        
+        // Issue #2045 - {{#li}} helper inside a list item must not pop the HTML <li> from the tag stack
+        bth(
+            '<ul>\n' +
+            '<li>\n' +
+            '{{#li}}item{{/li}}\n' +
+            '</li>\n' +
+            '</ul>',
+            //  -- output --
+            '<ul>\n' +
+            '    <li>\n' +
+            '        {{#li}}item{{/li}}\n' +
+            '    </li>\n' +
+            '</ul>');
+        
+        // Issue #2045 - {{#option}} helper inside an option must not pop the HTML <option> from the tag stack
+        bth(
+            '<select>\n' +
+            '<option>\n' +
+            '{{#option}}text{{/option}}\n' +
+            '</option>\n' +
+            '</select>',
+            //  -- output --
+            '<select>\n' +
+            '    <option>\n' +
+            '        {{#option}}text{{/option}}\n' +
+            '    </option>\n' +
+            '</select>');
 
         // Handlebars Indenting On - (indent_handlebars = "true")
         reset_options();
@@ -3307,6 +3432,52 @@ function run_html_tests(test_obj, Urlencoded, js_beautify, html_beautify, css_be
         bth('<div class=\'{{#if thingIs \'value\'}}{{em-input label="Some Labe" property="amt" type="text" placeholder=""}}{{/if}}\'></div>');
         bth('<span>{{condition < 0 ? "result1" : "result2"}}</span>');
         bth('<span>{{condition1 && condition2 && condition3 && condition4 < 0 ? "resForTrue" : "resForFalse"}}</span>');
+        
+        // Issue #2045 - {{#tr}} helper inside a table must not pop the HTML <tr> from the tag stack
+        bth(
+            '<table>\n' +
+            '<tr>\n' +
+            '<td>\n' +
+            '{{#tr}}translated{{/tr}}\n' +
+            '</td>\n' +
+            '</tr>\n' +
+            '</table>',
+            //  -- output --
+            '<table>\n' +
+            '    <tr>\n' +
+            '        <td>\n' +
+            '            {{#tr}}translated{{/tr}}\n' +
+            '        </td>\n' +
+            '    </tr>\n' +
+            '</table>');
+        
+        // Issue #2045 - {{#li}} helper inside a list item must not pop the HTML <li> from the tag stack
+        bth(
+            '<ul>\n' +
+            '<li>\n' +
+            '{{#li}}item{{/li}}\n' +
+            '</li>\n' +
+            '</ul>',
+            //  -- output --
+            '<ul>\n' +
+            '    <li>\n' +
+            '        {{#li}}item{{/li}}\n' +
+            '    </li>\n' +
+            '</ul>');
+        
+        // Issue #2045 - {{#option}} helper inside an option must not pop the HTML <option> from the tag stack
+        bth(
+            '<select>\n' +
+            '<option>\n' +
+            '{{#option}}text{{/option}}\n' +
+            '</option>\n' +
+            '</select>',
+            //  -- output --
+            '<select>\n' +
+            '    <option>\n' +
+            '        {{#option}}text{{/option}}\n' +
+            '    </option>\n' +
+            '</select>');
 
         // Handlebars Indenting On - (indent_handlebars = "true")
         reset_options();
@@ -3592,6 +3763,52 @@ function run_html_tests(test_obj, Urlencoded, js_beautify, html_beautify, css_be
         bth('<div class=\'{{#if thingIs \'value\'}}{{! comment}}{{/if}}\'></div>');
         bth('<span>{{condition < 0 ? "result1" : "result2"}}</span>');
         bth('<span>{{condition1 && condition2 && condition3 && condition4 < 0 ? "resForTrue" : "resForFalse"}}</span>');
+        
+        // Issue #2045 - {{#tr}} helper inside a table must not pop the HTML <tr> from the tag stack
+        bth(
+            '<table>\n' +
+            '<tr>\n' +
+            '<td>\n' +
+            '{{#tr}}translated{{/tr}}\n' +
+            '</td>\n' +
+            '</tr>\n' +
+            '</table>',
+            //  -- output --
+            '<table>\n' +
+            '    <tr>\n' +
+            '        <td>\n' +
+            '            {{#tr}}translated{{/tr}}\n' +
+            '        </td>\n' +
+            '    </tr>\n' +
+            '</table>');
+        
+        // Issue #2045 - {{#li}} helper inside a list item must not pop the HTML <li> from the tag stack
+        bth(
+            '<ul>\n' +
+            '<li>\n' +
+            '{{#li}}item{{/li}}\n' +
+            '</li>\n' +
+            '</ul>',
+            //  -- output --
+            '<ul>\n' +
+            '    <li>\n' +
+            '        {{#li}}item{{/li}}\n' +
+            '    </li>\n' +
+            '</ul>');
+        
+        // Issue #2045 - {{#option}} helper inside an option must not pop the HTML <option> from the tag stack
+        bth(
+            '<select>\n' +
+            '<option>\n' +
+            '{{#option}}text{{/option}}\n' +
+            '</option>\n' +
+            '</select>',
+            //  -- output --
+            '<select>\n' +
+            '    <option>\n' +
+            '        {{#option}}text{{/option}}\n' +
+            '    </option>\n' +
+            '</select>');
 
         // Handlebars Indenting On - (indent_handlebars = "true")
         reset_options();
@@ -3877,6 +4094,52 @@ function run_html_tests(test_obj, Urlencoded, js_beautify, html_beautify, css_be
         bth('<div class=\'{{#if thingIs \'value\'}}{{!-- comment--}}{{/if}}\'></div>');
         bth('<span>{{condition < 0 ? "result1" : "result2"}}</span>');
         bth('<span>{{condition1 && condition2 && condition3 && condition4 < 0 ? "resForTrue" : "resForFalse"}}</span>');
+        
+        // Issue #2045 - {{#tr}} helper inside a table must not pop the HTML <tr> from the tag stack
+        bth(
+            '<table>\n' +
+            '<tr>\n' +
+            '<td>\n' +
+            '{{#tr}}translated{{/tr}}\n' +
+            '</td>\n' +
+            '</tr>\n' +
+            '</table>',
+            //  -- output --
+            '<table>\n' +
+            '    <tr>\n' +
+            '        <td>\n' +
+            '            {{#tr}}translated{{/tr}}\n' +
+            '        </td>\n' +
+            '    </tr>\n' +
+            '</table>');
+        
+        // Issue #2045 - {{#li}} helper inside a list item must not pop the HTML <li> from the tag stack
+        bth(
+            '<ul>\n' +
+            '<li>\n' +
+            '{{#li}}item{{/li}}\n' +
+            '</li>\n' +
+            '</ul>',
+            //  -- output --
+            '<ul>\n' +
+            '    <li>\n' +
+            '        {{#li}}item{{/li}}\n' +
+            '    </li>\n' +
+            '</ul>');
+        
+        // Issue #2045 - {{#option}} helper inside an option must not pop the HTML <option> from the tag stack
+        bth(
+            '<select>\n' +
+            '<option>\n' +
+            '{{#option}}text{{/option}}\n' +
+            '</option>\n' +
+            '</select>',
+            //  -- output --
+            '<select>\n' +
+            '    <option>\n' +
+            '        {{#option}}text{{/option}}\n' +
+            '    </option>\n' +
+            '</select>');
 
         // Handlebars Indenting On - (indent_handlebars = "true")
         reset_options();
@@ -4162,6 +4425,52 @@ function run_html_tests(test_obj, Urlencoded, js_beautify, html_beautify, css_be
         bth('<div class=\'{{#if thingIs \'value\'}}{{{unescaped_variable}}}{{/if}}\'></div>');
         bth('<span>{{condition < 0 ? "result1" : "result2"}}</span>');
         bth('<span>{{condition1 && condition2 && condition3 && condition4 < 0 ? "resForTrue" : "resForFalse"}}</span>');
+        
+        // Issue #2045 - {{#tr}} helper inside a table must not pop the HTML <tr> from the tag stack
+        bth(
+            '<table>\n' +
+            '<tr>\n' +
+            '<td>\n' +
+            '{{#tr}}translated{{/tr}}\n' +
+            '</td>\n' +
+            '</tr>\n' +
+            '</table>',
+            //  -- output --
+            '<table>\n' +
+            '    <tr>\n' +
+            '        <td>\n' +
+            '            {{#tr}}translated{{/tr}}\n' +
+            '        </td>\n' +
+            '    </tr>\n' +
+            '</table>');
+        
+        // Issue #2045 - {{#li}} helper inside a list item must not pop the HTML <li> from the tag stack
+        bth(
+            '<ul>\n' +
+            '<li>\n' +
+            '{{#li}}item{{/li}}\n' +
+            '</li>\n' +
+            '</ul>',
+            //  -- output --
+            '<ul>\n' +
+            '    <li>\n' +
+            '        {{#li}}item{{/li}}\n' +
+            '    </li>\n' +
+            '</ul>');
+        
+        // Issue #2045 - {{#option}} helper inside an option must not pop the HTML <option> from the tag stack
+        bth(
+            '<select>\n' +
+            '<option>\n' +
+            '{{#option}}text{{/option}}\n' +
+            '</option>\n' +
+            '</select>',
+            //  -- output --
+            '<select>\n' +
+            '    <option>\n' +
+            '        {{#option}}text{{/option}}\n' +
+            '    </option>\n' +
+            '</select>');
 
         // Handlebars Indenting On - (indent_handlebars = "true")
         reset_options();
@@ -4447,6 +4756,52 @@ function run_html_tests(test_obj, Urlencoded, js_beautify, html_beautify, css_be
         bth('<div class=\'{{#if thingIs \'value\'}}{{Hello "woRld"}} {{!-- comment--}} {{heLloWorlD}}{{/if}}\'></div>');
         bth('<span>{{condition < 0 ? "result1" : "result2"}}</span>');
         bth('<span>{{condition1 && condition2 && condition3 && condition4 < 0 ? "resForTrue" : "resForFalse"}}</span>');
+        
+        // Issue #2045 - {{#tr}} helper inside a table must not pop the HTML <tr> from the tag stack
+        bth(
+            '<table>\n' +
+            '<tr>\n' +
+            '<td>\n' +
+            '{{#tr}}translated{{/tr}}\n' +
+            '</td>\n' +
+            '</tr>\n' +
+            '</table>',
+            //  -- output --
+            '<table>\n' +
+            '    <tr>\n' +
+            '        <td>\n' +
+            '            {{#tr}}translated{{/tr}}\n' +
+            '        </td>\n' +
+            '    </tr>\n' +
+            '</table>');
+        
+        // Issue #2045 - {{#li}} helper inside a list item must not pop the HTML <li> from the tag stack
+        bth(
+            '<ul>\n' +
+            '<li>\n' +
+            '{{#li}}item{{/li}}\n' +
+            '</li>\n' +
+            '</ul>',
+            //  -- output --
+            '<ul>\n' +
+            '    <li>\n' +
+            '        {{#li}}item{{/li}}\n' +
+            '    </li>\n' +
+            '</ul>');
+        
+        // Issue #2045 - {{#option}} helper inside an option must not pop the HTML <option> from the tag stack
+        bth(
+            '<select>\n' +
+            '<option>\n' +
+            '{{#option}}text{{/option}}\n' +
+            '</option>\n' +
+            '</select>',
+            //  -- output --
+            '<select>\n' +
+            '    <option>\n' +
+            '        {{#option}}text{{/option}}\n' +
+            '    </option>\n' +
+            '</select>');
 
         // Handlebars Indenting On - (indent_handlebars = "true")
         reset_options();
@@ -4732,6 +5087,52 @@ function run_html_tests(test_obj, Urlencoded, js_beautify, html_beautify, css_be
         bth('<div class=\'{{#if thingIs \'value\'}}{pre{{field1}} {{field2}} {{field3}}post{{/if}}\'></div>');
         bth('<span>{{condition < 0 ? "result1" : "result2"}}</span>');
         bth('<span>{{condition1 && condition2 && condition3 && condition4 < 0 ? "resForTrue" : "resForFalse"}}</span>');
+        
+        // Issue #2045 - {{#tr}} helper inside a table must not pop the HTML <tr> from the tag stack
+        bth(
+            '<table>\n' +
+            '<tr>\n' +
+            '<td>\n' +
+            '{{#tr}}translated{{/tr}}\n' +
+            '</td>\n' +
+            '</tr>\n' +
+            '</table>',
+            //  -- output --
+            '<table>\n' +
+            '    <tr>\n' +
+            '        <td>\n' +
+            '            {{#tr}}translated{{/tr}}\n' +
+            '        </td>\n' +
+            '    </tr>\n' +
+            '</table>');
+        
+        // Issue #2045 - {{#li}} helper inside a list item must not pop the HTML <li> from the tag stack
+        bth(
+            '<ul>\n' +
+            '<li>\n' +
+            '{{#li}}item{{/li}}\n' +
+            '</li>\n' +
+            '</ul>',
+            //  -- output --
+            '<ul>\n' +
+            '    <li>\n' +
+            '        {{#li}}item{{/li}}\n' +
+            '    </li>\n' +
+            '</ul>');
+        
+        // Issue #2045 - {{#option}} helper inside an option must not pop the HTML <option> from the tag stack
+        bth(
+            '<select>\n' +
+            '<option>\n' +
+            '{{#option}}text{{/option}}\n' +
+            '</option>\n' +
+            '</select>',
+            //  -- output --
+            '<select>\n' +
+            '    <option>\n' +
+            '        {{#option}}text{{/option}}\n' +
+            '    </option>\n' +
+            '</select>');
 
         // Handlebars Indenting On - (indent_handlebars = "true")
         reset_options();
@@ -5229,6 +5630,52 @@ function run_html_tests(test_obj, Urlencoded, js_beautify, html_beautify, css_be
             '}}{{/if}}\'></div>');
         bth('<span>{{condition < 0 ? "result1" : "result2"}}</span>');
         bth('<span>{{condition1 && condition2 && condition3 && condition4 < 0 ? "resForTrue" : "resForFalse"}}</span>');
+        
+        // Issue #2045 - {{#tr}} helper inside a table must not pop the HTML <tr> from the tag stack
+        bth(
+            '<table>\n' +
+            '<tr>\n' +
+            '<td>\n' +
+            '{{#tr}}translated{{/tr}}\n' +
+            '</td>\n' +
+            '</tr>\n' +
+            '</table>',
+            //  -- output --
+            '<table>\n' +
+            '    <tr>\n' +
+            '        <td>\n' +
+            '            {{#tr}}translated{{/tr}}\n' +
+            '        </td>\n' +
+            '    </tr>\n' +
+            '</table>');
+        
+        // Issue #2045 - {{#li}} helper inside a list item must not pop the HTML <li> from the tag stack
+        bth(
+            '<ul>\n' +
+            '<li>\n' +
+            '{{#li}}item{{/li}}\n' +
+            '</li>\n' +
+            '</ul>',
+            //  -- output --
+            '<ul>\n' +
+            '    <li>\n' +
+            '        {{#li}}item{{/li}}\n' +
+            '    </li>\n' +
+            '</ul>');
+        
+        // Issue #2045 - {{#option}} helper inside an option must not pop the HTML <option> from the tag stack
+        bth(
+            '<select>\n' +
+            '<option>\n' +
+            '{{#option}}text{{/option}}\n' +
+            '</option>\n' +
+            '</select>',
+            //  -- output --
+            '<select>\n' +
+            '    <option>\n' +
+            '        {{#option}}text{{/option}}\n' +
+            '    </option>\n' +
+            '</select>');
 
         // Handlebars Indenting On - (indent_handlebars = "true")
         reset_options();
@@ -5726,6 +6173,52 @@ function run_html_tests(test_obj, Urlencoded, js_beautify, html_beautify, css_be
             '--}}{{/if}}\'></div>');
         bth('<span>{{condition < 0 ? "result1" : "result2"}}</span>');
         bth('<span>{{condition1 && condition2 && condition3 && condition4 < 0 ? "resForTrue" : "resForFalse"}}</span>');
+        
+        // Issue #2045 - {{#tr}} helper inside a table must not pop the HTML <tr> from the tag stack
+        bth(
+            '<table>\n' +
+            '<tr>\n' +
+            '<td>\n' +
+            '{{#tr}}translated{{/tr}}\n' +
+            '</td>\n' +
+            '</tr>\n' +
+            '</table>',
+            //  -- output --
+            '<table>\n' +
+            '    <tr>\n' +
+            '        <td>\n' +
+            '            {{#tr}}translated{{/tr}}\n' +
+            '        </td>\n' +
+            '    </tr>\n' +
+            '</table>');
+        
+        // Issue #2045 - {{#li}} helper inside a list item must not pop the HTML <li> from the tag stack
+        bth(
+            '<ul>\n' +
+            '<li>\n' +
+            '{{#li}}item{{/li}}\n' +
+            '</li>\n' +
+            '</ul>',
+            //  -- output --
+            '<ul>\n' +
+            '    <li>\n' +
+            '        {{#li}}item{{/li}}\n' +
+            '    </li>\n' +
+            '</ul>');
+        
+        // Issue #2045 - {{#option}} helper inside an option must not pop the HTML <option> from the tag stack
+        bth(
+            '<select>\n' +
+            '<option>\n' +
+            '{{#option}}text{{/option}}\n' +
+            '</option>\n' +
+            '</select>',
+            //  -- output --
+            '<select>\n' +
+            '    <option>\n' +
+            '        {{#option}}text{{/option}}\n' +
+            '    </option>\n' +
+            '</select>');
 
         // Handlebars Indenting On - (indent_handlebars = "true")
         reset_options();
@@ -6376,6 +6869,52 @@ function run_html_tests(test_obj, Urlencoded, js_beautify, html_beautify, css_be
             ' {{/ component}}--}}{{/if}}\'></div>');
         bth('<span>{{condition < 0 ? "result1" : "result2"}}</span>');
         bth('<span>{{condition1 && condition2 && condition3 && condition4 < 0 ? "resForTrue" : "resForFalse"}}</span>');
+        
+        // Issue #2045 - {{#tr}} helper inside a table must not pop the HTML <tr> from the tag stack
+        bth(
+            '<table>\n' +
+            '<tr>\n' +
+            '<td>\n' +
+            '{{#tr}}translated{{/tr}}\n' +
+            '</td>\n' +
+            '</tr>\n' +
+            '</table>',
+            //  -- output --
+            '<table>\n' +
+            '    <tr>\n' +
+            '        <td>\n' +
+            '            {{#tr}}translated{{/tr}}\n' +
+            '        </td>\n' +
+            '    </tr>\n' +
+            '</table>');
+        
+        // Issue #2045 - {{#li}} helper inside a list item must not pop the HTML <li> from the tag stack
+        bth(
+            '<ul>\n' +
+            '<li>\n' +
+            '{{#li}}item{{/li}}\n' +
+            '</li>\n' +
+            '</ul>',
+            //  -- output --
+            '<ul>\n' +
+            '    <li>\n' +
+            '        {{#li}}item{{/li}}\n' +
+            '    </li>\n' +
+            '</ul>');
+        
+        // Issue #2045 - {{#option}} helper inside an option must not pop the HTML <option> from the tag stack
+        bth(
+            '<select>\n' +
+            '<option>\n' +
+            '{{#option}}text{{/option}}\n' +
+            '</option>\n' +
+            '</select>',
+            //  -- output --
+            '<select>\n' +
+            '    <option>\n' +
+            '        {{#option}}text{{/option}}\n' +
+            '    </option>\n' +
+            '</select>');
 
         // Handlebars Indenting On - (indent_handlebars = "true", wrap_line_length = "80")
         reset_options();
@@ -6666,6 +7205,52 @@ function run_html_tests(test_obj, Urlencoded, js_beautify, html_beautify, css_be
         bth('<div class=\'{{#if thingIs \'value\'}}content{{/if}}\'></div>');
         bth('<span>{{condition < 0 ? "result1" : "result2"}}</span>');
         bth('<span>{{condition1 && condition2 && condition3 && condition4 < 0 ? "resForTrue" : "resForFalse"}}</span>');
+        
+        // Issue #2045 - {{#tr}} helper inside a table must not pop the HTML <tr> from the tag stack
+        bth(
+            '<table>\n' +
+            '<tr>\n' +
+            '<td>\n' +
+            '{{#tr}}translated{{/tr}}\n' +
+            '</td>\n' +
+            '</tr>\n' +
+            '</table>',
+            //  -- output --
+            '<table>\n' +
+            '    <tr>\n' +
+            '        <td>\n' +
+            '            {{#tr}}translated{{/tr}}\n' +
+            '        </td>\n' +
+            '    </tr>\n' +
+            '</table>');
+        
+        // Issue #2045 - {{#li}} helper inside a list item must not pop the HTML <li> from the tag stack
+        bth(
+            '<ul>\n' +
+            '<li>\n' +
+            '{{#li}}item{{/li}}\n' +
+            '</li>\n' +
+            '</ul>',
+            //  -- output --
+            '<ul>\n' +
+            '    <li>\n' +
+            '        {{#li}}item{{/li}}\n' +
+            '    </li>\n' +
+            '</ul>');
+        
+        // Issue #2045 - {{#option}} helper inside an option must not pop the HTML <option> from the tag stack
+        bth(
+            '<select>\n' +
+            '<option>\n' +
+            '{{#option}}text{{/option}}\n' +
+            '</option>\n' +
+            '</select>',
+            //  -- output --
+            '<select>\n' +
+            '    <option>\n' +
+            '        {{#option}}text{{/option}}\n' +
+            '    </option>\n' +
+            '</select>');
 
 
         //============================================================
@@ -7169,6 +7754,48 @@ function run_html_tests(test_obj, Urlencoded, js_beautify, html_beautify, css_be
             '    <br />\n' +
             '    <br />\n' +
             '</div>');
+
+
+        //============================================================
+        // Issue #1646 -- Unencoded < in text
+        reset_options();
+        set_name('Issue #1646 -- Unencoded < in text');
+        bth(
+            '<!doctype html>\n' +
+            '\n' +
+            '<html>\n' +
+            '\n' +
+            '<body>\n' +
+            '    <div>\n' +
+            '        <button id="test">test < test</button>\n' +
+            '    </div>\n' +
+            '</body>\n' +
+            '\n' +
+            '</html>');
+        bth(
+            '<p>a < b</p><p>c > d</p><p>e</p>',
+            //  -- output --
+            '<p>a < b</p>\n' +
+            '<p>c > d</p>\n' +
+            '<p>e</p>');
+        
+        // a tag name can not start with a digit or "=", so this "<" is text
+        bth('<p>1<2</p>');
+        bth('<p>I <3</p>');
+        bth('<p>x<=1</p>');
+        bth(
+            '<div><p>1 < 2 and 3 > 2</p><p>next</p></div>',
+            //  -- output --
+            '<div>\n' +
+            '    <p>1 < 2 and 3 > 2</p>\n' +
+            '    <p>next</p>\n' +
+            '</div>');
+        bth(
+            '<p>x <</p><p>y</p>',
+            //  -- output --
+            '<p>x <</p>\n' +
+            '<p>y</p>');
+        bth('<span>a << b >> c</span>');
 
 
         //============================================================
@@ -9202,6 +9829,548 @@ function run_html_tests(test_obj, Urlencoded, js_beautify, html_beautify, css_be
             '{{~else if (eq callOn false)}}\n' +
             '    {{translate "offText"}}\n' +
             '{{/if}}');
+        
+        // Issue #2074 - whitespace control and spaces around the tag name
+        bth(
+            '<p>\n' +
+            '{{~#each list ~}}\n' +
+            '<span>\n' +
+            '{{~#if a ~}}\n' +
+            'a\n' +
+            '{{~ else if b ~}}\n' +
+            'b\n' +
+            '{{~ else ~}}\n' +
+            'c\n' +
+            '{{~/if~}}\n' +
+            '</span>\n' +
+            '{{~/each~}}\n' +
+            '</p>',
+            //  -- output --
+            '<p>\n' +
+            '    {{~#each list ~}}\n' +
+            '        <span>\n' +
+            '            {{~#if a ~}}\n' +
+            '                a\n' +
+            '            {{~ else if b ~}}\n' +
+            '                b\n' +
+            '            {{~ else ~}}\n' +
+            '                c\n' +
+            '            {{~/if~}}\n' +
+            '        </span>\n' +
+            '    {{~/each~}}\n' +
+            '</p>');
+        bth(
+            '{{#if a}}\n' +
+            'a\n' +
+            '{{else~}}\n' +
+            'b\n' +
+            '{{/if~}}\n' +
+            '<p>c</p>',
+            //  -- output --
+            '{{#if a}}\n' +
+            '    a\n' +
+            '{{else~}}\n' +
+            '    b\n' +
+            '{{/if~}}\n' +
+            '<p>c</p>');
+        bth(
+            '{{#if a}}\n' +
+            'a\n' +
+            '{{ else}}\n' +
+            'b\n' +
+            '{{/if~}}\n' +
+            '<p>c</p>',
+            //  -- output --
+            '{{#if a}}\n' +
+            '    a\n' +
+            '{{ else}}\n' +
+            '    b\n' +
+            '{{/if~}}\n' +
+            '<p>c</p>');
+        bth(
+            '{{#if a}}\n' +
+            'a\n' +
+            '{{ else~}}\n' +
+            'b\n' +
+            '{{/if~}}\n' +
+            '<p>c</p>',
+            //  -- output --
+            '{{#if a}}\n' +
+            '    a\n' +
+            '{{ else~}}\n' +
+            '    b\n' +
+            '{{/if~}}\n' +
+            '<p>c</p>');
+        bth(
+            '{{#if a}}\n' +
+            'a\n' +
+            '{{~else~}}\n' +
+            'b\n' +
+            '{{/if~}}\n' +
+            '<p>c</p>',
+            //  -- output --
+            '{{#if a}}\n' +
+            '    a\n' +
+            '{{~else~}}\n' +
+            '    b\n' +
+            '{{/if~}}\n' +
+            '<p>c</p>');
+        bth(
+            '{{#if a}}\n' +
+            'a\n' +
+            '{{~ else}}\n' +
+            'b\n' +
+            '{{/if~}}\n' +
+            '<p>c</p>',
+            //  -- output --
+            '{{#if a}}\n' +
+            '    a\n' +
+            '{{~ else}}\n' +
+            '    b\n' +
+            '{{/if~}}\n' +
+            '<p>c</p>');
+        bth(
+            '{{#if a}}\n' +
+            'a\n' +
+            '{{~ else~}}\n' +
+            'b\n' +
+            '{{/if~}}\n' +
+            '<p>c</p>',
+            //  -- output --
+            '{{#if a}}\n' +
+            '    a\n' +
+            '{{~ else~}}\n' +
+            '    b\n' +
+            '{{/if~}}\n' +
+            '<p>c</p>');
+        bth(
+            '{{#if a}}\n' +
+            'a\n' +
+            '{{ else if b}}\n' +
+            'b\n' +
+            '{{/if~}}\n' +
+            '<p>c</p>',
+            //  -- output --
+            '{{#if a}}\n' +
+            '    a\n' +
+            '{{ else if b}}\n' +
+            '    b\n' +
+            '{{/if~}}\n' +
+            '<p>c</p>');
+        bth(
+            '{{#>row~}}\n' +
+            '<p>a</p>\n' +
+            '{{~/row~}}\n' +
+            '{{~ field ~}}\n' +
+            '<p>b</p>',
+            //  -- output --
+            '{{#>row~}}\n' +
+            '    <p>a</p>\n' +
+            '{{~/row~}}\n' +
+            '{{~ field ~}}\n' +
+            '<p>b</p>');
+        
+        // Handlebars allows whitespace between the block symbol and the name
+        bth(
+            '{{# if a}}\n' +
+            'x\n' +
+            '{{/ if}}\n' +
+            '<p>y</p>',
+            //  -- output --
+            '{{# if a}}\n' +
+            '    x\n' +
+            '{{/ if}}\n' +
+            '<p>y</p>');
+        bth(
+            '{{~# if a}}\n' +
+            'x\n' +
+            '{{~/ if}}\n' +
+            '<p>y</p>',
+            //  -- output --
+            '{{~# if a}}\n' +
+            '    x\n' +
+            '{{~/ if}}\n' +
+            '<p>y</p>');
+        bth(
+            '{{# if a~}}\n' +
+            'x\n' +
+            '{{/ if~}}\n' +
+            '<p>y</p>',
+            //  -- output --
+            '{{# if a~}}\n' +
+            '    x\n' +
+            '{{/ if~}}\n' +
+            '<p>y</p>');
+        bth(
+            '{{^ a}}\n' +
+            'x\n' +
+            '{{/ a}}\n' +
+            '<p>y</p>',
+            //  -- output --
+            '{{^ a}}\n' +
+            '    x\n' +
+            '{{/ a}}\n' +
+            '<p>y</p>');
+        bth(
+            '{{~^ a~}}\n' +
+            'x\n' +
+            '{{~/ a~}}\n' +
+            '<p>y</p>',
+            //  -- output --
+            '{{~^ a~}}\n' +
+            '    x\n' +
+            '{{~/ a~}}\n' +
+            '<p>y</p>');
+        bth(
+            '{{#> layout}}\n' +
+            'x\n' +
+            '{{/ layout}}\n' +
+            '<p>y</p>',
+            //  -- output --
+            '{{#> layout}}\n' +
+            '    x\n' +
+            '{{/ layout}}\n' +
+            '<p>y</p>');
+        bth(
+            '{{#> layout }}\n' +
+            'x\n' +
+            '{{/ layout }}\n' +
+            '<p>y</p>',
+            //  -- output --
+            '{{#> layout }}\n' +
+            '    x\n' +
+            '{{/ layout }}\n' +
+            '<p>y</p>');
+        bth(
+            '{{~#> layout}}\n' +
+            'x\n' +
+            '{{~/ layout}}\n' +
+            '<p>y</p>',
+            //  -- output --
+            '{{~#> layout}}\n' +
+            '    x\n' +
+            '{{~/ layout}}\n' +
+            '<p>y</p>');
+        bth(
+            '{{#* inline "x"}}\n' +
+            'x\n' +
+            '{{/ inline}}\n' +
+            '<p>y</p>',
+            //  -- output --
+            '{{#* inline "x"}}\n' +
+            '    x\n' +
+            '{{/ inline}}\n' +
+            '<p>y</p>');
+        bth(
+            '{{> partial}}\n' +
+            '{{& x}}\n' +
+            '<p>y</p>');
+        
+        // tabs and runs of spaces become one space, as elsewhere in handlebars tags
+        bth(
+            '{{#\tif a}}\n' +
+            'x\n' +
+            '{{/\tif}}\n' +
+            '<p>y</p>',
+            //  -- output --
+            '{{# if a}}\n' +
+            '    x\n' +
+            '{{/ if}}\n' +
+            '<p>y</p>');
+        bth(
+            '{{#   if a}}\n' +
+            'x\n' +
+            '{{/   if}}\n' +
+            '<p>y</p>',
+            //  -- output --
+            '{{# if a}}\n' +
+            '    x\n' +
+            '{{/ if}}\n' +
+            '<p>y</p>');
+        
+        // newline after the block symbol
+        bth(
+            '{{#\n' +
+            'if a}}\n' +
+            'x\n' +
+            '{{/\n' +
+            'if}}\n' +
+            '<p>y</p>',
+            //  -- output --
+            '{{#\n' +
+            'if a}}\n' +
+            '    x\n' +
+            '{{/\n' +
+            'if}}\n' +
+            '<p>y</p>');
+        
+        // nested blocks
+        bth(
+            '{{# each a}}\n' +
+            '{{^ b}}\n' +
+            '<div>\n' +
+            '{{#> layout}}\n' +
+            'x\n' +
+            '{{/ layout}}\n' +
+            '</div>\n' +
+            '{{/ b}}\n' +
+            '{{/ each}}\n' +
+            '<p>y</p>',
+            //  -- output --
+            '{{# each a}}\n' +
+            '    {{^ b}}\n' +
+            '        <div>\n' +
+            '            {{#> layout}}\n' +
+            '                x\n' +
+            '            {{/ layout}}\n' +
+            '        </div>\n' +
+            '    {{/ b}}\n' +
+            '{{/ each}}\n' +
+            '<p>y</p>');
+        
+        // spacing may differ between open and close
+        bth(
+            '{{# if a}}\n' +
+            'x\n' +
+            '{{/if}}\n' +
+            '<p>y</p>',
+            //  -- output --
+            '{{# if a}}\n' +
+            '    x\n' +
+            '{{/if}}\n' +
+            '<p>y</p>');
+        bth(
+            '{{#if a}}\n' +
+            'x\n' +
+            '{{/ if}}\n' +
+            '<p>y</p>',
+            //  -- output --
+            '{{#if a}}\n' +
+            '    x\n' +
+            '{{/ if}}\n' +
+            '<p>y</p>');
+        
+        // else inside the block
+        bth(
+            '{{# if a}}\n' +
+            'x\n' +
+            '{{else}}\n' +
+            'z\n' +
+            '{{/ if}}\n' +
+            '<p>y</p>',
+            //  -- output --
+            '{{# if a}}\n' +
+            '    x\n' +
+            '{{else}}\n' +
+            '    z\n' +
+            '{{/ if}}\n' +
+            '<p>y</p>');
+        bth(
+            '{{# if a}}x{{else}}z{{/ if}}\n' +
+            '<p>y</p>');
+
+
+        //============================================================
+        // Handlebars whitespace after the block symbol with indent_handlebars off
+        reset_options();
+        set_name('Handlebars whitespace after the block symbol with indent_handlebars off');
+        opts.indent_handlebars = false;
+        bth(
+            '{{# if a}}\n' +
+            'x\n' +
+            '{{/ if}}\n' +
+            '<p>y</p>');
+
+
+        //============================================================
+        // Handlebars inverse shorthand
+        reset_options();
+        set_name('Handlebars inverse shorthand');
+        
+        // {{^}} is shorthand for {{else}}
+        bth(
+            '{{#if a}}\n' +
+            '1\n' +
+            '{{^}}\n' +
+            '2\n' +
+            '{{/if}}\n' +
+            '<p>y</p>',
+            //  -- output --
+            '{{#if a}}\n' +
+            '    1\n' +
+            '{{^}}\n' +
+            '    2\n' +
+            '{{/if}}\n' +
+            '<p>y</p>');
+        bth(
+            '{{#unless a}}\n' +
+            '1\n' +
+            '{{^}}\n' +
+            '2\n' +
+            '{{/unless}}\n' +
+            '<p>y</p>',
+            //  -- output --
+            '{{#unless a}}\n' +
+            '    1\n' +
+            '{{^}}\n' +
+            '    2\n' +
+            '{{/unless}}\n' +
+            '<p>y</p>');
+        bth(
+            '{{#each a}}\n' +
+            '1\n' +
+            '{{^}}\n' +
+            '2\n' +
+            '{{/each}}\n' +
+            '<p>y</p>',
+            //  -- output --
+            '{{#each a}}\n' +
+            '    1\n' +
+            '{{^}}\n' +
+            '    2\n' +
+            '{{/each}}\n' +
+            '<p>y</p>');
+        
+        // in a custom block, {{^}} is indented like {{else}}
+        bth(
+            '{{#foo a}}\n' +
+            '1\n' +
+            '{{^}}\n' +
+            '2\n' +
+            '{{/foo}}',
+            //  -- output --
+            '{{#foo a}}\n' +
+            '    1\n' +
+            '    {{^}}\n' +
+            '        2\n' +
+            '{{/foo}}');
+        bth(
+            '{{#if a}}\n' +
+            '1\n' +
+            '{{~^}}\n' +
+            '2\n' +
+            '{{/if}}\n' +
+            '<p>y</p>',
+            //  -- output --
+            '{{#if a}}\n' +
+            '    1\n' +
+            '{{~^}}\n' +
+            '    2\n' +
+            '{{/if}}\n' +
+            '<p>y</p>');
+        bth(
+            '{{#if a}}\n' +
+            '1\n' +
+            '{{^~}}\n' +
+            '2\n' +
+            '{{/if}}\n' +
+            '<p>y</p>',
+            //  -- output --
+            '{{#if a}}\n' +
+            '    1\n' +
+            '{{^~}}\n' +
+            '    2\n' +
+            '{{/if}}\n' +
+            '<p>y</p>');
+        bth(
+            '{{#if a}}\n' +
+            '1\n' +
+            '{{~^~}}\n' +
+            '2\n' +
+            '{{/if}}\n' +
+            '<p>y</p>',
+            //  -- output --
+            '{{#if a}}\n' +
+            '    1\n' +
+            '{{~^~}}\n' +
+            '    2\n' +
+            '{{/if}}\n' +
+            '<p>y</p>');
+        bth(
+            '{{#if a}}\n' +
+            '1\n' +
+            '{{^ }}\n' +
+            '2\n' +
+            '{{/if}}\n' +
+            '<p>y</p>',
+            //  -- output --
+            '{{#if a}}\n' +
+            '    1\n' +
+            '{{^ }}\n' +
+            '    2\n' +
+            '{{/if}}\n' +
+            '<p>y</p>');
+        bth(
+            '{{#if a}}\n' +
+            '1\n' +
+            '{{~^ ~}}\n' +
+            '2\n' +
+            '{{/if}}\n' +
+            '<p>y</p>',
+            //  -- output --
+            '{{#if a}}\n' +
+            '    1\n' +
+            '{{~^ ~}}\n' +
+            '    2\n' +
+            '{{/if}}\n' +
+            '<p>y</p>');
+        
+        // nested blocks
+        bth(
+            '{{#if a}}\n' +
+            '{{#each b}}\n' +
+            '1\n' +
+            '{{^}}\n' +
+            '2\n' +
+            '{{/each}}\n' +
+            '{{^}}\n' +
+            '3\n' +
+            '{{/if}}',
+            //  -- output --
+            '{{#if a}}\n' +
+            '    {{#each b}}\n' +
+            '        1\n' +
+            '    {{^}}\n' +
+            '        2\n' +
+            '    {{/each}}\n' +
+            '{{^}}\n' +
+            '    3\n' +
+            '{{/if}}');
+        bth(
+            '{{#if a}}1{{^}}2{{/if}}\n' +
+            '<p>y</p>');
+        
+        // inside attributes
+        bth('<div class="{{#if a}}b{{^}}c{{/if}}" {{#if d}}e{{^}}f{{/if}}></div>');
+        
+        // an inverse block is still a block
+        bth(
+            '{{^foo}}\n' +
+            '1\n' +
+            '{{/foo}}\n' +
+            '{{^ foo}}\n' +
+            '2\n' +
+            '{{/foo}}',
+            //  -- output --
+            '{{^foo}}\n' +
+            '    1\n' +
+            '{{/foo}}\n' +
+            '{{^ foo}}\n' +
+            '    2\n' +
+            '{{/foo}}');
+
+
+        //============================================================
+        // Handlebars inverse shorthand with indent_handlebars off
+        reset_options();
+        set_name('Handlebars inverse shorthand with indent_handlebars off');
+        opts.indent_handlebars = false;
+        bth(
+            '{{#if a}}\n' +
+            '1\n' +
+            '{{^}}\n' +
+            '2\n' +
+            '{{/if}}');
 
 
         //============================================================
@@ -9340,7 +10509,13 @@ function run_html_tests(test_obj, Urlencoded, js_beautify, html_beautify, css_be
             '@default {\n' +
             'Default case.\n' +
             '}\n' +
-            '}',
+            '}\n' +
+            '@let a = b;\n' +
+            '<div>\n' +
+            '@if (a === b) {\n' +
+            '<p>{{ a }}</p>\n' +
+            '}\n' +
+            '</div>',
             //  -- output --
             '@if (a > b) {\n' +
             '  {{a}} is greater than {{b}}\n' +
@@ -9370,7 +10545,13 @@ function run_html_tests(test_obj, Urlencoded, js_beautify, html_beautify, css_be
             '  @default {\n' +
             '    Default case.\n' +
             '  }\n' +
-            '}');
+            '}\n' +
+            '@let a = b;\n' +
+            '<div>\n' +
+            '  @if (a === b) {\n' +
+            '    <p>{{ a }}</p>\n' +
+            '  }\n' +
+            '</div>');
 
 
         //============================================================
@@ -9407,7 +10588,13 @@ function run_html_tests(test_obj, Urlencoded, js_beautify, html_beautify, css_be
             '@default {\n' +
             'Default case.\n' +
             '}\n' +
-            '}',
+            '}\n' +
+            '@let a = b;\n' +
+            '<div>\n' +
+            '@if (a === b) {\n' +
+            '<p>{{ a }}</p>\n' +
+            '}\n' +
+            '</div>',
             //  -- output --
             '@if (a > b) {\n' +
             '    {{a}} is greater than {{b}}\n' +
@@ -9437,7 +10624,13 @@ function run_html_tests(test_obj, Urlencoded, js_beautify, html_beautify, css_be
             '    @default {\n' +
             '        Default case.\n' +
             '    }\n' +
-            '}');
+            '}\n' +
+            '@let a = b;\n' +
+            '<div>\n' +
+            '    @if (a === b) {\n' +
+            '        <p>{{ a }}</p>\n' +
+            '    }\n' +
+            '</div>');
         bth(
             '@if (a > b) {\n' +
             '       {{a}} is greater than {{b}}\n' +
@@ -9812,6 +11005,412 @@ function run_html_tests(test_obj, Urlencoded, js_beautify, html_beautify, css_be
             '        }\n' +
             '    }\n' +
             '</style>');
+
+
+        //============================================================
+        // Add newline before tag closing bracket when tag has wrapped attributes - (wrap_attributes = ""auto"", element_brace_style = ""end-expand"")
+        reset_options();
+        set_name('Add newline before tag closing bracket when tag has wrapped attributes - (wrap_attributes = ""auto"", element_brace_style = ""end-expand"")');
+        opts.wrap_attributes = 'auto';
+        opts.element_brace_style = 'end-expand';
+        test_fragment(
+            '<div style="display: block;" width="100" height="200">\n' +
+            '    <p>test content</p>\n' +
+            '</div>');
+        test_fragment(
+            '<div\n' +
+            '    style="display: block;" width="100" height="200">\n' +
+            '    <p>test content</p>\n' +
+            '</div>',
+            //  -- output --
+            '<div style="display: block;" width="100" height="200">\n' +
+            '    <p>test content</p>\n' +
+            '</div>');
+
+        // Add newline before tag closing bracket when tag has wrapped attributes - (wrap_attributes = ""preserve"", element_brace_style = ""end-expand"")
+        reset_options();
+        set_name('Add newline before tag closing bracket when tag has wrapped attributes - (wrap_attributes = ""preserve"", element_brace_style = ""end-expand"")');
+        opts.wrap_attributes = 'preserve';
+        opts.element_brace_style = 'end-expand';
+        test_fragment(
+            '<div style="display: block;" width="100" height="200">\n' +
+            '    <p>test content</p>\n' +
+            '</div>');
+        test_fragment(
+            '<div\n' +
+            '    style="display: block;" width="100" height="200">\n' +
+            '    <p>test content</p>\n' +
+            '</div>',
+            //  -- output --
+            '<div\n' +
+            '    style="display: block;" width="100" height="200"\n' +
+            '>\n' +
+            '    <p>test content</p>\n' +
+            '</div>');
+
+        // Add newline before tag closing bracket when tag has wrapped attributes - (element_brace_style = ""collapse"")
+        reset_options();
+        set_name('Add newline before tag closing bracket when tag has wrapped attributes - (element_brace_style = ""collapse"")');
+        opts.element_brace_style = 'collapse';
+        test_fragment(
+            '<div style="display: block;" width="100" height="200">\n' +
+            '    <p>test content</p>\n' +
+            '</div>');
+        test_fragment(
+            '<div\n' +
+            '    style="display: block;" width="100" height="200">\n' +
+            '    <p>test content</p>\n' +
+            '</div>',
+            //  -- output --
+            '<div style="display: block;" width="100" height="200">\n' +
+            '    <p>test content</p>\n' +
+            '</div>');
+
+
+        //============================================================
+        // element_brace_style end-expand with wrap_attributes auto
+        reset_options();
+        set_name('element_brace_style end-expand with wrap_attributes auto');
+        opts.wrap_attributes = 'auto';
+        opts.wrap_line_length = 40;
+        opts.element_brace_style = 'end-expand';
+        
+        // attributes really wrap
+        test_fragment(
+            '<div a="1" b="2" c="3" d="4" e="5" f="6" g="7">x</div>',
+            //  -- output --
+            '<div a="1" b="2" c="3" d="4" e="5" f="6"\n' +
+            '    g="7"\n' +
+            '>x</div>');
+        
+        // single-line tag is unchanged
+        test_fragment('<div class="a" id="b">x</div>');
+        
+        // self-closing
+        test_fragment(
+            '<div a="1" b="2" c="3" d="4" e="5" f="6" g="7"/>',
+            //  -- output --
+            '<div a="1" b="2" c="3" d="4" e="5" f="6"\n' +
+            '    g="7"\n' +
+            '/>');
+
+
+        //============================================================
+        // element_brace_style end-expand with wrap_attributes force
+        reset_options();
+        set_name('element_brace_style end-expand with wrap_attributes force');
+        opts.wrap_attributes = 'force';
+        opts.element_brace_style = 'end-expand';
+        test_fragment(
+            '<div a="1" b="2" c="3">x</div>',
+            //  -- output --
+            '<div a="1"\n' +
+            '    b="2"\n' +
+            '    c="3"\n' +
+            '>x</div>');
+        
+        // void element
+        test_fragment(
+            '<img a="1" b="2" c="3">',
+            //  -- output --
+            '<img a="1"\n' +
+            '    b="2"\n' +
+            '    c="3"\n' +
+            '>');
+        
+        // void element, self-closing
+        test_fragment(
+            '<img a="1" b="2" c="3" />',
+            //  -- output --
+            '<img a="1"\n' +
+            '    b="2"\n' +
+            '    c="3"\n' +
+            '/>');
+        
+        // single attribute is not wrapped
+        test_fragment('<div class="a">x</div>');
+
+
+        //============================================================
+        // element_brace_style end-expand with wrap_attributes force-aligned
+        reset_options();
+        set_name('element_brace_style end-expand with wrap_attributes force-aligned');
+        opts.wrap_attributes = 'force-aligned';
+        opts.element_brace_style = 'end-expand';
+        test_fragment(
+            '<div a="1" b="2" c="3">x</div>',
+            //  -- output --
+            '<div a="1"\n' +
+            '     b="2"\n' +
+            '     c="3"\n' +
+            '>x</div>');
+        
+        // self-closing
+        test_fragment(
+            '<img a="1" b="2" c="3" />',
+            //  -- output --
+            '<img a="1"\n' +
+            '     b="2"\n' +
+            '     c="3"\n' +
+            '/>');
+
+
+        //============================================================
+        // element_brace_style end-expand with wrap_attributes preserve
+        reset_options();
+        set_name('element_brace_style end-expand with wrap_attributes preserve');
+        opts.wrap_attributes = 'preserve';
+        opts.element_brace_style = 'end-expand';
+        
+        // source bracket on its own line: stays on one line, not doubled
+        test_fragment(
+            '<div\n' +
+            '    a="1"\n' +
+            '    b="2"\n' +
+            '>x</div>');
+        
+        // source bracket not on its own line
+        test_fragment(
+            '<div\n' +
+            '    a="1"\n' +
+            '    b="2">x</div>',
+            //  -- output --
+            '<div\n' +
+            '    a="1"\n' +
+            '    b="2"\n' +
+            '>x</div>');
+        
+        // self-closing, own line
+        test_fragment(
+            '<img\n' +
+            '    src="a.png"\n' +
+            '    alt="b"\n' +
+            '/>');
+        
+        // self-closing, not own line
+        test_fragment(
+            '<img\n' +
+            '    src="a.png"\n' +
+            '    alt="b" />',
+            //  -- output --
+            '<img\n' +
+            '    src="a.png"\n' +
+            '    alt="b"\n' +
+            '/>');
+        
+        // single-line tag is unchanged
+        test_fragment('<div a="1" b="2">x</div>');
+
+
+        //============================================================
+        // element_brace_style collapse with wrap_attributes preserve
+        reset_options();
+        set_name('element_brace_style collapse with wrap_attributes preserve');
+        opts.wrap_attributes = 'preserve';
+        opts.element_brace_style = 'collapse';
+        
+        // bracket on its own line is preserved
+        test_fragment(
+            '<div\n' +
+            '    a="1"\n' +
+            '    b="2"\n' +
+            '>x</div>');
+        
+        // bracket is not moved
+        test_fragment(
+            '<div\n' +
+            '    a="1"\n' +
+            '    b="2">x</div>');
+        test_fragment('<div a="1" b="2">x</div>');
+
+
+        //============================================================
+        // space_before_self_closing_tag default
+        reset_options();
+        set_name('space_before_self_closing_tag default');
+        
+        // default keeps the space before />
+        test_fragment('<img class="a"    /><br/>', '<img class="a" /><br />');
+        test_fragment('<img src="a" alt="b" />');
+        
+        // unquoted value
+        test_fragment('<img src=a />');
+
+
+        //============================================================
+        // Slash at the end of an unquoted attribute value
+        reset_options();
+        set_name('Slash at the end of an unquoted attribute value');
+        bth('<a href=/docs/>Docs</a>');
+        bth('<a href=https://example.com/>Example</a>');
+        test_fragment('<img   src=/img/a/>', '<img src=/img/a/>');
+
+
+        //============================================================
+        // space_before_self_closing_tag true
+        reset_options();
+        set_name('space_before_self_closing_tag true');
+        opts.space_before_self_closing_tag = true;
+        test_fragment('<img class="a"    />', '<img class="a" />');
+
+
+        //============================================================
+        // space_before_self_closing_tag false
+        reset_options();
+        set_name('space_before_self_closing_tag false');
+        opts.space_before_self_closing_tag = false;
+        
+        // void element
+        test_fragment('<img class="a"    />', '<img class="a"/>');
+        
+        // void element without attributes
+        test_fragment('<br />', '<br/>');
+        
+        // already without a space
+        test_fragment('<br/>');
+        
+        // non-void and custom elements
+        test_fragment(
+            '<div class="a" />\n' +
+            '<my-element a="1" />',
+            //  -- output --
+            '<div class="a"/>\n' +
+            '<my-element a="1"/>');
+        
+        // svg
+        test_fragment(
+            '<svg><path d="M0 0" /></svg>',
+            //  -- output --
+            '<svg>\n' +
+            '    <path d="M0 0"/>\n' +
+            '</svg>');
+        
+        // a plain > is never affected
+        test_fragment('<img src="a" >', '<img src="a">');
+        
+        // unquoted value keeps the space so the slash is not part of the value
+        test_fragment('<img src=a />');
+        
+        // unquoted value followed by a quoted attribute
+        test_fragment('<img src=a b="c" />', '<img src=a b="c"/>');
+        
+        // unquoted templated value keeps the space
+        test_fragment('<img src={{x}} />');
+        
+        // templating inside the tag
+        test_fragment('<img {{x}} />', '<img {{x}}/>');
+        
+        // templated quoted value
+        test_fragment('<img src="{{x}}" />', '<img src="{{x}}"/>');
+
+
+        //============================================================
+        // space_before_self_closing_tag false with wrap_attributes auto
+        reset_options();
+        set_name('space_before_self_closing_tag false with wrap_attributes auto');
+        opts.wrap_attributes = 'auto';
+        opts.space_before_self_closing_tag = false;
+        test_fragment('<img src="a" alt="b" />', '<img src="a" alt="b"/>');
+        test_fragment('<br />', '<br/>');
+
+
+        //============================================================
+        // space_before_self_closing_tag false with wrap_attributes force
+        reset_options();
+        set_name('space_before_self_closing_tag false with wrap_attributes force');
+        opts.wrap_attributes = 'force';
+        opts.space_before_self_closing_tag = false;
+        test_fragment(
+            '<img src="a" alt="b" />',
+            //  -- output --
+            '<img src="a"\n' +
+            '    alt="b"/>');
+        test_fragment('<br />', '<br/>');
+        
+        // unquoted
+        test_fragment('<img src=a />');
+
+
+        //============================================================
+        // space_before_self_closing_tag false with wrap_attributes force-aligned
+        reset_options();
+        set_name('space_before_self_closing_tag false with wrap_attributes force-aligned');
+        opts.wrap_attributes = 'force-aligned';
+        opts.space_before_self_closing_tag = false;
+        test_fragment(
+            '<img src="a" alt="b" />',
+            //  -- output --
+            '<img src="a"\n' +
+            '     alt="b"/>');
+        test_fragment('<br />', '<br/>');
+
+
+        //============================================================
+        // space_before_self_closing_tag false with wrap_attributes preserve
+        reset_options();
+        set_name('space_before_self_closing_tag false with wrap_attributes preserve');
+        opts.wrap_attributes = 'preserve';
+        opts.space_before_self_closing_tag = false;
+        test_fragment('<img src="a" alt="b" />', '<img src="a" alt="b"/>');
+        
+        // /> on its own line is unchanged
+        test_fragment(
+            '<img src="a"\n' +
+            '    alt="b"\n' +
+            '/>');
+        
+        // no attributes
+        test_fragment('<br />', '<br/>');
+
+
+        //============================================================
+        // space_before_self_closing_tag false with wrap_attributes force-expand-multiline
+        reset_options();
+        set_name('space_before_self_closing_tag false with wrap_attributes force-expand-multiline');
+        opts.wrap_attributes = 'force-expand-multiline';
+        opts.space_before_self_closing_tag = false;
+        
+        // /> goes on its own line and is unchanged
+        test_fragment(
+            '<img src="a" alt="b" />',
+            //  -- output --
+            '<img\n' +
+            '    src="a"\n' +
+            '    alt="b"\n' +
+            '/>');
+        
+        // no attributes
+        test_fragment('<br />', '<br/>');
+
+
+        //============================================================
+        // space_before_self_closing_tag false with wrap_attributes aligned-multiple
+        reset_options();
+        set_name('space_before_self_closing_tag false with wrap_attributes aligned-multiple');
+        opts.wrap_attributes = 'aligned-multiple';
+        opts.space_before_self_closing_tag = false;
+        test_fragment('<img src="a" alt="b" />', '<img src="a" alt="b"/>');
+        test_fragment('<br />', '<br/>');
+
+
+        //============================================================
+        // space_before_self_closing_tag false with element_brace_style end-expand
+        reset_options();
+        set_name('space_before_self_closing_tag false with element_brace_style end-expand');
+        opts.space_before_self_closing_tag = false;
+        opts.wrap_attributes = 'force-aligned';
+        opts.element_brace_style = 'end-expand';
+        
+        // /> goes on its own line and is unchanged
+        test_fragment(
+            '<img src="a" alt="b" />',
+            //  -- output --
+            '<img src="a"\n' +
+            '     alt="b"\n' +
+            '/>');
+        
+        // no attributes
+        test_fragment('<br />', '<br/>');
 
 
         //============================================================

@@ -47,6 +47,7 @@ class CSSBeautifierTest(unittest.TestCase):
     def reset_options(self):
         false = False
         true = True
+        null = None
 
         default_options = cssbeautifier.default_options()
         default_options.indent_size = 4
@@ -74,6 +75,7 @@ class CSSBeautifierTest(unittest.TestCase):
 
         false = False
         true = True
+        null = None
 
 
         #============================================================
@@ -81,6 +83,7 @@ class CSSBeautifierTest(unittest.TestCase):
         self.reset_options()
         self.options.end_with_newline = true
         test_fragment('', '\n')
+        test_fragment('@', '@\n')
         test_fragment('   .tabs{}', '   .tabs {}\n')
         test_fragment(
             '   \n' +
@@ -97,6 +100,7 @@ class CSSBeautifierTest(unittest.TestCase):
         self.reset_options()
         self.options.end_with_newline = false
         test_fragment('')
+        test_fragment('@')
         test_fragment('   .tabs{}', '   .tabs {}')
         test_fragment(
             '   \n' +
@@ -394,6 +398,46 @@ class CSSBeautifierTest(unittest.TestCase):
             'a + b > c {\n' +
             '    width: calc(100% + 45px);\n' +
             '}')
+        
+        # Issue #2052 -- '~=' in an attribute selector is not a combinator
+        t('a[class~="b"] {}')
+        t('a[class ~= "b"]{}', 'a[class~="b"] {}')
+        t('a[class~=b]~c[class~="d" i]>e{}', 'a[class~=b] ~ c[class~="d" i] > e {}')
+        
+        # '>=' is not a combinator
+        t('a >= b {}')
+        t('a>=b {}')
+        t('@if $a >= 2 {}')
+        t('@if $a>=2 {}')
+        t('@else if $a >= 2 {}')
+        t('@while $i >= 0 {}')
+        t('@media width >= 600px {}')
+        
+        # No space around attribute selector operators
+        t('a[class ~="b"]{}', 'a[class~="b"] {}')
+        t('a[class~= "b"]{}', 'a[class~="b"] {}')
+        t('a[class ~= "b"]{}', 'a[class~="b"] {}')
+        t('a[class |="b"]{}', 'a[class|="b"] {}')
+        t('a[class|= "b"]{}', 'a[class|="b"] {}')
+        t('a[class |= "b"]{}', 'a[class|="b"] {}')
+        t('a[class ^="b"]{}', 'a[class^="b"] {}')
+        t('a[class^= "b"]{}', 'a[class^="b"] {}')
+        t('a[class ^= "b"]{}', 'a[class^="b"] {}')
+        t('a[class $="b"]{}', 'a[class$="b"] {}')
+        t('a[class$= "b"]{}', 'a[class$="b"] {}')
+        t('a[class $= "b"]{}', 'a[class$="b"] {}')
+        t('a[class *="b"]{}', 'a[class*="b"] {}')
+        t('a[class*= "b"]{}', 'a[class*="b"] {}')
+        t('a[class *= "b"]{}', 'a[class*="b"] {}')
+        t(':not([class |= "b" i]){}', ':not([class|="b" i]) {}')
+        
+        # '*=' in an attribute selector next to SCSS math
+        t(
+            'a[class *= "b"]{width:$a * 2}',
+            #  -- output --
+            'a[class*="b"] {\n' +
+            '    width: $a * 2\n' +
+            '}')
 
         # Space Around Combinator - (space_around_combinator = "false")
         self.reset_options()
@@ -430,6 +474,46 @@ class CSSBeautifierTest(unittest.TestCase):
             'a+b>c {\n' +
             '    width: calc(100% + 45px);\n' +
             '}')
+        
+        # Issue #2052 -- '~=' in an attribute selector is not a combinator
+        t('a[class~="b"] {}')
+        t('a[class ~= "b"]{}', 'a[class~="b"] {}')
+        t('a[class~=b]~c[class~="d" i]>e{}', 'a[class~=b]~c[class~="d" i]>e {}')
+        
+        # '>=' is not a combinator
+        t('a >= b {}')
+        t('a>=b {}')
+        t('@if $a >= 2 {}')
+        t('@if $a>=2 {}')
+        t('@else if $a >= 2 {}')
+        t('@while $i >= 0 {}')
+        t('@media width >= 600px {}')
+        
+        # No space around attribute selector operators
+        t('a[class ~="b"]{}', 'a[class~="b"] {}')
+        t('a[class~= "b"]{}', 'a[class~="b"] {}')
+        t('a[class ~= "b"]{}', 'a[class~="b"] {}')
+        t('a[class |="b"]{}', 'a[class|="b"] {}')
+        t('a[class|= "b"]{}', 'a[class|="b"] {}')
+        t('a[class |= "b"]{}', 'a[class|="b"] {}')
+        t('a[class ^="b"]{}', 'a[class^="b"] {}')
+        t('a[class^= "b"]{}', 'a[class^="b"] {}')
+        t('a[class ^= "b"]{}', 'a[class^="b"] {}')
+        t('a[class $="b"]{}', 'a[class$="b"] {}')
+        t('a[class$= "b"]{}', 'a[class$="b"] {}')
+        t('a[class $= "b"]{}', 'a[class$="b"] {}')
+        t('a[class *="b"]{}', 'a[class*="b"] {}')
+        t('a[class*= "b"]{}', 'a[class*="b"] {}')
+        t('a[class *= "b"]{}', 'a[class*="b"] {}')
+        t(':not([class |= "b" i]){}', ':not([class|="b" i]) {}')
+        
+        # '*=' in an attribute selector next to SCSS math
+        t(
+            'a[class *= "b"]{width:$a * 2}',
+            #  -- output --
+            'a[class*="b"] {\n' +
+            '    width: $a * 2\n' +
+            '}')
 
         # Space Around Combinator - (space_around_selector_separator = "true")
         self.reset_options()
@@ -465,6 +549,46 @@ class CSSBeautifierTest(unittest.TestCase):
             #  -- output --
             'a + b > c {\n' +
             '    width: calc(100% + 45px);\n' +
+            '}')
+        
+        # Issue #2052 -- '~=' in an attribute selector is not a combinator
+        t('a[class~="b"] {}')
+        t('a[class ~= "b"]{}', 'a[class~="b"] {}')
+        t('a[class~=b]~c[class~="d" i]>e{}', 'a[class~=b] ~ c[class~="d" i] > e {}')
+        
+        # '>=' is not a combinator
+        t('a >= b {}')
+        t('a>=b {}')
+        t('@if $a >= 2 {}')
+        t('@if $a>=2 {}')
+        t('@else if $a >= 2 {}')
+        t('@while $i >= 0 {}')
+        t('@media width >= 600px {}')
+        
+        # No space around attribute selector operators
+        t('a[class ~="b"]{}', 'a[class~="b"] {}')
+        t('a[class~= "b"]{}', 'a[class~="b"] {}')
+        t('a[class ~= "b"]{}', 'a[class~="b"] {}')
+        t('a[class |="b"]{}', 'a[class|="b"] {}')
+        t('a[class|= "b"]{}', 'a[class|="b"] {}')
+        t('a[class |= "b"]{}', 'a[class|="b"] {}')
+        t('a[class ^="b"]{}', 'a[class^="b"] {}')
+        t('a[class^= "b"]{}', 'a[class^="b"] {}')
+        t('a[class ^= "b"]{}', 'a[class^="b"] {}')
+        t('a[class $="b"]{}', 'a[class$="b"] {}')
+        t('a[class$= "b"]{}', 'a[class$="b"] {}')
+        t('a[class $= "b"]{}', 'a[class$="b"] {}')
+        t('a[class *="b"]{}', 'a[class*="b"] {}')
+        t('a[class*= "b"]{}', 'a[class*="b"] {}')
+        t('a[class *= "b"]{}', 'a[class*="b"] {}')
+        t(':not([class |= "b" i]){}', ':not([class|="b" i]) {}')
+        
+        # '*=' in an attribute selector next to SCSS math
+        t(
+            'a[class *= "b"]{width:$a * 2}',
+            #  -- output --
+            'a[class*="b"] {\n' +
+            '    width: $a * 2\n' +
             '}')
 
 
@@ -504,22 +628,67 @@ class CSSBeautifierTest(unittest.TestCase):
             '    .tab {}\n' +
             '}')
         
-        # This is bug #1489
+        # Media query range operators should preserve spaces on both sides
+        t(
+            '@media (width >= 90rem) {\n' +
+            '    .foo {}\n' +
+            '}')
+        
+        # Media query range operators should preserve spaces on both sides
+        t(
+            '@media (width <= 90rem) {\n' +
+            '    .foo {}\n' +
+            '}')
+        
+        # Media query range operators - minified input should have spaces enforced around operator
+        t(
+            '@media (width>=90rem){.foo{}}',
+            #  -- output --
+            '@media (width >= 90rem) {\n' +
+            '    .foo {}\n' +
+            '}')
+        
+        # Media query range operators - minified input should have spaces enforced around operator
+        t(
+            '@media (width<=90rem){.foo{}}',
+            #  -- output --
+            '@media (width <= 90rem) {\n' +
+            '    .foo {}\n' +
+            '}')
+        
+        # Media query range operators - both operators in one range
+        t(
+            '@media (400px<=width<=700px){.foo{}}',
+            #  -- output --
+            '@media (400px <= width <= 700px) {\n' +
+            '    .foo {}\n' +
+            '}')
+        
+        # Media query range operators - already spaced range stays unchanged
+        t(
+            '@media (400px <= width <= 700px) {\n' +
+            '    .foo {}\n' +
+            '}')
+        
+        # Range operator inside parentheses in a Less guard
+        t(
+            '.a when (@x>=1){.b{}}',
+            #  -- output --
+            '.a when (@x >= 1) {\n' +
+            '    .b {}\n' +
+            '}')
         t(
             '@media print {.tab,.bat{}}',
             #  -- output --
             '@media print {\n' +
             '    .tab, .bat {}\n' +
             '}')
-        
-        # This is bug #1489
         t(
             '@media print {// comment\n' +
             '//comment 2\n' +
             '.bat{}}',
             #  -- output --
             '@media print {\n' +
-            '\n' +
             '    // comment\n' +
             '    //comment 2\n' +
             '    .bat {}\n' +
@@ -578,15 +747,61 @@ class CSSBeautifierTest(unittest.TestCase):
             '    .tab {}\n' +
             '}')
         
-        # This is bug #1489
+        # Media query range operators should preserve spaces on both sides
+        t(
+            '@media (width >= 90rem) {\n' +
+            '    .foo {}\n' +
+            '}')
+        
+        # Media query range operators should preserve spaces on both sides
+        t(
+            '@media (width <= 90rem) {\n' +
+            '    .foo {}\n' +
+            '}')
+        
+        # Media query range operators - minified input should have spaces enforced around operator
+        t(
+            '@media (width>=90rem){.foo{}}',
+            #  -- output --
+            '@media (width >= 90rem) {\n' +
+            '    .foo {}\n' +
+            '}')
+        
+        # Media query range operators - minified input should have spaces enforced around operator
+        t(
+            '@media (width<=90rem){.foo{}}',
+            #  -- output --
+            '@media (width <= 90rem) {\n' +
+            '    .foo {}\n' +
+            '}')
+        
+        # Media query range operators - both operators in one range
+        t(
+            '@media (400px<=width<=700px){.foo{}}',
+            #  -- output --
+            '@media (400px <= width <= 700px) {\n' +
+            '    .foo {}\n' +
+            '}')
+        
+        # Media query range operators - already spaced range stays unchanged
+        t(
+            '@media (400px <= width <= 700px) {\n' +
+            '    .foo {}\n' +
+            '}')
+        
+        # Range operator inside parentheses in a Less guard
+        t(
+            '.a when (@x>=1){.b{}}',
+            #  -- output --
+            '.a when (@x >= 1) {\n' +
+            '    .b {}\n' +
+            '}')
         t(
             '@media print {.tab,.bat{}}',
             #  -- output --
             '@media print {\n' +
             '    .tab, .bat {}\n' +
             '}')
-        
-        # This is bug #1489
         t(
             '@media print {// comment\n' +
             '//comment 2\n' +
@@ -648,15 +863,61 @@ class CSSBeautifierTest(unittest.TestCase):
             '    .tab {}\n' +
             '}')
         
-        # This is bug #1489
+        # Media query range operators should preserve spaces on both sides
+        t(
+            '@media (width >= 90rem) {\n' +
+            '    .foo {}\n' +
+            '}')
+        
+        # Media query range operators should preserve spaces on both sides
+        t(
+            '@media (width <= 90rem) {\n' +
+            '    .foo {}\n' +
+            '}')
+        
+        # Media query range operators - minified input should have spaces enforced around operator
+        t(
+            '@media (width>=90rem){.foo{}}',
+            #  -- output --
+            '@media (width >= 90rem) {\n' +
+            '    .foo {}\n' +
+            '}')
+        
+        # Media query range operators - minified input should have spaces enforced around operator
+        t(
+            '@media (width<=90rem){.foo{}}',
+            #  -- output --
+            '@media (width <= 90rem) {\n' +
+            '    .foo {}\n' +
+            '}')
+        
+        # Media query range operators - both operators in one range
+        t(
+            '@media (400px<=width<=700px){.foo{}}',
+            #  -- output --
+            '@media (400px <= width <= 700px) {\n' +
+            '    .foo {}\n' +
+            '}')
+        
+        # Media query range operators - already spaced range stays unchanged
+        t(
+            '@media (400px <= width <= 700px) {\n' +
+            '    .foo {}\n' +
+            '}')
+        
+        # Range operator inside parentheses in a Less guard
+        t(
+            '.a when (@x>=1){.b{}}',
+            #  -- output --
+            '.a when (@x >= 1) {\n' +
+            '    .b {}\n' +
+            '}')
         t(
             '@media print {.tab,.bat{}}',
             #  -- output --
             '@media print {\n' +
             '    .tab, .bat {}\n' +
             '}')
-        
-        # This is bug #1489
         t(
             '@media print {// comment\n' +
             '//comment 2\n' +
@@ -719,23 +980,67 @@ class CSSBeautifierTest(unittest.TestCase):
             '    .tab {}\n' +
             '}')
         
-        # This is bug #1489
+        # Media query range operators should preserve spaces on both sides
+        t(
+            '@media (width >= 90rem) {\n' +
+            '    .foo {}\n' +
+            '}')
+        
+        # Media query range operators should preserve spaces on both sides
+        t(
+            '@media (width <= 90rem) {\n' +
+            '    .foo {}\n' +
+            '}')
+        
+        # Media query range operators - minified input should have spaces enforced around operator
+        t(
+            '@media (width>=90rem){.foo{}}',
+            #  -- output --
+            '@media (width >= 90rem) {\n' +
+            '    .foo {}\n' +
+            '}')
+        
+        # Media query range operators - minified input should have spaces enforced around operator
+        t(
+            '@media (width<=90rem){.foo{}}',
+            #  -- output --
+            '@media (width <= 90rem) {\n' +
+            '    .foo {}\n' +
+            '}')
+        
+        # Media query range operators - both operators in one range
+        t(
+            '@media (400px<=width<=700px){.foo{}}',
+            #  -- output --
+            '@media (400px <= width <= 700px) {\n' +
+            '    .foo {}\n' +
+            '}')
+        
+        # Media query range operators - already spaced range stays unchanged
+        t(
+            '@media (400px <= width <= 700px) {\n' +
+            '    .foo {}\n' +
+            '}')
+        
+        # Range operator inside parentheses in a Less guard
+        t(
+            '.a when (@x>=1){.b{}}',
+            #  -- output --
+            '.a when (@x >= 1) {\n' +
+            '    .b {}\n' +
+            '}')
         t(
             '@media print {.tab,.bat{}}',
             #  -- output --
             '@media print {\n' +
-            '\n' +
             '    .tab,\n    .bat {}\n' +
             '}')
-        
-        # This is bug #1489
         t(
             '@media print {// comment\n' +
             '//comment 2\n' +
             '.bat{}}',
             #  -- output --
             '@media print {\n' +
-            '\n' +
             '    // comment\n' +
             '    //comment 2\n' +
             '    .bat {}\n' +
@@ -794,15 +1099,61 @@ class CSSBeautifierTest(unittest.TestCase):
             '    .tab {}\n' +
             '}')
         
-        # This is bug #1489
+        # Media query range operators should preserve spaces on both sides
+        t(
+            '@media (width >= 90rem) {\n' +
+            '    .foo {}\n' +
+            '}')
+        
+        # Media query range operators should preserve spaces on both sides
+        t(
+            '@media (width <= 90rem) {\n' +
+            '    .foo {}\n' +
+            '}')
+        
+        # Media query range operators - minified input should have spaces enforced around operator
+        t(
+            '@media (width>=90rem){.foo{}}',
+            #  -- output --
+            '@media (width >= 90rem) {\n' +
+            '    .foo {}\n' +
+            '}')
+        
+        # Media query range operators - minified input should have spaces enforced around operator
+        t(
+            '@media (width<=90rem){.foo{}}',
+            #  -- output --
+            '@media (width <= 90rem) {\n' +
+            '    .foo {}\n' +
+            '}')
+        
+        # Media query range operators - both operators in one range
+        t(
+            '@media (400px<=width<=700px){.foo{}}',
+            #  -- output --
+            '@media (400px <= width <= 700px) {\n' +
+            '    .foo {}\n' +
+            '}')
+        
+        # Media query range operators - already spaced range stays unchanged
+        t(
+            '@media (400px <= width <= 700px) {\n' +
+            '    .foo {}\n' +
+            '}')
+        
+        # Range operator inside parentheses in a Less guard
+        t(
+            '.a when (@x>=1){.b{}}',
+            #  -- output --
+            '.a when (@x >= 1) {\n' +
+            '    .b {}\n' +
+            '}')
         t(
             '@media print {.tab,.bat{}}',
             #  -- output --
             '@media print {\n' +
             '    .tab,\n    .bat {}\n' +
             '}')
-        
-        # This is bug #1489
         t(
             '@media print {// comment\n' +
             '//comment 2\n' +
@@ -864,15 +1215,61 @@ class CSSBeautifierTest(unittest.TestCase):
             '    .tab {}\n' +
             '}')
         
-        # This is bug #1489
+        # Media query range operators should preserve spaces on both sides
+        t(
+            '@media (width >= 90rem) {\n' +
+            '    .foo {}\n' +
+            '}')
+        
+        # Media query range operators should preserve spaces on both sides
+        t(
+            '@media (width <= 90rem) {\n' +
+            '    .foo {}\n' +
+            '}')
+        
+        # Media query range operators - minified input should have spaces enforced around operator
+        t(
+            '@media (width>=90rem){.foo{}}',
+            #  -- output --
+            '@media (width >= 90rem) {\n' +
+            '    .foo {}\n' +
+            '}')
+        
+        # Media query range operators - minified input should have spaces enforced around operator
+        t(
+            '@media (width<=90rem){.foo{}}',
+            #  -- output --
+            '@media (width <= 90rem) {\n' +
+            '    .foo {}\n' +
+            '}')
+        
+        # Media query range operators - both operators in one range
+        t(
+            '@media (400px<=width<=700px){.foo{}}',
+            #  -- output --
+            '@media (400px <= width <= 700px) {\n' +
+            '    .foo {}\n' +
+            '}')
+        
+        # Media query range operators - already spaced range stays unchanged
+        t(
+            '@media (400px <= width <= 700px) {\n' +
+            '    .foo {}\n' +
+            '}')
+        
+        # Range operator inside parentheses in a Less guard
+        t(
+            '.a when (@x>=1){.b{}}',
+            #  -- output --
+            '.a when (@x >= 1) {\n' +
+            '    .b {}\n' +
+            '}')
         t(
             '@media print {.tab,.bat{}}',
             #  -- output --
             '@media print {\n' +
             '    .tab,\n    .bat {}\n' +
             '}')
-        
-        # This is bug #1489
         t(
             '@media print {// comment\n' +
             '//comment 2\n' +
@@ -935,15 +1332,61 @@ class CSSBeautifierTest(unittest.TestCase):
             '    .tab\n    {}\n' +
             '}')
         
-        # This is bug #1489
+        # Media query range operators should preserve spaces on both sides
+        t(
+            '@media (width >= 90rem)\n{\n' +
+            '    .foo\n    {}\n' +
+            '}')
+        
+        # Media query range operators should preserve spaces on both sides
+        t(
+            '@media (width <= 90rem)\n{\n' +
+            '    .foo\n    {}\n' +
+            '}')
+        
+        # Media query range operators - minified input should have spaces enforced around operator
+        t(
+            '@media (width>=90rem){.foo{}}',
+            #  -- output --
+            '@media (width >= 90rem)\n{\n' +
+            '    .foo\n    {}\n' +
+            '}')
+        
+        # Media query range operators - minified input should have spaces enforced around operator
+        t(
+            '@media (width<=90rem){.foo{}}',
+            #  -- output --
+            '@media (width <= 90rem)\n{\n' +
+            '    .foo\n    {}\n' +
+            '}')
+        
+        # Media query range operators - both operators in one range
+        t(
+            '@media (400px<=width<=700px){.foo{}}',
+            #  -- output --
+            '@media (400px <= width <= 700px)\n{\n' +
+            '    .foo\n    {}\n' +
+            '}')
+        
+        # Media query range operators - already spaced range stays unchanged
+        t(
+            '@media (400px <= width <= 700px)\n{\n' +
+            '    .foo\n    {}\n' +
+            '}')
+        
+        # Range operator inside parentheses in a Less guard
+        t(
+            '.a when (@x>=1){.b{}}',
+            #  -- output --
+            '.a when (@x >= 1)\n{\n' +
+            '    .b\n    {}\n' +
+            '}')
         t(
             '@media print {.tab,.bat{}}',
             #  -- output --
             '@media print\n{\n' +
             '    .tab,\n    .bat\n    {}\n' +
             '}')
-        
-        # This is bug #1489
         t(
             '@media print {// comment\n' +
             '//comment 2\n' +
@@ -975,6 +1418,140 @@ class CSSBeautifierTest(unittest.TestCase):
             '    div:first-child,\n    div:hover\n    {\n' +
             '        color: black;\n' +
             '    }\n' +
+            '}')
+
+
+        #============================================================
+        # First rule in a block - (newline_between_rules = "true")
+        self.reset_options()
+        self.options.newline_between_rules = true
+        t(
+            'div { a,p {} }',
+            #  -- output --
+            'div {\n' +
+            '    a,\n' +
+            '    p {}\n' +
+            '}')
+        t(
+            'div { /* c */ a {} }',
+            #  -- output --
+            'div {\n' +
+            '    /* c */\n' +
+            '    a {}\n' +
+            '}')
+        t(
+            '@media print { a,p { b,i {} } }',
+            #  -- output --
+            '@media print {\n' +
+            '    a,\n' +
+            '    p {\n' +
+            '        b,\n' +
+            '        i {}\n' +
+            '    }\n' +
+            '}')
+        
+        # A selector list after a declaration still gets an empty line
+        t(
+            'div { b:c; a,p {} }',
+            #  -- output --
+            'div {\n' +
+            '    b: c;\n' +
+            '\n' +
+            '    a,\n' +
+            '    p {}\n' +
+            '}')
+
+        # First rule in a block - (newline_between_rules = "false")
+        self.reset_options()
+        self.options.newline_between_rules = false
+        t(
+            'div { a,p {} }',
+            #  -- output --
+            'div {\n' +
+            '    a,\n' +
+            '    p {}\n' +
+            '}')
+        t(
+            'div { /* c */ a {} }',
+            #  -- output --
+            'div {\n' +
+            '    /* c */\n' +
+            '    a {}\n' +
+            '}')
+        t(
+            '@media print { a,p { b,i {} } }',
+            #  -- output --
+            '@media print {\n' +
+            '    a,\n' +
+            '    p {\n' +
+            '        b,\n' +
+            '        i {}\n' +
+            '    }\n' +
+            '}')
+        
+        # A selector list after a declaration still gets an empty line
+        t(
+            'div { b:c; a,p {} }',
+            #  -- output --
+            'div {\n' +
+            '    b: c;\n' +
+            '    a,\n' +
+            '    p {}\n' +
+            '}')
+
+
+        #============================================================
+        # First rule in a block - empty line written after the brace
+        self.reset_options()
+        self.options.newline_between_rules = true
+        self.options.preserve_newlines = true
+        t(
+            'div {\n' +
+            '\n' +
+            '    a,\n' +
+            '    p {}\n' +
+            '}')
+        t(
+            'div {\n' +
+            '\n' +
+            '    /* c */\n' +
+            '    a {}\n' +
+            '}')
+
+
+        #============================================================
+        # First rule in a block - brace_style expand
+        self.reset_options()
+        self.options.newline_between_rules = true
+        self.options.brace_style = 'expand'
+        t(
+            'div { a,p {} }',
+            #  -- output --
+            'div\n' +
+            '{\n' +
+            '    a,\n' +
+            '    p\n' +
+            '    {}\n' +
+            '}')
+        t(
+            'div { /* c */ a {} }',
+            #  -- output --
+            'div\n' +
+            '{\n' +
+            '    /* c */\n' +
+            '    a\n' +
+            '    {}\n' +
+            '}')
+        t(
+            'div { b:c; a,p {} }',
+            #  -- output --
+            'div\n' +
+            '{\n' +
+            '    b: c;\n' +
+            '\n' +
+            '    a,\n' +
+            '    p\n' +
+            '    {}\n' +
             '}')
 
 
@@ -10505,6 +11082,26 @@ class CSSBeautifierTest(unittest.TestCase):
             '    y: "something",\n' +
             '    z: calc(10 + 10)\n' +
             ');')
+        
+        # #2341 - a map must not outdent subsequent declarations
+        t(
+            '.theme {\n' +
+            '    $colors: (\n' +
+            '        light: red,\n' +
+            '        dark: blue\n' +
+            '    );\n' +
+            '    color: red;\n' +
+            '}')
+        
+        # #2341 - a map with !default ends before the next function
+        t(
+            '.theme {\n' +
+            '    $colors: (\n' +
+            '        $light: (red, orange),\n' +
+            '        dark: rgb(1, 2, 3)\n' +
+            '    ) !default;\n' +
+            '    grid-template-columns: repeat(2, 60px);\n' +
+            '}')
         t(
             'div {\n' +
             '    &:not(:first-of-type) {\n' +
@@ -10521,6 +11118,28 @@ class CSSBeautifierTest(unittest.TestCase):
         t('a ::b {}')
         t('a:b {}')
         t('a::b {}')
+        
+        # Issue #2563: newline or tab before a colon is still a descendant combinator
+        t(
+            'a\n' +
+            ':hover { color: red }',
+            #  -- output --
+            'a :hover {\n' +
+            '    color: red\n' +
+            '}')
+        t(
+            'ul\n' +
+            '\t::marker { color: red }',
+            #  -- output --
+            'ul ::marker {\n' +
+            '    color: red\n' +
+            '}')
+        t(
+            'h1\t:any-link { color: red }',
+            #  -- output --
+            'h1 :any-link {\n' +
+            '    color: red\n' +
+            '}')
         t(
             'a {}, a::b {}, a   ::b {}, a:b {}, a   :b {}',
             #  -- output --
@@ -10557,6 +11176,34 @@ class CSSBeautifierTest(unittest.TestCase):
 
 
         #============================================================
+        # Colon in media features - (#1737)
+        self.reset_options()
+        
+        # Issue #1737
+        t('@media only screen and (max-width        :      1024px) {}', '@media only screen and (max-width: 1024px) {}')
+        t(
+            '@media (min-width : 1px) and (max-width\n' +
+            ': 2px) {\n' +
+            '    a :hover {}\n' +
+            '}',
+            #  -- output --
+            '@media (min-width: 1px) and (max-width: 2px) {\n' +
+            '    a :hover {}\n' +
+            '}')
+        t('@supports (display : grid) and (not (display : inline-grid)) {}', '@supports (display: grid) and (not (display: inline-grid)) {}')
+        
+        # SCSS and Less
+        t('@media ($feature : 1px) and (max-#{$b} : $c) and (@d : @e) {}', '@media ($feature: 1px) and (max-#{$b}: $c) and (@d: @e) {}')
+        
+        # selectors
+        t(
+            '@supports selector(a :focus-visible) {}\n' +
+            '@supports not (selector(a :is(b :hover))) {}\n' +
+            '@scope (a :hover) to (b :hover) {}\n' +
+            'a:not(b :hover) {}')
+
+
+        #============================================================
         # Regresssion Tests
         self.reset_options()
         self.options.selector_separator_newline = false
@@ -10587,6 +11234,28 @@ class CSSBeautifierTest(unittest.TestCase):
             '    $d: a !default;\n' +
             '    @if $x !=0 {\n' +
             '        color: $var !important;\n' +
+            '    }\n' +
+            '}')
+        
+        # #2223 - Do not remove space after scss comparison operators
+        t(
+            '@if $positions == 10 {\n' +
+            '    .a {\n' +
+            '        left: $i * if($i != $positions, 10%, 15%);\n' +
+            '        top: if($a >= $b, 1px, 2px);\n' +
+            '        bottom: if($a <= $b, 1px, 2px);\n' +
+            '    }\n' +
+            '}')
+        t(
+            '@if $x ==10 {\n' +
+            '    a[data-x = "y"] {\n' +
+            '        color: red;\n' +
+            '    }\n' +
+            '}',
+            #  -- output --
+            '@if $x ==10 {\n' +
+            '    a[data-x="y"] {\n' +
+            '        color: red;\n' +
             '    }\n' +
             '}')
         
@@ -10657,6 +11326,170 @@ class CSSBeautifierTest(unittest.TestCase):
             '    grid-template: "a a a" 20%\n' +
             '        [main-top] "b b b" 1fr\n' +
             '        "b b b" auto;\n' +
+            '}')
+
+
+        #============================================================
+        # Issue #2214
+        self.reset_options()
+        
+        # the grid shorthand keeps multiline values
+        t(
+            'body {\n' +
+            '    grid:\n' +
+            '        "header" auto\n' +
+            '        "main" 1fr\n' +
+            '        "footer" auto;\n' +
+            '}')
+        
+        # rows can end with a bracket
+        t(
+            'a {\n' +
+            '    grid: [top] "header" 1fr [middle]\n' +
+            '        [middle] "main" 2fr [bottom];\n' +
+            '}')
+        
+        # rows can end with a parenthesis
+        t(
+            'a {\n' +
+            '    grid-template:\n' +
+            '        "a" minmax(10px, 1fr)\n' +
+            '        "b" repeat(2, 1fr)\n' +
+            '        / auto 1fr;\n' +
+            '}')
+        
+        # rows ending with a bracket, !important and comments
+        t(
+            'a {\n' +
+            '    grid:\n' +
+            '        "a" 1fr [x] // one\n' +
+            '        "b" minmax(1px, 2px)\n' +
+            '        /* two */\n' +
+            '        "c" auto [y]\n' +
+            '        !important;\n' +
+            '}')
+        
+        # line breaks inside parentheses don't end a row
+        t(
+            'a {\n' +
+            '    grid: repeat(2, minmax(1px, 1fr)\n' +
+            '        10px) / auto;\n' +
+            '}',
+            #  -- output --
+            'a {\n' +
+            '    grid: repeat(2, minmax(1px, 1fr) 10px) / auto;\n' +
+            '}')
+        
+        # function arguments and SCSS maps don't change
+        t(
+            'a {\n' +
+            '    grid: f(a, [b]\n' +
+            '        [c]);\n' +
+            '    $m: (\n' +
+            '        grid: minmax(1px, 2px)\n' +
+            '        [b]\n' +
+            '    );\n' +
+            '}',
+            #  -- output --
+            'a {\n' +
+            '    grid: f(a, [b] [c]);\n' +
+            '    $m: (\n' +
+            '        grid: minmax(1px, 2px) [b]\n' +
+            '    );\n' +
+            '}')
+        
+        # properties that are not listed don't change
+        t(
+            'a {\n' +
+            '    grid-template-columns: [start] minmax(1em, 1fr)\n' +
+            '        [end];\n' +
+            '}',
+            #  -- output --
+            'a {\n' +
+            '    grid-template-columns: [start] minmax(1em, 1fr) [end];\n' +
+            '}')
+        
+        # a selector that ends in grid is not the grid property
+        t(
+            '.grid:hover .a\n' +
+            '.b {\n' +
+            '    margin: 0\n' +
+            '        auto;\n' +
+            '}',
+            #  -- output --
+            '.grid:hover .a .b {\n' +
+            '    margin: 0 auto;\n' +
+            '}')
+        
+        # the last declaration in a block may not have a semicolon
+        t(
+            'a {\n' +
+            '    grid: auto-flow / 1fr\n' +
+            '}\n' +
+            '.b\n' +
+            '.c {\n' +
+            '    color: red;\n' +
+            '}',
+            #  -- output --
+            'a {\n' +
+            '    grid: auto-flow / 1fr\n' +
+            '}\n' +
+            '.b .c {\n' +
+            '    color: red;\n' +
+            '}')
+        
+        # a "/" can start its own line, and empty lines between rows are removed
+        t(
+            'a {\n' +
+            '    grid:\n' +
+            '        [a] "x" 1fr [b]\n' +
+            '\n' +
+            '        [c] "y" 1fr [d]\n' +
+            '        / auto 1fr;\n' +
+            '}',
+            #  -- output --
+            'a {\n' +
+            '    grid:\n' +
+            '        [a] "x" 1fr [b]\n' +
+            '        [c] "y" 1fr [d]\n' +
+            '        / auto 1fr;\n' +
+            '}')
+
+
+        #============================================================
+        # Issue #2214 with newline_between_rules
+        self.reset_options()
+        self.options.newline_between_rules = true
+        
+        # a row that starts with "/" is not a comment above the next rule
+        t(
+            'a {\n' +
+            '    grid: "x"\n' +
+            '        / 1fr;\n' +
+            '    &:hover {\n' +
+            '        color: red;\n' +
+            '    }\n' +
+            '}',
+            #  -- output --
+            'a {\n' +
+            '    grid: "x"\n' +
+            '        / 1fr;\n' +
+            '\n' +
+            '    &:hover {\n' +
+            '        color: red;\n' +
+            '    }\n' +
+            '}')
+
+
+        #============================================================
+        # Issue #2214 with brace_style expand
+        self.reset_options()
+        self.options.brace_style = 'expand'
+        t(
+            'a\n' +
+            '{\n' +
+            '    grid: [top] "header" 1fr [middle]\n' +
+            '        [middle] "main" 2fr [bottom];\n' +
             '}')
 
 
@@ -11087,6 +11920,330 @@ class CSSBeautifierTest(unittest.TestCase):
             '.mymixin(@color: #ccc; @border-width: 1px) {\n' +
             '    border: @border-width solid @color;\n' +
             '}')
+        
+        # Issue #2380 - each() mixin should not break indentation of subsequent rules
+        t(
+            '.my-function(@iterator) {\n' +
+            '    each(@iterator, {\n' +
+            '        color: red;\n' +
+            '    });\n' +
+            '    .correct-indentation {\n' +
+            '        color: blue;\n' +
+            '    }\n' +
+            '}')
+        
+        # nested calls
+        t(
+            '.a { each(@x, { each(@y, { c: d; }); }); e { f: g } }',
+            #  -- output --
+            '.a {\n' +
+            '    each(@x, {\n' +
+            '        each(@y, {\n' +
+            '            c: d;\n' +
+            '        });\n' +
+            '    });\n' +
+            '    e {\n' +
+            '        f: g\n' +
+            '    }\n' +
+            '}')
+        
+        # a call at the top level followed by a rule
+        t(
+            'each(@selectors, { a: b; });\n' +
+            '.c { d: e }',
+            #  -- output --
+            'each(@selectors, {\n' +
+            '    a: b;\n' +
+            '});\n' +
+            '.c {\n' +
+            '    d: e\n' +
+            '}')
+        t(
+            '.a { each(range(4), { b: c; }); d { e: f } }',
+            #  -- output --
+            '.a {\n' +
+            '    each(range(4), {\n' +
+            '        b: c;\n' +
+            '    });\n' +
+            '    d {\n' +
+            '        e: f\n' +
+            '    }\n' +
+            '}')
+        
+        # the block does not start the argument, so it is indented
+        t(
+            '.a { .m(@r: { b: c }); d { e: f } }',
+            #  -- output --
+            '.a {\n' +
+            '    .m(@r: {\n' +
+            '            b: c\n' +
+            '        });\n' +
+            '    d {\n' +
+            '        e: f\n' +
+            '    }\n' +
+            '}')
+        t(
+            '.a { .m(#fff; { b: c }); d { e: f } }',
+            #  -- output --
+            '.a {\n' +
+            '    .m(#fff; {\n' +
+            '            b: c\n' +
+            '        });\n' +
+            '    d {\n' +
+            '        e: f\n' +
+            '    }\n' +
+            '}')
+        
+        # detached ruleset
+        t(
+            '.a { @d: { b: c } d { e: f } }',
+            #  -- output --
+            '.a {\n' +
+            '    @d: {\n' +
+            '        b: c\n' +
+            '    }\n' +
+            '    d {\n' +
+            '        e: f\n' +
+            '    }\n' +
+            '}')
+        
+        # SCSS map with nested parentheses
+        t(
+            '.a { $m: (k: (b: c, d: (e: f))); g { h: i } }',
+            #  -- output --
+            '.a {\n' +
+            '    $m: (\n' +
+            '        k: (b: c, d: (e: f))\n' +
+            '    );\n' +
+            '    g {\n' +
+            '        h: i\n' +
+            '    }\n' +
+            '}')
+        t(
+            '.a { @include x($b, { }); c { d: e } }',
+            #  -- output --
+            '.a {\n' +
+            '    @include x($b, {});\n' +
+            '    c {\n' +
+            '        d: e\n' +
+            '    }\n' +
+            '}')
+        
+        # more than one block in a call
+        t(
+            '.a { .m({ b: c }, { d: e }); f { g: h } }',
+            #  -- output --
+            '.a {\n' +
+            '    .m({\n' +
+            '        b: c\n' +
+            '    }, {\n' +
+            '        d: e\n' +
+            '    });\n' +
+            '    f {\n' +
+            '        g: h\n' +
+            '    }\n' +
+            '}')
+        
+        # arguments after a block
+        t(
+            '.a { .m(@x, { b: c }, 1, { d: e }); f { g: h } }',
+            #  -- output --
+            '.a {\n' +
+            '    .m(@x, {\n' +
+            '        b: c\n' +
+            '    }, 1, {\n' +
+            '        d: e\n' +
+            '    });\n' +
+            '    f {\n' +
+            '        g: h\n' +
+            '    }\n' +
+            '}')
+        t(
+            '.a { .m({}, {}); b { c: d } }',
+            #  -- output --
+            '.a {\n' +
+            '    .m({}, {});\n' +
+            '    b {\n' +
+            '        c: d\n' +
+            '    }\n' +
+            '}')
+        
+        # the rule after a selector list that ends with "," is not indented
+        t(
+            'a, { b: c }\n' +
+            'd { e: f }',
+            #  -- output --
+            'a,\n' +
+            '{\n' +
+            'b: c\n' +
+            '}\n' +
+            'd {\n' +
+            '    e: f\n' +
+            '}')
+        t(
+            'x { a, { b: c } d { e: f } }\n' +
+            'y { z: w }',
+            #  -- output --
+            'x {\n' +
+            '    a,\n' +
+            '    {\n' +
+            '    b: c\n' +
+            '}\n' +
+            '    d {\n' +
+            '        e: f\n' +
+            '    }\n' +
+            '}\n' +
+            'y {\n' +
+            '    z: w\n' +
+            '}')
+        
+        # unbalanced braces
+        t(
+            '.a { .m({ b: c }); } } d { e: f }',
+            #  -- output --
+            '.a {\n' +
+            '    .m({\n' +
+            '        b: c\n' +
+            '    });\n' +
+            '}\n' +
+            '}\n' +
+            'd {\n' +
+            '    e: f\n' +
+            '}')
+        
+        # unbalanced parentheses
+        t(
+            '.a { .m(, { b: c; } d { e: f } }',
+            #  -- output --
+            '.a {\n' +
+            '    .m(, {\n' +
+            '        b: c;\n' +
+            '    }\n' +
+            '        d {\n' +
+            '            e: f\n' +
+            '        }\n' +
+            '    }')
+
+
+        #============================================================
+        # Blocks passed to functions and mixins, newline_between_rules
+        self.reset_options()
+        self.options.newline_between_rules = true
+        t(
+            '.a { each(@x, { b: c; }); d { e: f } }',
+            #  -- output --
+            '.a {\n' +
+            '    each(@x, {\n' +
+            '        b: c;\n' +
+            '    });\n' +
+            '\n' +
+            '    d {\n' +
+            '        e: f\n' +
+            '    }\n' +
+            '}')
+        t(
+            '.a { .m({ b: c }, { d: e }); f { g: h } }',
+            #  -- output --
+            '.a {\n' +
+            '    .m({\n' +
+            '        b: c\n' +
+            '    }, {\n' +
+            '        d: e\n' +
+            '    });\n' +
+            '\n' +
+            '    f {\n' +
+            '        g: h\n' +
+            '    }\n' +
+            '}')
+        
+        # no empty line before the "{" that follows a block
+        t(
+            '.a { @include x({ b: c }) { d: e } }',
+            #  -- output --
+            '.a {\n' +
+            '    @include x({\n' +
+            '        b: c\n' +
+            '    }) {\n' +
+            '        d: e\n' +
+            '    }\n' +
+            '}')
+
+
+        #============================================================
+        # Blocks passed to functions and mixins, brace_style expand
+        self.reset_options()
+        self.options.brace_style = 'expand'
+        self.options.newline_between_rules = true
+        self.options.selector_separator_newline = false
+        t(
+            '.a { each(@x, { b: c; }); d { e: f } }',
+            #  -- output --
+            '.a\n' +
+            '{\n' +
+            '    each(@x,\n' +
+            '        {\n' +
+            '            b: c;\n' +
+            '        }\n' +
+            '    );\n' +
+            '\n' +
+            '    d\n' +
+            '    {\n' +
+            '        e: f\n' +
+            '    }\n' +
+            '}')
+        t(
+            '.a { .m({ b: c }, { d: e }); f { g: h } }',
+            #  -- output --
+            '.a\n' +
+            '{\n' +
+            '    .m(\n' +
+            '        {\n' +
+            '            b: c\n' +
+            '        },\n' +
+            '        {\n' +
+            '            d: e\n' +
+            '        }\n' +
+            '    );\n' +
+            '\n' +
+            '    f\n' +
+            '    {\n' +
+            '        g: h\n' +
+            '    }\n' +
+            '}')
+        t(
+            '.a { .m(@x, { b: c }, 1, { d: e }); f { g: h } }',
+            #  -- output --
+            '.a\n' +
+            '{\n' +
+            '    .m(@x,\n' +
+            '        {\n' +
+            '            b: c\n' +
+            '        }, 1,\n' +
+            '        {\n' +
+            '            d: e\n' +
+            '        }\n' +
+            '    );\n' +
+            '\n' +
+            '    f\n' +
+            '    {\n' +
+            '        g: h\n' +
+            '    }\n' +
+            '}')
+        t(
+            '.a { .m({}, {}); b { c: d } }',
+            #  -- output --
+            '.a\n' +
+            '{\n' +
+            '    .m(\n' +
+            '        {},\n' +
+            '        {}\n' +
+            '    );\n' +
+            '\n' +
+            '    b\n' +
+            '    {\n' +
+            '        c: d\n' +
+            '    }\n' +
+            '}')
 
 
         #============================================================
@@ -11127,6 +12284,1735 @@ class CSSBeautifierTest(unittest.TestCase):
             'h3 {\n' +
             '    @apply flex flex-col lg:flex-row space-y-3 lg:space-x-12 items-start;\n' +
             '}')
+        t(
+            '.btn {\n' +
+            '    @apply relative [transition:box-shadow_120ms_ease,transform_120ms_ease] font-bold;\n' +
+            '}')
+        
+        # Tailwind arbitrary value without whitespace after the comma stays unchanged
+        t(
+            '.btn {\n' +
+            '    @apply [mask-image:linear-gradient(to_right,transparent,black)] [&_p]:mt-4;\n' +
+            '}')
+        
+        # SCSS bracketed list keeps the space after commas
+        t('$grid: [a, b, c];')
+        
+        # CSS grid line names keep the space after commas
+        t(
+            '.a {\n' +
+            '    grid-template-columns: [full-start, main-start] 1fr [main-end, full-end];\n' +
+            '}')
+        
+        # Nested brackets: whitespace after a comma is kept or omitted as in the source
+        t('$list: [[a, b],[c,d], e];')
+        
+        # A newline after a comma inside brackets is kept
+        t(
+            '$grid: [a,\n' +
+            ' b,\n' +
+            ' c];',
+            #  -- output --
+            '$grid: [a,\n' +
+            '    b,\n' +
+            '    c];')
+        
+        # Multi-line CSS grid line names keep their line break
+        t(
+            '.a {\n' +
+            '    grid-template-columns: [full-start,\n' +
+            '        main-start] 1fr [main-end, full-end];\n' +
+            '}')
+        
+        # Multi-line SCSS list keeps one item per line
+        t(
+            '$breakpoints: [\n' +
+            '    small,\n' +
+            '    medium,\n' +
+            '    large\n' +
+            '];',
+            #  -- output --
+            '$breakpoints: [ small,\n' +
+            '    medium,\n' +
+            '    large];')
+        
+        # Only the commas followed by a newline break the line
+        t(
+            '$list: [a, b,\n' +
+            'c,d,\n' +
+            'e, f];',
+            #  -- output --
+            '$list: [a, b,\n' +
+            '    c,d,\n' +
+            '    e, f];')
+        
+        # Newlines after commas inside nested brackets are kept
+        t(
+            '$list: [[a,\n' +
+            'b], [c,d],\n' +
+            '[e, f]];',
+            #  -- output --
+            '$list: [[a,\n' +
+            '    b], [c,d],\n' +
+            '    [e, f]];')
+        
+        # A comment after a comma inside brackets stays on its own line
+        t(
+            '$list: [a, // one\n' +
+            'b,\n' +
+            '/* two */\n' +
+            'c];',
+            #  -- output --
+            '$list: [a, // one\n' +
+            '    b,\n' +
+            '    /* two */\n' +
+            '    c];')
+        
+        # Tailwind arbitrary transition list stays unchanged
+        t(
+            '.btn {\n' +
+            '    @apply [transition:a_1s,b_1s];\n' +
+            '}')
+        
+        # An unclosed bracket does not affect the rest of the file
+        t(
+            '.a{$x: [a,b;}\n' +
+            '.b,.c{margin:0 auto}\n' +
+            '.d{$y: [p, q];color:red}',
+            #  -- output --
+            '.a {\n' +
+            '    $x: [a,b;\n' +
+            '}\n' +
+            '.b,\n' +
+            '.c {\n' +
+            '    margin: 0 auto\n' +
+            '}\n' +
+            '.d {\n' +
+            '    $y: [p, q];\n' +
+            '    color: red\n' +
+            '}')
+        
+        # Attribute selectors still break after the comma
+        t(
+            'a[b="1,2"],c{color:red}',
+            #  -- output --
+            'a[b="1,2"],\n' +
+            'c {\n' +
+            '    color: red\n' +
+            '}')
+        
+        # Attribute selectors with unquoted values still break after the comma
+        t(
+            'a[b=x],c[d],e{color:red}',
+            #  -- output --
+            'a[b=x],\n' +
+            'c[d],\n' +
+            'e {\n' +
+            '    color: red\n' +
+            '}')
+
+
+        #============================================================
+        # Interpolations
+        self.reset_options()
+        self.options.preserve_newlines = true
+        self.options.newline_between_rules = true
+        
+        # They end at their own closing brace
+        t(
+            'a{b:#{"}"};c:d}',
+            #  -- output --
+            'a {\n' +
+            '    b: #{"}"};\n' +
+            '    c: d\n' +
+            '}')
+        t(
+            'a{b:#{f(#{$c})};c:d}',
+            #  -- output --
+            'a {\n' +
+            '    b: #{f(#{$c})};\n' +
+            '    c: d\n' +
+            '}')
+        
+        # They are kept as they are if they have more than one line
+        t(
+            'a{b:#{f(\n' +
+            '  $c\n' +
+            ')};c:d}',
+            #  -- output --
+            'a {\n' +
+            '    b: #{f(\n' +
+            '  $c\n' +
+            ')};\n' +
+            '    c: d\n' +
+            '}')
+
+
+        #============================================================
+        # Braces and semicolons that are only text
+        self.reset_options()
+        self.options.preserve_newlines = true
+        self.options.newline_between_rules = true
+        
+        # They do not turn a property into a selector
+        t(
+            'a{b:"{";c:d}',
+            #  -- output --
+            'a {\n' +
+            '    b: "{";\n' +
+            '    c: d\n' +
+            '}')
+        t(
+            'a{b:#{$c}px;d:e}',
+            #  -- output --
+            'a {\n' +
+            '    b: #{$c}px;\n' +
+            '    d: e\n' +
+            '}')
+        t(
+            'a{b:/* { */ c}',
+            #  -- output --
+            'a {\n' +
+            '    b:\n' +
+            '        /* { */\n' +
+            '        c\n' +
+            '}')
+        t(
+            'a{b:c(#{$d}), e(f);}',
+            #  -- output --
+            'a {\n' +
+            '    b: c(#{$d}), e(f);\n' +
+            '}')
+        t(
+            'a {\n' +
+            '    b: ~"c(@{d})";\n' +
+            '}')
+        
+        # They do not turn a selector into a property
+        t(
+            'a{b:not([c=";"]){d:e}}',
+            #  -- output --
+            'a {\n' +
+            '    b:not([c=";"]) {\n' +
+            '        d: e\n' +
+            '    }\n' +
+            '}')
+        
+        # They count in an ignored region
+        t(
+            'a{b:c /* beautify ignore:start */ { /* beautify ignore:end */ d}',
+            #  -- output --
+            'a {\n' +
+            '    b:c\n' +
+            '    /* beautify ignore:start */ { /* beautify ignore:end */\n' +
+            '    d\n' +
+            '}')
+        
+        # A directive can come after other text in its comment
+        t('/* a /* beautify ignore:start */ a{b:c} /* beautify ignore:end */')
+
+
+        #============================================================
+        # Declarations after a nested block
+        self.reset_options()
+        self.options.newline_between_rules = true
+        t(
+            'a{&:hover{b:c}d:e;f:g h,i j;k:l}',
+            #  -- output --
+            'a {\n' +
+            '    &:hover {\n' +
+            '        b: c\n' +
+            '    }\n' +
+            '\n' +
+            '    d: e;\n' +
+            '    f: g h, i j;\n' +
+            '    k: l\n' +
+            '}')
+        
+        # After a nested at-rule
+        t(
+            'a{@media print{b:c}d:e,f}',
+            #  -- output --
+            'a {\n' +
+            '    @media print {\n' +
+            '        b: c\n' +
+            '    }\n' +
+            '\n' +
+            '    d: e, f\n' +
+            '}')
+        
+        # Inside a conditional group, after more than one level of nesting
+        t(
+            '@media print{a{b{c{d:e}f:g}h:i,j}}',
+            #  -- output --
+            '@media print {\n' +
+            '    a {\n' +
+            '        b {\n' +
+            '            c {\n' +
+            '                d: e\n' +
+            '            }\n' +
+            '\n' +
+            '            f: g\n' +
+            '        }\n' +
+            '\n' +
+            '        h: i, j\n' +
+            '    }\n' +
+            '}')
+        
+        # Selectors after a nested block are still selectors
+        t(
+            'a{b{c:d}e:hover,f:not(.g){h:i}}k:hover,l{m:n}',
+            #  -- output --
+            'a {\n' +
+            '    b {\n' +
+            '        c: d\n' +
+            '    }\n' +
+            '\n' +
+            '    e:hover,\n' +
+            '    f:not(.g) {\n' +
+            '        h: i\n' +
+            '    }\n' +
+            '}\n' +
+            '\n' +
+            'k:hover,\n' +
+            'l {\n' +
+            '    m: n\n' +
+            '}')
+
+
+        #============================================================
+        # Names that only end in a known name
+        self.reset_options()
+        
+        # Not a url
+        t(
+            'a{b:curl($c,$d)}',
+            #  -- output --
+            'a {\n' +
+            '    b: curl($c, $d)\n' +
+            '}')
+        
+        # Not the scss keyword "with"
+        t(
+            'a{b:starts-with($c)}',
+            #  -- output --
+            'a {\n' +
+            '    b: starts-with($c)\n' +
+            '}')
+        t('@use "a" with($b: 1);', '@use "a" with ($b: 1);')
+
+
+        #============================================================
+        # At-rules
+        self.reset_options()
+        
+        # The properties of javascript objects are not known at-rules
+        t(
+            '@toString a{b:c}',
+            #  -- output --
+            '@toString a {\n' +
+            '    b: c\n' +
+            '}')
+        
+        # An unquoted url does not change how the block is formatted
+        t(
+            '@document url(http://a){b{c:d}}',
+            #  -- output --
+            '@document url(http://a) {\n' +
+            '    b {\n' +
+            '        c: d\n' +
+            '    }\n' +
+            '}')
+
+
+        #============================================================
+        # Urls
+        self.reset_options()
+        
+        # Whitespace around the content is removed, whether quoted or not
+        t(
+            'a{b:url(  c  )}',
+            #  -- output --
+            'a {\n' +
+            '    b: url(c)\n' +
+            '}')
+        t(
+            'a{b:url(  "c"  )}',
+            #  -- output --
+            'a {\n' +
+            '    b: url("c")\n' +
+            '}')
+        t(
+            'a{b:url(c\n' +
+            '  )}',
+            #  -- output --
+            'a {\n' +
+            '    b: url(c)\n' +
+            '}')
+        
+        # The content is not changed
+        t(
+            'a{b:url(data:c/d;e,f//g{  h)}',
+            #  -- output --
+            'a {\n' +
+            '    b: url(data:c/d;e,f//g{  h)\n' +
+            '}')
+
+
+        #============================================================
+        # Urls at the end of the source
+        self.reset_options()
+        self.options.indent_empty_lines = true
+        self.options.end_with_newline = true
+        test_fragment('url(a)', 'url(a)\n')
+
+
+        #============================================================
+        # Dollar and at signs without a name
+        self.reset_options()
+        t('@:/')
+        t('$')
+        t(
+            'a{b:c($ )}',
+            #  -- output --
+            'a {\n' +
+            '    b: c($)\n' +
+            '}')
+
+
+        #============================================================
+        # Escaped characters are not punctuation or whitespace
+        self.reset_options()
+        t(
+            '.a\\ :hover{b:c}',
+            #  -- output --
+            '.a\\ :hover {\n' +
+            '    b: c\n' +
+            '}')
+        t(
+            'a{$b\\  c}',
+            #  -- output --
+            'a {\n' +
+            '    $b\\  c\n' +
+            '}')
+        t(
+            'a{b\\&:c}',
+            #  -- output --
+            'a {\n' +
+            '    b\\&: c\n' +
+            '}')
+        t(
+            'a{b:c\\\\!important}',
+            #  -- output --
+            'a {\n' +
+            '    b: c\\\\ !important\n' +
+            '}')
+        t('url(\\)a,b)')
+
+
+        #============================================================
+        # Unicode whitespace
+        self.reset_options()
+        
+        # The same characters are whitespace in every language
+        t(
+            '\ufeffa\u00a0b\u3000{c:d}',
+            #  -- output --
+            'a b {\n' +
+            '    c: d\n' +
+            '}')
+        t(
+            'a\u0085b\u001c{c:d}',
+            #  -- output --
+            'a\u0085b\u001c {\n' +
+            '    c: d\n' +
+            '}')
+
+
+        #============================================================
+        # A slash after a semicolon starts a new line, unless it starts a comment
+        self.reset_options()
+        self.options.newline_between_rules = true
+        t(
+            'a{b:c;/deep/ d{e:f}}',
+            #  -- output --
+            'a {\n' +
+            '    b: c;\n' +
+            '\n' +
+            '    /deep/ d {\n' +
+            '        e: f\n' +
+            '    }\n' +
+            '}')
+        t(
+            'a{b:c;// d\n' +
+            '}',
+            #  -- output --
+            'a {\n' +
+            '    b: c; // d\n' +
+            '}')
+
+
+        #============================================================
+        # Source that is cut off
+        self.reset_options()
+        self.options.preserve_newlines = true
+        
+        # No text is added after a backslash at the end
+        t(
+            'a{b:"c\\',
+            #  -- output --
+            'a {\n' +
+            '    b: "c\\')
+        t('#{\\')
+        
+        # The line after an unclosed string is indented, and no empty line is added
+        t(
+            'a{b:"c\n' +
+            '}',
+            #  -- output --
+            'a {\n' +
+            '    b: "c\n' +
+            '}')
+        t(
+            'a{b:"c\n' +
+            'd}',
+            #  -- output --
+            'a {\n' +
+            '    b: "c\n' +
+            '        d\n' +
+            '}')
+        
+        # An unclosed url is treated like any other unclosed parenthesis
+        t(
+            'a{b:c(d\n' +
+            'e}',
+            #  -- output --
+            'a {\n' +
+            '    b: c(d e\n' +
+            '    }')
+        t(
+            'a{b:url(d\n' +
+            'e}',
+            #  -- output --
+            'a {\n' +
+            '    b: url(d e\n' +
+            '    }')
+
+
+        #============================================================
+        # Kept quirks
+        self.reset_options()
+        self.options.preserve_newlines = true
+        
+        # At-rules without a space after the name are not nested
+        t(
+            '@media (a){b:c}',
+            #  -- output --
+            '@media (a) {\n' +
+            '    b:c\n' +
+            '}')
+        t(
+            '@media(a){b:c}',
+            #  -- output --
+            '@media(a) {\n' +
+            '    b: c\n' +
+            '}')
+        
+        # A space is added after a string
+        t(
+            'a{b:"c"+d}',
+            #  -- output --
+            'a {\n' +
+            '    b: "c" +d\n' +
+            '}')
+        
+        # A space after "!" is kept
+        t(
+            'a{b:c ! important}',
+            #  -- output --
+            'a {\n' +
+            '    b: c ! important\n' +
+            '}')
+        
+        # Any property that ends in grid-template is formatted as a grid
+        t(
+            'a{my-grid-template:b\n' +
+            'c}',
+            #  -- output --
+            'a {\n' +
+            '    my-grid-template: b\n' +
+            '        c\n' +
+            '}')
+        
+        # A grid row ending in a space before a line break keeps the line break
+        t(
+            'a{grid-template-areas:$a \n' +
+            '"b c"}',
+            #  -- output --
+            'a {\n' +
+            '    grid-template-areas: $a\n' +
+            '        "b c"\n' +
+            '}')
+        
+        # Lines after "[" and before "]" are joined
+        t(
+            '$a: [\n' +
+            'b,\n' +
+            'c\n' +
+            '];',
+            #  -- output --
+            '$a: [ b,\n' +
+            '    c];')
+
+
+        #============================================================
+        # Kept quirks - names that are followed by other characters are not formatted
+        self.reset_options()
+        self.options.space_around_combinator = true
+        t('@if $a>$b {}')
+
+
+        #============================================================
+        # Issue #1862 -- selector_separator space adds a space between selectors
+        self.reset_options()
+        self.options.selector_separator = 'space'
+        t(
+            '#main,#section,a {\n' +
+            '    color: blue;\n' +
+            '}',
+            #  -- output --
+            '#main, #section, a {\n' +
+            '    color: blue;\n' +
+            '}')
+
+
+        #============================================================
+        # Issue #1862 -- selector_separator newline adds a newline between selectors
+        self.reset_options()
+        self.options.selector_separator = 'newline'
+        t(
+            '#main,#section,a {\n' +
+            '    color: blue;\n' +
+            '}',
+            #  -- output --
+            '#main,\n' +
+            '#section,\n' +
+            'a {\n' +
+            '    color: blue;\n' +
+            '}')
+
+
+        #============================================================
+        # Issue #1862 -- selector_separator none removes the whitespace between selectors
+        self.reset_options()
+        self.options.selector_separator = 'none'
+        t(
+            '#main,#section,a {\n' +
+            '    color: blue;\n' +
+            '}')
+        t(
+            '#main , #section,\n' +
+            '\n' +
+            '    a {\n' +
+            '    color: blue;\n' +
+            '}',
+            #  -- output --
+            '#main,#section,a {\n' +
+            '    color: blue;\n' +
+            '}')
+        
+        # the space before a pseudo-class only comes from the comma
+        t('a, :hover, ::before {}', 'a,:hover,::before {}')
+        t('.a,.b .c,.d>.e,.f:hover,.g::after,&:focus,[data-x="1, 2"],#{$h},@{i} {}')
+        
+        # keyframe selectors are a selector list too
+        t(
+            '@keyframes x {\n' +
+            '    0%, 50% {}\n' +
+            '}',
+            #  -- output --
+            '@keyframes x {\n' +
+            '    0%,50% {}\n' +
+            '}')
+
+
+        #============================================================
+        # selector_separator only changes the commas of selector lists - (selector_separator = ""default"", selector_separator_newline = "true")
+        self.reset_options()
+        self.options.selector_separator = 'default'
+        self.options.selector_separator_newline = true
+        t(
+            '#main,#section, a{color:red}',
+            #  -- output --
+            '#main,\n#section,\na {\n' +
+            '    color: red\n' +
+            '}')
+        t(
+            'a,\n' +
+            'b {}',
+            #  -- output --
+            'a,\nb {}')
+        
+        # nested rules
+        t(
+            'a{b,c{d:e}}',
+            #  -- output --
+            'a {\n' +
+            '    b,\n    c {\n' +
+            '        d: e\n' +
+            '    }\n' +
+            '}')
+        
+        # @media lists are not selector lists
+        t(
+            '@media screen,print{a,b{}}',
+            #  -- output --
+            '@media screen,\nprint {\n' +
+            '    a,\n    b {}\n' +
+            '}')
+        
+        # other at-rules
+        t(
+            '@import url(a.css) screen,print;\n' +
+            '@page :first,:left {}',
+            #  -- output --
+            '@import url(a.css) screen, print;\n' +
+            '@page :first,\n:left {}')
+        
+        # property values
+        t(
+            'a{b:c,d;e:rgba(0,0,0,.5)}',
+            #  -- output --
+            'a {\n' +
+            '    b: c, d;\n' +
+            '    e: rgba(0, 0, 0, .5)\n' +
+            '}')
+        
+        # a declaration without a rule
+        t('a: b, c;', 'a: b,\nc;')
+        
+        # arguments of pseudo-classes
+        t('a:not(.b,.c),d{}', 'a:not(.b, .c),\nd {}')
+        
+        # SCSS maps
+        t('$map: (key: value, other: value);', '$map: (\n    key: value,\n    other: value\n);')
+        
+        # LESS mixin calls
+        t(
+            'a{.mixin(@b,@c);}',
+            #  -- output --
+            'a {\n' +
+            '    .mixin(@b, @c);\n' +
+            '}')
+        
+        # LESS guards
+        t('.m(@a) when (default()),(@a>0){}', '.m(@a) when (default()),\n(@a>0) {}')
+        
+        # a block comment after a comma
+        t(
+            'a, /* c */ b {}',
+            #  -- output --
+            'a,\n' +
+            '/* c */\n' +
+            'b {}')
+        
+        # a line comment keeps its line
+        t(
+            'a,\n' +
+            '// c\n' +
+            'b {}')
+
+        # selector_separator only changes the commas of selector lists - (selector_separator = ""default"", selector_separator_newline = "false")
+        self.reset_options()
+        self.options.selector_separator = 'default'
+        self.options.selector_separator_newline = false
+        t(
+            '#main,#section, a{color:red}',
+            #  -- output --
+            '#main, #section, a {\n' +
+            '    color: red\n' +
+            '}')
+        t(
+            'a,\n' +
+            'b {}',
+            #  -- output --
+            'a,\nb {}')
+        
+        # nested rules
+        t(
+            'a{b,c{d:e}}',
+            #  -- output --
+            'a {\n' +
+            '    b, c {\n' +
+            '        d: e\n' +
+            '    }\n' +
+            '}')
+        
+        # @media lists are not selector lists
+        t(
+            '@media screen,print{a,b{}}',
+            #  -- output --
+            '@media screen, print {\n' +
+            '    a, b {}\n' +
+            '}')
+        
+        # other at-rules
+        t(
+            '@import url(a.css) screen,print;\n' +
+            '@page :first,:left {}',
+            #  -- output --
+            '@import url(a.css) screen, print;\n' +
+            '@page :first, :left {}')
+        
+        # property values
+        t(
+            'a{b:c,d;e:rgba(0,0,0,.5)}',
+            #  -- output --
+            'a {\n' +
+            '    b: c, d;\n' +
+            '    e: rgba(0, 0, 0, .5)\n' +
+            '}')
+        
+        # a declaration without a rule
+        t('a: b, c;')
+        
+        # arguments of pseudo-classes
+        t('a:not(.b,.c),d{}', 'a:not(.b, .c), d {}')
+        
+        # SCSS maps
+        t('$map: (key: value, other: value);')
+        
+        # LESS mixin calls
+        t(
+            'a{.mixin(@b,@c);}',
+            #  -- output --
+            'a {\n' +
+            '    .mixin(@b, @c);\n' +
+            '}')
+        
+        # LESS guards
+        t('.m(@a) when (default()),(@a>0){}', '.m(@a) when (default()), (@a>0) {}')
+        
+        # a block comment after a comma
+        t(
+            'a, /* c */ b {}',
+            #  -- output --
+            'a,\n' +
+            '/* c */\n' +
+            'b {}')
+        
+        # a line comment keeps its line
+        t(
+            'a,\n' +
+            '// c\n' +
+            'b {}')
+
+        # selector_separator only changes the commas of selector lists - (selector_separator = "null", selector_separator_newline = "true")
+        self.reset_options()
+        self.options.selector_separator = null
+        self.options.selector_separator_newline = true
+        t(
+            '#main,#section, a{color:red}',
+            #  -- output --
+            '#main,\n#section,\na {\n' +
+            '    color: red\n' +
+            '}')
+        t(
+            'a,\n' +
+            'b {}',
+            #  -- output --
+            'a,\nb {}')
+        
+        # nested rules
+        t(
+            'a{b,c{d:e}}',
+            #  -- output --
+            'a {\n' +
+            '    b,\n    c {\n' +
+            '        d: e\n' +
+            '    }\n' +
+            '}')
+        
+        # @media lists are not selector lists
+        t(
+            '@media screen,print{a,b{}}',
+            #  -- output --
+            '@media screen,\nprint {\n' +
+            '    a,\n    b {}\n' +
+            '}')
+        
+        # other at-rules
+        t(
+            '@import url(a.css) screen,print;\n' +
+            '@page :first,:left {}',
+            #  -- output --
+            '@import url(a.css) screen, print;\n' +
+            '@page :first,\n:left {}')
+        
+        # property values
+        t(
+            'a{b:c,d;e:rgba(0,0,0,.5)}',
+            #  -- output --
+            'a {\n' +
+            '    b: c, d;\n' +
+            '    e: rgba(0, 0, 0, .5)\n' +
+            '}')
+        
+        # a declaration without a rule
+        t('a: b, c;', 'a: b,\nc;')
+        
+        # arguments of pseudo-classes
+        t('a:not(.b,.c),d{}', 'a:not(.b, .c),\nd {}')
+        
+        # SCSS maps
+        t('$map: (key: value, other: value);', '$map: (\n    key: value,\n    other: value\n);')
+        
+        # LESS mixin calls
+        t(
+            'a{.mixin(@b,@c);}',
+            #  -- output --
+            'a {\n' +
+            '    .mixin(@b, @c);\n' +
+            '}')
+        
+        # LESS guards
+        t('.m(@a) when (default()),(@a>0){}', '.m(@a) when (default()),\n(@a>0) {}')
+        
+        # a block comment after a comma
+        t(
+            'a, /* c */ b {}',
+            #  -- output --
+            'a,\n' +
+            '/* c */\n' +
+            'b {}')
+        
+        # a line comment keeps its line
+        t(
+            'a,\n' +
+            '// c\n' +
+            'b {}')
+
+        # selector_separator only changes the commas of selector lists - (selector_separator = "null", selector_separator_newline = "false")
+        self.reset_options()
+        self.options.selector_separator = null
+        self.options.selector_separator_newline = false
+        t(
+            '#main,#section, a{color:red}',
+            #  -- output --
+            '#main, #section, a {\n' +
+            '    color: red\n' +
+            '}')
+        t(
+            'a,\n' +
+            'b {}',
+            #  -- output --
+            'a,\nb {}')
+        
+        # nested rules
+        t(
+            'a{b,c{d:e}}',
+            #  -- output --
+            'a {\n' +
+            '    b, c {\n' +
+            '        d: e\n' +
+            '    }\n' +
+            '}')
+        
+        # @media lists are not selector lists
+        t(
+            '@media screen,print{a,b{}}',
+            #  -- output --
+            '@media screen, print {\n' +
+            '    a, b {}\n' +
+            '}')
+        
+        # other at-rules
+        t(
+            '@import url(a.css) screen,print;\n' +
+            '@page :first,:left {}',
+            #  -- output --
+            '@import url(a.css) screen, print;\n' +
+            '@page :first, :left {}')
+        
+        # property values
+        t(
+            'a{b:c,d;e:rgba(0,0,0,.5)}',
+            #  -- output --
+            'a {\n' +
+            '    b: c, d;\n' +
+            '    e: rgba(0, 0, 0, .5)\n' +
+            '}')
+        
+        # a declaration without a rule
+        t('a: b, c;')
+        
+        # arguments of pseudo-classes
+        t('a:not(.b,.c),d{}', 'a:not(.b, .c), d {}')
+        
+        # SCSS maps
+        t('$map: (key: value, other: value);')
+        
+        # LESS mixin calls
+        t(
+            'a{.mixin(@b,@c);}',
+            #  -- output --
+            'a {\n' +
+            '    .mixin(@b, @c);\n' +
+            '}')
+        
+        # LESS guards
+        t('.m(@a) when (default()),(@a>0){}', '.m(@a) when (default()), (@a>0) {}')
+        
+        # a block comment after a comma
+        t(
+            'a, /* c */ b {}',
+            #  -- output --
+            'a,\n' +
+            '/* c */\n' +
+            'b {}')
+        
+        # a line comment keeps its line
+        t(
+            'a,\n' +
+            '// c\n' +
+            'b {}')
+
+        # selector_separator only changes the commas of selector lists - (selector_separator = """", selector_separator_newline = "true")
+        self.reset_options()
+        self.options.selector_separator = ""
+        self.options.selector_separator_newline = true
+        t(
+            '#main,#section, a{color:red}',
+            #  -- output --
+            '#main,\n#section,\na {\n' +
+            '    color: red\n' +
+            '}')
+        t(
+            'a,\n' +
+            'b {}',
+            #  -- output --
+            'a,\nb {}')
+        
+        # nested rules
+        t(
+            'a{b,c{d:e}}',
+            #  -- output --
+            'a {\n' +
+            '    b,\n    c {\n' +
+            '        d: e\n' +
+            '    }\n' +
+            '}')
+        
+        # @media lists are not selector lists
+        t(
+            '@media screen,print{a,b{}}',
+            #  -- output --
+            '@media screen,\nprint {\n' +
+            '    a,\n    b {}\n' +
+            '}')
+        
+        # other at-rules
+        t(
+            '@import url(a.css) screen,print;\n' +
+            '@page :first,:left {}',
+            #  -- output --
+            '@import url(a.css) screen, print;\n' +
+            '@page :first,\n:left {}')
+        
+        # property values
+        t(
+            'a{b:c,d;e:rgba(0,0,0,.5)}',
+            #  -- output --
+            'a {\n' +
+            '    b: c, d;\n' +
+            '    e: rgba(0, 0, 0, .5)\n' +
+            '}')
+        
+        # a declaration without a rule
+        t('a: b, c;', 'a: b,\nc;')
+        
+        # arguments of pseudo-classes
+        t('a:not(.b,.c),d{}', 'a:not(.b, .c),\nd {}')
+        
+        # SCSS maps
+        t('$map: (key: value, other: value);', '$map: (\n    key: value,\n    other: value\n);')
+        
+        # LESS mixin calls
+        t(
+            'a{.mixin(@b,@c);}',
+            #  -- output --
+            'a {\n' +
+            '    .mixin(@b, @c);\n' +
+            '}')
+        
+        # LESS guards
+        t('.m(@a) when (default()),(@a>0){}', '.m(@a) when (default()),\n(@a>0) {}')
+        
+        # a block comment after a comma
+        t(
+            'a, /* c */ b {}',
+            #  -- output --
+            'a,\n' +
+            '/* c */\n' +
+            'b {}')
+        
+        # a line comment keeps its line
+        t(
+            'a,\n' +
+            '// c\n' +
+            'b {}')
+
+        # selector_separator only changes the commas of selector lists - (selector_separator = """", selector_separator_newline = "false")
+        self.reset_options()
+        self.options.selector_separator = ""
+        self.options.selector_separator_newline = false
+        t(
+            '#main,#section, a{color:red}',
+            #  -- output --
+            '#main, #section, a {\n' +
+            '    color: red\n' +
+            '}')
+        t(
+            'a,\n' +
+            'b {}',
+            #  -- output --
+            'a,\nb {}')
+        
+        # nested rules
+        t(
+            'a{b,c{d:e}}',
+            #  -- output --
+            'a {\n' +
+            '    b, c {\n' +
+            '        d: e\n' +
+            '    }\n' +
+            '}')
+        
+        # @media lists are not selector lists
+        t(
+            '@media screen,print{a,b{}}',
+            #  -- output --
+            '@media screen, print {\n' +
+            '    a, b {}\n' +
+            '}')
+        
+        # other at-rules
+        t(
+            '@import url(a.css) screen,print;\n' +
+            '@page :first,:left {}',
+            #  -- output --
+            '@import url(a.css) screen, print;\n' +
+            '@page :first, :left {}')
+        
+        # property values
+        t(
+            'a{b:c,d;e:rgba(0,0,0,.5)}',
+            #  -- output --
+            'a {\n' +
+            '    b: c, d;\n' +
+            '    e: rgba(0, 0, 0, .5)\n' +
+            '}')
+        
+        # a declaration without a rule
+        t('a: b, c;')
+        
+        # arguments of pseudo-classes
+        t('a:not(.b,.c),d{}', 'a:not(.b, .c), d {}')
+        
+        # SCSS maps
+        t('$map: (key: value, other: value);')
+        
+        # LESS mixin calls
+        t(
+            'a{.mixin(@b,@c);}',
+            #  -- output --
+            'a {\n' +
+            '    .mixin(@b, @c);\n' +
+            '}')
+        
+        # LESS guards
+        t('.m(@a) when (default()),(@a>0){}', '.m(@a) when (default()), (@a>0) {}')
+        
+        # a block comment after a comma
+        t(
+            'a, /* c */ b {}',
+            #  -- output --
+            'a,\n' +
+            '/* c */\n' +
+            'b {}')
+        
+        # a line comment keeps its line
+        t(
+            'a,\n' +
+            '// c\n' +
+            'b {}')
+
+        # selector_separator only changes the commas of selector lists - (selector_separator = ""newline"", selector_separator_newline = "true")
+        self.reset_options()
+        self.options.selector_separator = 'newline'
+        self.options.selector_separator_newline = true
+        t(
+            '#main,#section, a{color:red}',
+            #  -- output --
+            '#main,\n#section,\na {\n' +
+            '    color: red\n' +
+            '}')
+        t(
+            'a,\n' +
+            'b {}',
+            #  -- output --
+            'a,\nb {}')
+        
+        # nested rules
+        t(
+            'a{b,c{d:e}}',
+            #  -- output --
+            'a {\n' +
+            '    b,\n    c {\n' +
+            '        d: e\n' +
+            '    }\n' +
+            '}')
+        
+        # @media lists are not selector lists
+        t(
+            '@media screen,print{a,b{}}',
+            #  -- output --
+            '@media screen,\nprint {\n' +
+            '    a,\n    b {}\n' +
+            '}')
+        
+        # other at-rules
+        t(
+            '@import url(a.css) screen,print;\n' +
+            '@page :first,:left {}',
+            #  -- output --
+            '@import url(a.css) screen, print;\n' +
+            '@page :first,\n:left {}')
+        
+        # property values
+        t(
+            'a{b:c,d;e:rgba(0,0,0,.5)}',
+            #  -- output --
+            'a {\n' +
+            '    b: c, d;\n' +
+            '    e: rgba(0, 0, 0, .5)\n' +
+            '}')
+        
+        # a declaration without a rule
+        t('a: b, c;', 'a: b,\nc;')
+        
+        # arguments of pseudo-classes
+        t('a:not(.b,.c),d{}', 'a:not(.b, .c),\nd {}')
+        
+        # SCSS maps
+        t('$map: (key: value, other: value);', '$map: (\n    key: value,\n    other: value\n);')
+        
+        # LESS mixin calls
+        t(
+            'a{.mixin(@b,@c);}',
+            #  -- output --
+            'a {\n' +
+            '    .mixin(@b, @c);\n' +
+            '}')
+        
+        # LESS guards
+        t('.m(@a) when (default()),(@a>0){}', '.m(@a) when (default()),\n(@a>0) {}')
+        
+        # a block comment after a comma
+        t(
+            'a, /* c */ b {}',
+            #  -- output --
+            'a,\n' +
+            '/* c */\n' +
+            'b {}')
+        
+        # a line comment keeps its line
+        t(
+            'a,\n' +
+            '// c\n' +
+            'b {}')
+
+        # selector_separator only changes the commas of selector lists - (selector_separator = ""newline"", selector_separator_newline = "false")
+        self.reset_options()
+        self.options.selector_separator = 'newline'
+        self.options.selector_separator_newline = false
+        t(
+            '#main,#section, a{color:red}',
+            #  -- output --
+            '#main,\n#section,\na {\n' +
+            '    color: red\n' +
+            '}')
+        t(
+            'a,\n' +
+            'b {}',
+            #  -- output --
+            'a,\nb {}')
+        
+        # nested rules
+        t(
+            'a{b,c{d:e}}',
+            #  -- output --
+            'a {\n' +
+            '    b,\n    c {\n' +
+            '        d: e\n' +
+            '    }\n' +
+            '}')
+        
+        # @media lists are not selector lists
+        t(
+            '@media screen,print{a,b{}}',
+            #  -- output --
+            '@media screen, print {\n' +
+            '    a,\n    b {}\n' +
+            '}')
+        
+        # other at-rules
+        t(
+            '@import url(a.css) screen,print;\n' +
+            '@page :first,:left {}',
+            #  -- output --
+            '@import url(a.css) screen, print;\n' +
+            '@page :first, :left {}')
+        
+        # property values
+        t(
+            'a{b:c,d;e:rgba(0,0,0,.5)}',
+            #  -- output --
+            'a {\n' +
+            '    b: c, d;\n' +
+            '    e: rgba(0, 0, 0, .5)\n' +
+            '}')
+        
+        # a declaration without a rule
+        t('a: b, c;')
+        
+        # arguments of pseudo-classes
+        t('a:not(.b,.c),d{}', 'a:not(.b, .c),\nd {}')
+        
+        # SCSS maps
+        t('$map: (key: value, other: value);')
+        
+        # LESS mixin calls
+        t(
+            'a{.mixin(@b,@c);}',
+            #  -- output --
+            'a {\n' +
+            '    .mixin(@b, @c);\n' +
+            '}')
+        
+        # LESS guards
+        t('.m(@a) when (default()),(@a>0){}', '.m(@a) when (default()), (@a>0) {}')
+        
+        # a block comment after a comma
+        t(
+            'a, /* c */ b {}',
+            #  -- output --
+            'a,\n' +
+            '/* c */\n' +
+            'b {}')
+        
+        # a line comment keeps its line
+        t(
+            'a,\n' +
+            '// c\n' +
+            'b {}')
+
+        # selector_separator only changes the commas of selector lists - (selector_separator = ""space"", selector_separator_newline = "true")
+        self.reset_options()
+        self.options.selector_separator = 'space'
+        self.options.selector_separator_newline = true
+        t(
+            '#main,#section, a{color:red}',
+            #  -- output --
+            '#main, #section, a {\n' +
+            '    color: red\n' +
+            '}')
+        t(
+            'a,\n' +
+            'b {}',
+            #  -- output --
+            'a, b {}')
+        
+        # nested rules
+        t(
+            'a{b,c{d:e}}',
+            #  -- output --
+            'a {\n' +
+            '    b, c {\n' +
+            '        d: e\n' +
+            '    }\n' +
+            '}')
+        
+        # @media lists are not selector lists
+        t(
+            '@media screen,print{a,b{}}',
+            #  -- output --
+            '@media screen,\nprint {\n' +
+            '    a, b {}\n' +
+            '}')
+        
+        # other at-rules
+        t(
+            '@import url(a.css) screen,print;\n' +
+            '@page :first,:left {}',
+            #  -- output --
+            '@import url(a.css) screen, print;\n' +
+            '@page :first,\n:left {}')
+        
+        # property values
+        t(
+            'a{b:c,d;e:rgba(0,0,0,.5)}',
+            #  -- output --
+            'a {\n' +
+            '    b: c, d;\n' +
+            '    e: rgba(0, 0, 0, .5)\n' +
+            '}')
+        
+        # a declaration without a rule
+        t('a: b, c;', 'a: b,\nc;')
+        
+        # arguments of pseudo-classes
+        t('a:not(.b,.c),d{}', 'a:not(.b, .c), d {}')
+        
+        # SCSS maps
+        t('$map: (key: value, other: value);', '$map: (\n    key: value,\n    other: value\n);')
+        
+        # LESS mixin calls
+        t(
+            'a{.mixin(@b,@c);}',
+            #  -- output --
+            'a {\n' +
+            '    .mixin(@b, @c);\n' +
+            '}')
+        
+        # LESS guards
+        t('.m(@a) when (default()),(@a>0){}', '.m(@a) when (default()),\n(@a>0) {}')
+        
+        # a block comment after a comma
+        t(
+            'a, /* c */ b {}',
+            #  -- output --
+            'a,\n' +
+            '/* c */\n' +
+            'b {}')
+        
+        # a line comment keeps its line
+        t(
+            'a,\n' +
+            '// c\n' +
+            'b {}')
+
+        # selector_separator only changes the commas of selector lists - (selector_separator = ""space"", selector_separator_newline = "false")
+        self.reset_options()
+        self.options.selector_separator = 'space'
+        self.options.selector_separator_newline = false
+        t(
+            '#main,#section, a{color:red}',
+            #  -- output --
+            '#main, #section, a {\n' +
+            '    color: red\n' +
+            '}')
+        t(
+            'a,\n' +
+            'b {}',
+            #  -- output --
+            'a, b {}')
+        
+        # nested rules
+        t(
+            'a{b,c{d:e}}',
+            #  -- output --
+            'a {\n' +
+            '    b, c {\n' +
+            '        d: e\n' +
+            '    }\n' +
+            '}')
+        
+        # @media lists are not selector lists
+        t(
+            '@media screen,print{a,b{}}',
+            #  -- output --
+            '@media screen, print {\n' +
+            '    a, b {}\n' +
+            '}')
+        
+        # other at-rules
+        t(
+            '@import url(a.css) screen,print;\n' +
+            '@page :first,:left {}',
+            #  -- output --
+            '@import url(a.css) screen, print;\n' +
+            '@page :first, :left {}')
+        
+        # property values
+        t(
+            'a{b:c,d;e:rgba(0,0,0,.5)}',
+            #  -- output --
+            'a {\n' +
+            '    b: c, d;\n' +
+            '    e: rgba(0, 0, 0, .5)\n' +
+            '}')
+        
+        # a declaration without a rule
+        t('a: b, c;')
+        
+        # arguments of pseudo-classes
+        t('a:not(.b,.c),d{}', 'a:not(.b, .c), d {}')
+        
+        # SCSS maps
+        t('$map: (key: value, other: value);')
+        
+        # LESS mixin calls
+        t(
+            'a{.mixin(@b,@c);}',
+            #  -- output --
+            'a {\n' +
+            '    .mixin(@b, @c);\n' +
+            '}')
+        
+        # LESS guards
+        t('.m(@a) when (default()),(@a>0){}', '.m(@a) when (default()), (@a>0) {}')
+        
+        # a block comment after a comma
+        t(
+            'a, /* c */ b {}',
+            #  -- output --
+            'a,\n' +
+            '/* c */\n' +
+            'b {}')
+        
+        # a line comment keeps its line
+        t(
+            'a,\n' +
+            '// c\n' +
+            'b {}')
+
+        # selector_separator only changes the commas of selector lists - (selector_separator = ""none"", selector_separator_newline = "true")
+        self.reset_options()
+        self.options.selector_separator = 'none'
+        self.options.selector_separator_newline = true
+        t(
+            '#main,#section, a{color:red}',
+            #  -- output --
+            '#main,#section,a {\n' +
+            '    color: red\n' +
+            '}')
+        t(
+            'a,\n' +
+            'b {}',
+            #  -- output --
+            'a,b {}')
+        
+        # nested rules
+        t(
+            'a{b,c{d:e}}',
+            #  -- output --
+            'a {\n' +
+            '    b,c {\n' +
+            '        d: e\n' +
+            '    }\n' +
+            '}')
+        
+        # @media lists are not selector lists
+        t(
+            '@media screen,print{a,b{}}',
+            #  -- output --
+            '@media screen,\nprint {\n' +
+            '    a,b {}\n' +
+            '}')
+        
+        # other at-rules
+        t(
+            '@import url(a.css) screen,print;\n' +
+            '@page :first,:left {}',
+            #  -- output --
+            '@import url(a.css) screen, print;\n' +
+            '@page :first,\n:left {}')
+        
+        # property values
+        t(
+            'a{b:c,d;e:rgba(0,0,0,.5)}',
+            #  -- output --
+            'a {\n' +
+            '    b: c, d;\n' +
+            '    e: rgba(0, 0, 0, .5)\n' +
+            '}')
+        
+        # a declaration without a rule
+        t('a: b, c;', 'a: b,\nc;')
+        
+        # arguments of pseudo-classes
+        t('a:not(.b,.c),d{}', 'a:not(.b, .c),d {}')
+        
+        # SCSS maps
+        t('$map: (key: value, other: value);', '$map: (\n    key: value,\n    other: value\n);')
+        
+        # LESS mixin calls
+        t(
+            'a{.mixin(@b,@c);}',
+            #  -- output --
+            'a {\n' +
+            '    .mixin(@b, @c);\n' +
+            '}')
+        
+        # LESS guards
+        t('.m(@a) when (default()),(@a>0){}', '.m(@a) when (default()),\n(@a>0) {}')
+        
+        # a block comment after a comma
+        t(
+            'a, /* c */ b {}',
+            #  -- output --
+            'a,\n' +
+            '/* c */\n' +
+            'b {}')
+        
+        # a line comment keeps its line
+        t(
+            'a,\n' +
+            '// c\n' +
+            'b {}')
+
+        # selector_separator only changes the commas of selector lists - (selector_separator = ""none"", selector_separator_newline = "false")
+        self.reset_options()
+        self.options.selector_separator = 'none'
+        self.options.selector_separator_newline = false
+        t(
+            '#main,#section, a{color:red}',
+            #  -- output --
+            '#main,#section,a {\n' +
+            '    color: red\n' +
+            '}')
+        t(
+            'a,\n' +
+            'b {}',
+            #  -- output --
+            'a,b {}')
+        
+        # nested rules
+        t(
+            'a{b,c{d:e}}',
+            #  -- output --
+            'a {\n' +
+            '    b,c {\n' +
+            '        d: e\n' +
+            '    }\n' +
+            '}')
+        
+        # @media lists are not selector lists
+        t(
+            '@media screen,print{a,b{}}',
+            #  -- output --
+            '@media screen, print {\n' +
+            '    a,b {}\n' +
+            '}')
+        
+        # other at-rules
+        t(
+            '@import url(a.css) screen,print;\n' +
+            '@page :first,:left {}',
+            #  -- output --
+            '@import url(a.css) screen, print;\n' +
+            '@page :first, :left {}')
+        
+        # property values
+        t(
+            'a{b:c,d;e:rgba(0,0,0,.5)}',
+            #  -- output --
+            'a {\n' +
+            '    b: c, d;\n' +
+            '    e: rgba(0, 0, 0, .5)\n' +
+            '}')
+        
+        # a declaration without a rule
+        t('a: b, c;')
+        
+        # arguments of pseudo-classes
+        t('a:not(.b,.c),d{}', 'a:not(.b, .c),d {}')
+        
+        # SCSS maps
+        t('$map: (key: value, other: value);')
+        
+        # LESS mixin calls
+        t(
+            'a{.mixin(@b,@c);}',
+            #  -- output --
+            'a {\n' +
+            '    .mixin(@b, @c);\n' +
+            '}')
+        
+        # LESS guards
+        t('.m(@a) when (default()),(@a>0){}', '.m(@a) when (default()), (@a>0) {}')
+        
+        # a block comment after a comma
+        t(
+            'a, /* c */ b {}',
+            #  -- output --
+            'a,\n' +
+            '/* c */\n' +
+            'b {}')
+        
+        # a line comment keeps its line
+        t(
+            'a,\n' +
+            '// c\n' +
+            'b {}')
+
+
+        #============================================================
+        # selector_separator with brace_style expand
+        self.reset_options()
+        self.options.selector_separator = 'none'
+        self.options.brace_style = 'expand'
+        t(
+            'a, b {\n' +
+            '    c: d, e;\n' +
+            '}',
+            #  -- output --
+            'a,b\n' +
+            '{\n' +
+            '    c: d, e;\n' +
+            '}')
+
+
+        #============================================================
+        # selector_separator with newline_between_rules - (selector_separator = ""none"", newline_between_rules = "true")
+        self.reset_options()
+        self.options.selector_separator = 'none'
+        self.options.newline_between_rules = true
+        t(
+            'a,b{}c,d{e:f}',
+            #  -- output --
+            'a,b {}\n' +
+            '\n' +
+            'c,d {\n' +
+            '    e: f\n' +
+            '}')
+
+        # selector_separator with newline_between_rules - (selector_separator = ""space"", newline_between_rules = "true")
+        self.reset_options()
+        self.options.selector_separator = 'space'
+        self.options.newline_between_rules = true
+        t(
+            'a,b{}c,d{e:f}',
+            #  -- output --
+            'a, b {}\n' +
+            '\n' +
+            'c, d {\n' +
+            '    e: f\n' +
+            '}')
+
+        # selector_separator with newline_between_rules - (selector_separator = ""newline"", newline_between_rules = "true")
+        self.reset_options()
+        self.options.selector_separator = 'newline'
+        self.options.newline_between_rules = true
+        t(
+            'a,b{}c,d{e:f}',
+            #  -- output --
+            'a,\nb {}\n' +
+            '\n' +
+            'c,\nd {\n' +
+            '    e: f\n' +
+            '}')
 
 
         #============================================================
@@ -11134,6 +14020,13 @@ class CSSBeautifierTest(unittest.TestCase):
         self.reset_options()
 
 
+
+    def testInvalidSelectorSeparator(self):
+        for value in ["invalid", "none space"]:
+            options = cssbeautifier.default_options()
+            options.selector_separator = value
+            with self.assertRaisesRegex(ValueError, "selector_separator"):
+                cssbeautifier.beautify("a,b {}", options)
 
     def testNewline(self):
         self.reset_options()

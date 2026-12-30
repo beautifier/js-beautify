@@ -76,13 +76,13 @@
 
 /* GENERATED_BUILD_OUTPUT */
 var legacy_beautify_html;
-/******/ (function() { // webpackBootstrap
+/******/ (() => { // webpackBootstrap
 /******/ 	"use strict";
 /******/ 	var __webpack_modules__ = ([
 /* 0 */,
 /* 1 */,
 /* 2 */
-/***/ (function(module) {
+/***/ ((module) => {
 
 /*jshint node:true */
 /*
@@ -142,12 +142,8 @@ OutputLine.prototype.item = function(index) {
 };
 
 OutputLine.prototype.has_match = function(pattern) {
-  for (var lastCheckedOutput = this.__items.length - 1; lastCheckedOutput >= 0; lastCheckedOutput--) {
-    if (this.__items[lastCheckedOutput].match(pattern)) {
-      return true;
-    }
-  }
-  return false;
+  // match across items: in "{{# if" the block symbol and the name are separate items
+  return pattern.test(this.__items.join(''));
 };
 
 OutputLine.prototype.set_indent = function(indent, alignment) {
@@ -195,6 +191,11 @@ OutputLine.prototype._allow_wrap = function() {
 
 OutputLine.prototype.is_empty = function() {
   return this.__items.length === 0;
+};
+
+// true if the line holds nothing but indentation preserved from the input
+OutputLine.prototype.is_preserved_indent = function() {
+  return this.__indent_count === -1 && this.__items.length === 1;
 };
 
 OutputLine.prototype.last = function() {
@@ -490,9 +491,10 @@ Output.prototype.ensure_empty_line_above = function(starts_with, ends_with) {
   var index = this.__lines.length - 2;
   while (index >= 0) {
     var potentialEmptyLine = this.__lines[index];
-    if (potentialEmptyLine.is_empty()) {
+    if (potentialEmptyLine.is_empty() || potentialEmptyLine.item(-1) === '{') {
+      // already separated, or first item in a block: no empty line needed
       break;
-    } else if (potentialEmptyLine.item(0).indexOf(starts_with) !== 0 &&
+    } else if (!starts_with.test(potentialEmptyLine.item(0)) &&
       potentialEmptyLine.item(-1) !== ends_with) {
       this.__lines.splice(index + 1, 0, new OutputLine(this));
       this.previous_line = this.__lines[this.__lines.length - 2];
@@ -507,7 +509,7 @@ module.exports.Output = Output;
 
 /***/ }),
 /* 3 */
-/***/ (function(module) {
+/***/ ((module) => {
 
 /*jshint node:true */
 /*
@@ -569,7 +571,7 @@ module.exports.Token = Token;
 /* 4 */,
 /* 5 */,
 /* 6 */
-/***/ (function(module) {
+/***/ ((module) => {
 
 /*jshint node:true */
 /*
@@ -769,7 +771,7 @@ module.exports.mergeOpts = _mergeOpts;
 /***/ }),
 /* 7 */,
 /* 8 */
-/***/ (function(module) {
+/***/ ((module) => {
 
 /*jshint node:true */
 /*
@@ -967,7 +969,7 @@ module.exports.InputScanner = InputScanner;
 
 /***/ }),
 /* 9 */
-/***/ (function(module, __unused_webpack_exports, __webpack_require__) {
+/***/ ((module, __unused_webpack_exports, __webpack_require__) => {
 
 /*jshint node:true */
 /*
@@ -1020,49 +1022,60 @@ var Tokenizer = function(input_string, options) {
 };
 
 Tokenizer.prototype.tokenize = function() {
+  this.start();
+  while (this.read_token()) {} // jshint ignore:line
+  return this.__tokens;
+};
+
+// To read one token at a time, call start() and then read_token(). A parser can
+// then use what it knows about a token before the next one is read.
+Tokenizer.prototype.start = function() {
   this._input.restart();
   this.__tokens = new TokenStream();
-
+  this.__previous = new Token(TOKEN.START, '');
+  this.__open_token = null;
+  this.__open_stack = [];
   this._reset();
+};
 
-  var current;
-  var previous = new Token(TOKEN.START, '');
-  var open_token = null;
-  var open_stack = [];
-  var comments = new TokenStream();
-
-  while (previous.type !== TOKEN.EOF) {
-    current = this._get_next_token(previous, open_token);
-    while (this._is_comment(current)) {
-      comments.add(current);
-      current = this._get_next_token(previous, open_token);
-    }
-
-    if (!comments.isEmpty()) {
-      current.comments_before = comments;
-      comments = new TokenStream();
-    }
-
-    current.parent = open_token;
-
-    if (this._is_opening(current)) {
-      open_stack.push(open_token);
-      open_token = current;
-    } else if (open_token && this._is_closing(current, open_token)) {
-      current.opened = open_token;
-      open_token.closed = current;
-      open_token = open_stack.pop();
-      current.parent = open_token;
-    }
-
-    current.previous = previous;
-    previous.next = current;
-
-    this.__tokens.add(current);
-    previous = current;
+// Returns null after the end of the input.
+Tokenizer.prototype.read_token = function() {
+  var previous = this.__previous;
+  if (previous.type === TOKEN.EOF) {
+    return null;
   }
 
-  return this.__tokens;
+  var open_token = this.__open_token;
+  var comments = null;
+  var current = this._get_next_token(previous, open_token);
+  while (this._is_comment(current)) {
+    comments = comments || new TokenStream();
+    comments.add(current);
+    current = this._get_next_token(previous, open_token);
+  }
+
+  if (comments) {
+    current.comments_before = comments;
+  }
+
+  current.parent = open_token;
+
+  if (this._is_opening(current)) {
+    this.__open_stack.push(open_token);
+    this.__open_token = current;
+  } else if (open_token && this._is_closing(current, open_token)) {
+    current.opened = open_token;
+    open_token.closed = current;
+    this.__open_token = this.__open_stack.pop();
+    current.parent = this.__open_token;
+  }
+
+  current.previous = previous;
+  previous.next = current;
+
+  this.__tokens.add(current);
+  this.__previous = current;
+  return current;
 };
 
 
@@ -1113,7 +1126,7 @@ module.exports.TOKEN = TOKEN;
 
 /***/ }),
 /* 10 */
-/***/ (function(module) {
+/***/ ((module) => {
 
 /*jshint node:true */
 /*
@@ -1197,7 +1210,7 @@ module.exports.TokenStream = TokenStream;
 
 /***/ }),
 /* 11 */
-/***/ (function(module, __unused_webpack_exports, __webpack_require__) {
+/***/ ((module, __unused_webpack_exports, __webpack_require__) => {
 
 /*jshint node:true */
 /*
@@ -1308,7 +1321,7 @@ module.exports.WhitespacePattern = WhitespacePattern;
 
 /***/ }),
 /* 12 */
-/***/ (function(module) {
+/***/ ((module) => {
 
 /*jshint node:true */
 /*
@@ -1408,7 +1421,7 @@ module.exports.Pattern = Pattern;
 
 /***/ }),
 /* 13 */
-/***/ (function(module) {
+/***/ ((module) => {
 
 /*jshint node:true */
 /*
@@ -1476,7 +1489,7 @@ module.exports.Directives = Directives;
 
 /***/ }),
 /* 14 */
-/***/ (function(module, __unused_webpack_exports, __webpack_require__) {
+/***/ ((module, __unused_webpack_exports, __webpack_require__) => {
 
 /*jshint node:true */
 /*
@@ -1700,8 +1713,9 @@ module.exports.TemplatablePattern = TemplatablePattern;
 /* 15 */,
 /* 16 */,
 /* 17 */,
-/* 18 */
-/***/ (function(module, __unused_webpack_exports, __webpack_require__) {
+/* 18 */,
+/* 19 */
+/***/ ((module, __unused_webpack_exports, __webpack_require__) => {
 
 /*jshint node:true */
 /*
@@ -1733,8 +1747,8 @@ module.exports.TemplatablePattern = TemplatablePattern;
 
 
 
-var Beautifier = (__webpack_require__(19).Beautifier),
-  Options = (__webpack_require__(20).Options);
+var Beautifier = (__webpack_require__(20).Beautifier),
+  Options = (__webpack_require__(21).Options);
 
 function style_html(html_source, options, js_beautify, css_beautify) {
   var beautifier = new Beautifier(html_source, options, js_beautify, css_beautify);
@@ -1748,8 +1762,8 @@ module.exports.defaultOptions = function() {
 
 
 /***/ }),
-/* 19 */
-/***/ (function(module, __unused_webpack_exports, __webpack_require__) {
+/* 20 */
+/***/ ((module, __unused_webpack_exports, __webpack_require__) => {
 
 /*jshint node:true */
 /*
@@ -1781,10 +1795,10 @@ module.exports.defaultOptions = function() {
 
 
 
-var Options = (__webpack_require__(20).Options);
+var Options = (__webpack_require__(21).Options);
 var Output = (__webpack_require__(2).Output);
-var Tokenizer = (__webpack_require__(21).Tokenizer);
-var TOKEN = (__webpack_require__(21).TOKEN);
+var Tokenizer = (__webpack_require__(22).Tokenizer);
+var TOKEN = (__webpack_require__(22).TOKEN);
 
 var lineBreak = /\r\n|[\r\n]/;
 var allLineBreaks = /\r\n|[\r\n]/g;
@@ -2016,6 +2030,7 @@ function Beautifier(source_text, options, js_beautify, css_beautify) {
   this._is_wrap_attributes_aligned_multiple = (this._options.wrap_attributes === 'aligned-multiple');
   this._is_wrap_attributes_preserve = this._options.wrap_attributes.substr(0, 'preserve'.length) === 'preserve';
   this._is_wrap_attributes_preserve_aligned = (this._options.wrap_attributes === 'preserve-aligned');
+  this._is_element_brace_style_end_expand = (this._options.element_brace_style === 'end-expand');
 }
 
 Beautifier.prototype.beautify = function() {
@@ -2055,7 +2070,11 @@ Beautifier.prototype.beautify = function() {
   var raw_token = tokens.next();
   while (raw_token.type !== TOKEN.EOF) {
 
-    if (raw_token.type === TOKEN.TAG_OPEN || raw_token.type === TOKEN.COMMENT) {
+    // CDATA sections are content, not tags: keep them inline with the text
+    // around them instead of forcing them onto their own line.
+    if (raw_token.type === TOKEN.COMMENT && raw_token.text.startsWith('<![CDATA[')) {
+      parser_token = this._handle_text(printer, raw_token, last_tag_token);
+    } else if (raw_token.type === TOKEN.TAG_OPEN || raw_token.type === TOKEN.COMMENT) {
       parser_token = this._handle_tag_open(printer, raw_token, last_tag_token, last_token, tokens);
       last_tag_token = parser_token;
     } else if ((raw_token.type === TOKEN.ATTRIBUTE || raw_token.type === TOKEN.EQUALS || raw_token.type === TOKEN.VALUE) ||
@@ -2124,13 +2143,22 @@ Beautifier.prototype._handle_tag_close = function(printer, raw_token, last_tag_t
   last_tag_token.tag_complete = true;
 
   printer.set_space_before_token(raw_token.newlines || raw_token.whitespace_before !== '', true);
+  // In "<a href=/docs/>" the slash ends the unquoted value, so nothing may be put before it.
+  var is_slash_in_value = raw_token.text === '/>' && !raw_token.newlines && raw_token.whitespace_before === '' &&
+    this._is_after_unquoted_value(raw_token);
   if (last_tag_token.is_unformatted) {
     printer.add_raw_token(raw_token);
   } else {
-    if (last_tag_token.tag_start_char === '<') {
-      printer.set_space_before_token(raw_token.text[0] === '/', true); // space before />, no space before >
-      if (this._is_wrap_attributes_force_expand_multiline && last_tag_token.has_wrapped_attrs) {
+    if (last_tag_token.tag_start_char === '<' && !is_slash_in_value) {
+      printer.set_space_before_token(raw_token.text[0] === '/' && this._should_space_before_self_closing(raw_token), true); // space before />, no space before >
+      // Add newline before tag closing bracket:
+      // 1. add newline only if 'force_expand_multiline' or 'element-brace-style=end-expand' is specified
+      // 2. add newline only if tag has wrapped_attrs
+      if ((this._is_wrap_attributes_force_expand_multiline || this._is_element_brace_style_end_expand) &&
+        last_tag_token.has_wrapped_attrs) {
         printer.print_newline(false);
+      } else if (this._is_wrap_attributes_preserve && raw_token.newlines) {
+        printer.print_preserved_newlines(raw_token);
       }
     }
     printer.print_token(raw_token);
@@ -2151,6 +2179,22 @@ Beautifier.prototype._handle_tag_close = function(printer, raw_token, last_tag_t
   }
 
   return parser_token;
+};
+
+Beautifier.prototype._should_space_before_self_closing = function(raw_token) {
+  if (this._options.space_before_self_closing_tag) {
+    return true;
+  }
+  // An unquoted attribute value must keep the space, otherwise the slash
+  // would become part of the value: <img src=a /> must not become <img src=a/>
+  return this._is_after_unquoted_value(raw_token);
+};
+
+Beautifier.prototype._is_after_unquoted_value = function(raw_token) {
+  var previous = raw_token.previous;
+  return !!(previous && previous.type === TOKEN.VALUE &&
+    previous.previous && previous.previous.type === TOKEN.EQUALS &&
+    previous.text[0] !== '"' && previous.text[0] !== "'");
 };
 
 Beautifier.prototype._handle_inside_tag = function(printer, raw_token, last_tag_token, last_token) {
@@ -2393,6 +2437,7 @@ var TagOpenParserToken = function(options, parent, raw_token) {
     this.tag_complete = true;
   } else {
     var tag_check_match;
+    var is_inverse_shorthand = false;
 
     this.tag_start_char = raw_token.text[0];
     this.text = raw_token.text;
@@ -2401,16 +2446,27 @@ var TagOpenParserToken = function(options, parent, raw_token) {
       tag_check_match = raw_token.text.match(/^<([^\s>]*)/);
       this.tag_check = tag_check_match ? tag_check_match[1] : '';
     } else {
-      tag_check_match = raw_token.text.match(/^{{~?(?:[\^]|#\*?)?([^\s}]+)/);
-      this.tag_check = tag_check_match ? tag_check_match[1] : '';
+      // "{{", then an optional "~", an optional block symbol, and the tag name
+      tag_check_match = raw_token.text.match(/^{{~?(#[>*]?|\^|\/)?([^\s}]*)/);
+      this.tag_check = tag_check_match ? tag_check_match[2] : '';
 
-      // handle "{{#> myPartial}}" or "{{~#> myPartial}}"
-      if ((raw_token.text.startsWith('{{#>') || raw_token.text.startsWith('{{~#>')) && this.tag_check[0] === '>') {
-        if (this.tag_check === '>' && raw_token.next !== null) {
-          this.tag_check = raw_token.next.text.split(' ')[0];
-        } else {
-          this.tag_check = raw_token.text.split('>')[1];
-        }
+      // with whitespace before the name, the name is in the next token:
+      // "{{ else}}", "{{# if}}", "{{/ if}}", "{{#> myPartial}}"
+      if (!this.tag_check && raw_token.next) {
+        this.tag_check = raw_token.next.text.split(/[\s}]/)[0];
+      }
+
+      // whitespace control is not part of the tag name: "{{else~}}" or "{{/if~}}"
+      this.tag_check = this.tag_check.replace(/~$/, '');
+
+      if (tag_check_match && tag_check_match[1] === '/') {
+        this.tag_check = '/' + this.tag_check;
+      }
+
+      // "^" with no name is shorthand for "else": "{{^}}" or "{{~^~}}"
+      if (!this.tag_check && tag_check_match && tag_check_match[1] === '^') {
+        this.tag_check = 'else';
+        is_inverse_shorthand = true;
       }
     }
 
@@ -2433,10 +2489,10 @@ var TagOpenParserToken = function(options, parent, raw_token) {
       }
     }
 
-    // handlebars tags that don't start with # or ^ are single_tags, and so also start and end.
+    // handlebars tags that don't start with # or ^ (and "{{^}}") are single_tags, and so also start and end.
     // if they start with # or ^, they are still considered single tags if indenting of handlebars is set to false
     this.is_end_tag = this.is_end_tag ||
-      (this.tag_start_char === '{' && (!options.indent_handlebars || this.text.length < 3 || (/[^#\^]/.test(this.text.charAt(handlebar_starts)))));
+      (this.tag_start_char === '{' && (!options.indent_handlebars || is_inverse_shorthand || !(/[#\^]/.test(this.text.charAt(handlebar_starts)))));
   }
 };
 
@@ -2496,7 +2552,7 @@ Beautifier.prototype._set_tag_position = function(printer, raw_token, parser_tok
       this._tag_stack.indent_to_tag(['if', 'unless', 'each']);
       parser_token.indent_content = true;
       // Don't add a newline if opening {{#if}} tag is on the current line
-      var foundIfOnCurrentLine = printer.current_line_has_match(/{{#if/);
+      var foundIfOnCurrentLine = printer.current_line_has_match(/{{#\s*if/);
       if (!foundIfOnCurrentLine) {
         printer.print_newline(false);
       }
@@ -2569,6 +2625,15 @@ Beautifier.prototype._do_optional_end_element = function(parser_token) {
   // are handled automatically by the beautifier.
   // It assumes parent or ancestor close tag closes all children.
   // https://www.w3.org/TR/html5/syntax.html#optional-tags
+  // Handlebars tags ({{#tag}}, {{/tag}}, etc.) must not participate in
+  // HTML optional end-element logic — otherwise a Handlebars helper like
+  // {{#tr}} is mistaken for the HTML <tr> tag and incorrectly pops it
+  // from the tag stack, breaking indentation inside table rows.
+  if (parser_token.tag_start_char === '{') {
+    parser_token.parent = this._tag_stack.get_parser_token();
+    return;
+  }
+
   if (parser_token.is_empty_element || !parser_token.is_start_tag || !parser_token.parent) {
     return;
 
@@ -2674,8 +2739,8 @@ module.exports.Beautifier = Beautifier;
 
 
 /***/ }),
-/* 20 */
-/***/ (function(module, __unused_webpack_exports, __webpack_require__) {
+/* 21 */
+/***/ ((module, __unused_webpack_exports, __webpack_require__) => {
 
 /*jshint node:true */
 /*
@@ -2718,6 +2783,10 @@ function Options(options) {
   this.indent_inner_html = this._get_boolean('indent_inner_html');
   this.indent_body_inner_html = this._get_boolean('indent_body_inner_html', true);
   this.indent_head_inner_html = this._get_boolean('indent_head_inner_html', true);
+
+  this.space_before_self_closing_tag = this._get_boolean('space_before_self_closing_tag', true);
+
+  this.space_before_self_closing_tag = this._get_boolean('space_before_self_closing_tag', true);
 
   this.indent_handlebars = this._get_boolean('indent_handlebars', true);
   this.wrap_attributes = this._get_selection('wrap_attributes',
@@ -2763,7 +2832,7 @@ function Options(options) {
   ]);
   this.unformatted_content_delimiter = this._get_characters('unformatted_content_delimiter');
   this.indent_scripts = this._get_selection('indent_scripts', ['normal', 'keep', 'separate']);
-
+  this.element_brace_style = this._get_selection('element_brace_style', ['collapse', 'end-expand']);
 }
 Options.prototype = new BaseOptions();
 
@@ -2773,8 +2842,8 @@ module.exports.Options = Options;
 
 
 /***/ }),
-/* 21 */
-/***/ (function(module, __unused_webpack_exports, __webpack_require__) {
+/* 22 */
+/***/ ((module, __unused_webpack_exports, __webpack_require__) => {
 
 /*jshint node:true */
 /*
@@ -2847,7 +2916,7 @@ var Tokenizer = function(input_string, options) {
     attribute: templatable_reader.until(/[\n\r\t =>]|\/>/),
     element_name: templatable_reader.until(/[\n\r\t >\/]/),
 
-    angular_control_flow_start: pattern_reader.matching(/\@[a-zA-Z]+[^({]*[({]/),
+    angular_control_flow_start: pattern_reader.matching(/\@(?!let\b)[a-zA-Z]+[^({]*[({]/),
     handlebars_comment: pattern_reader.starting_with(/{{!--/).until_after(/--}}/),
     handlebars: pattern_reader.starting_with(/{{/).until_after(/}}/),
     handlebars_open: pattern_reader.until(/[\n\r\t }]/),
@@ -2977,7 +3046,10 @@ Tokenizer.prototype._read_open = function(c, open_token) {
   var resulting_string = null;
   var token = null;
   if (!open_token || open_token.type === TOKEN.CONTROL_FLOW_OPEN) {
-    if (c === '<') {
+    if (c === '<' && this._input.testChar(/[\s<0-9=]/, 1)) {
+      // A tag name can not start with whitespace, '<', a digit or '=', so this '<' is text (e.g. "a < b", "<3")
+      token = this._create_token(TOKEN.TEXT, this._input.next());
+    } else if (c === '<') {
 
       resulting_string = this._input.next();
       if (this._input.peek() === '/') {
@@ -3199,7 +3271,7 @@ module.exports.TOKEN = TOKEN;
 /******/ 	// startup
 /******/ 	// Load entry module and return exports
 /******/ 	// This entry module is referenced by other modules so it can't be inlined
-/******/ 	var __webpack_exports__ = __webpack_require__(18);
+/******/ 	let __webpack_exports__ = __webpack_require__(19);
 /******/ 	legacy_beautify_html = __webpack_exports__;
 /******/ 	
 /******/ })()
