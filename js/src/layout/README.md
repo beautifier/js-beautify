@@ -1,0 +1,312 @@
+# Layout engine
+
+Decides line wraps, indentation and spacing for source code in any language. A
+language supplies a tree of blocks and tokens; the user supplies settings.
+
+    file -> tokenizer -> parser -> [ layout(tree, settings) ] -> text
+
+It is experimental, and nothing but its tests uses it yet. Nothing in this
+folder depends on a language, or on the rest of js-beautify.
+
+- `index.ts` is the engine. The build compiles it to `index.js`, which git
+  ignores: run `make js` after changing it.
+- [examples](../../../docs/layout/examples/README.md) compares the output of different settings.
+- The tests are in `js/test/layout`: `node --test js/test/layout/*.test.ts`.
+
+## Core idea: three kinds of input, kept separate
+
+js-beautify's token handlers mix these together:
+
+| Kind       | Example                                    | Supplied by     |
+|------------|--------------------------------------------|-----------------|
+| Facts      | "this is a list with items and separators" | language adapter |
+| Constraints| "no newline after `return`"                | language adapter |
+| Style      | "wrap after `{`, indent 2"                | user settings   |
+
+## Model: blocks, boundaries and wrap points
+
+Fully wrapped, `add(one, multiply(two, three, four), five);` is:
+
+    add(
+      one
+      ,
+      multiply(
+        two
+        ,
+        three
+        ,
+        four
+      )
+      ,
+      five
+    );
+
+The tree has one recursive type: a block holds blocks and tokens. There are no line
+objects. What a line-based printer calls a line is a block (or part of one) whose
+`isMultiline` is false. Lists, binary expressions and method chains are all blocks;
+the last two just have no opener or closer.
+
+A **boundary** is the place between two tokens. A **wrap point** is a boundary where a
+wrap is allowed. A **wrap** puts a newline at a wrap point, and can occur nowhere else.
+A boundary that does not wrap has a space or nothing.
+
+The tree can forbid or require a wrap. Where it does neither, the settings decide. A
+`//` comment makes a wrap point after itself, whatever the tree and the settings say.
+
+A block **owns** the boundaries between its children. The boundaries before and after
+the block belong to its parent. A block with nothing in it is left out.
+
+The tree is for what the language needs, and it always beats the settings. If the tree
+both requires and forbids the same wrap, that is a mistake in the parser, and an error:
+either choice could change what the code means.
+
+**Tree properties** (from the language adapter; beat style, except for two values of `spaceBefore`)
+
+- Token or block `wrapBefore` / `wrapAfter`: `allow`, `forbid`, or `require`
+- Block `wrapInside`: `allow` or `forbid`; `forbid` covers nested blocks
+- Token or comment `sourceIndent`: if it starts a line, that line keeps exactly this
+  indentation from the source, for code that is lined up by hand
+- Token `spaceBefore`: `avoid` (the default), `prefer`, or `require`. The first two are
+  wishes, which a style can override; `require` is not
+- Comment `spaceBefore`: `require`, for a space even straight after an opener
+- Token `role`: `open`, `separator`, or `close`; decides which boundary rule applies
+
+**Settings**
+
+For the whole tree:
+
+- `width`: `Infinity` for no limit
+- `wrapOrder`: `outermost`, or `lastFit` (js-beautify's order)
+  - In `outermost`, a boundary past the width limit is only chosen over an earlier one
+    if its block contains the earlier one's block.
+- `indent`: the columns that a block adds, unless its kind has its own
+- `indentText`: replaces the spaces of each indent, for tabs
+- `baseIndent`: goes before every line that is not blank, and counts toward the width
+- `maxBlankLines`
+- `indentBlankLines`: write the block's indent on blank lines too
+- `styles`: the settings of each kind of block
+
+For a kind of block, besides its boundaries:
+
+- `indent`
+- `indentMode`: `nested`, `shared`, `merged` or `aligned`
+- `alwaysIndent`: add the indent even if none of the block's own boundaries wrap.
+  js-beautify does this inside `if (...)`, to set that code apart from the body
+- `minItems`: with fewer items, `always` acts as `ifTooLong` at the boundaries that the
+  block owns. The items are what is between its separators, or each child if it has none
+- `columns`: by name, for `alignTo` at boundaries in this block or inside it. `maxPadding`
+  limits the spaces that a row can get: see [Columns](#columns)
+- `beforeOverrides`, `wrappedBubbles` and `separators`: see below
+
+A setting with an unknown name or value is an error, which names it:
+`Unknown setting: styles.call.wrap.afterOpener`. Kinds of block and of separator are the
+language's own, so the engine cannot check those names.
+
+Boundary settings are grouped by property. Each names the boundaries it applies to:
+
+```js
+call: {
+  wrap: {
+    afterOpen: 'ifTooLong',
+    afterSeparator: 'ifTooLong',
+  },
+  wrapFollows: {
+    afterOpen: 'group',
+    afterSeparator: 'group',
+    beforeClose: 'group',
+  },
+  space: {
+    afterSeparator: 'always',
+  },
+}
+```
+
+The boundaries are `afterOpen`, `beforeSeparator`, `afterSeparator`, `beforeClose`,
+`between` (neighbours with no separator, such as statements), `empty`, `before` and
+`after`.
+
+**Words.** Five properties take words:
+
+| Property | Values | Default |
+|----------|--------|---------|
+| `wrap` | `never`, `ifTooLong`, `ifNothingElse`, `always` | `never` |
+| `wrapFollows` | `nothing`, `group`, `block`, `branch` | `nothing` |
+| `space` | `never`, `always`, `fromToken` | `fromToken` |
+| `preserveNewlines` | `never`, `always`, `ifWrapped` | `never` |
+| `indentWrapped` | `always`, `never`, `ifIndented` | `always` |
+
+`countsAsWrap` (default `true`) and `onlyIfNextFits` (default `false`) are `true` or
+`false`. `blankLines` is a number. `alignTo` is the name of a column.
+
+A boundary that a property leaves out has the default, and so does everything in a block
+kind with no style at all.
+
+**`wrap`** says when the boundary wraps by itself:
+
+| Value           | Wraps when                                                  |
+|-----------------|-------------------------------------------------------------|
+| `never`         | never                                                       |
+| `ifTooLong`     | a line is too long, and this is the best place to wrap it   |
+| `ifNothingElse` | a line is too long, and has nothing else to wrap            |
+| `always`        | always                                                      |
+
+**`wrapFollows`** says what else makes it wrap, by having a wrap in it:
+
+| Value     | Follows                                                      |
+|-----------|--------------------------------------------------------------|
+| `nothing` | nothing                                                      |
+| `group`   | the block's other boundaries that have `group`               |
+| `block`   | every boundary that the block owns                           |
+| `branch`  | the same, and every boundary in the blocks inside it         |
+
+A boundary uses both. The `)` of a call often has `wrap` `never`, so that it is never the
+place to wrap a long line, and `wrapFollows` `block`, so that it gets its own line once
+the call wraps. `ifNothingElse` is for blocks that should stay on one line if they can.
+
+**`space`** says whether a boundary that does not wrap prints a space. With `fromToken`,
+the `spaceBefore` of the token after the boundary decides: `prefer` prints a space and
+`avoid` does not. So the parser says what is usual, as in `return -a`, and the settings
+only name what the user wants to be different. `require`
+beats every style, for a space that the code needs, as in `1 .toFixed()`.
+
+**`preserveNewlines`** also wraps the boundary where the source did, and keeps blank
+lines up to `maxBlankLines`. If one boundary in a `group` wraps for any reason, including
+this one, the others wrap too. So `group` with `preserveNewlines` means "one line, unless
+the source was not". `ifWrapped` keeps the source's newline only if
+another boundary in the block wraps, as for a `)` on its own line.
+
+**`indentWrapped`** says whether a boundary that wraps indents. With `ifIndented` it
+adds no indent, but follows one that another wrap in the block adds, such as `{` on its
+own line. It does indent if there are comments at the boundary.
+
+**`countsAsWrap`** `false` is for that same `{`. It has its own line in any case, which
+does not mean that the block had to wrap. So boundaries that follow the `block` or the
+`group` ignore that wrap, and so does `wrappedBubbles`. Those that follow the `branch` do
+not. The wrap does count if there are comments at the boundary.
+
+`before` and `after` are the boundaries around a block. If any property names one, that
+block decides about the boundary, in place of the parent's `between`. With
+`beforeOverrides`, `before` applies even if the parent has another rule for the
+boundary, unless that rule is `always`: the boundary wraps in any case, so it keeps the
+parent's other settings, such as its indent.
+
+`separators` has rules for some kinds of separator, on the sides `before` and
+`after`. They replace the block's `beforeSeparator` and `afterSeparator` entirely.
+
+With `wrappedBubbles`, a block that is wrapped makes its parent count as wrapped
+too. That goes on further out only if the parent has it as well.
+
+`empty` is the boundary inside a block that holds nothing, such as `()`.
+
+`blankLines` is the least number of blank lines at a boundary that wraps, such as one
+between CSS rules. Where a block is the last one before a separator or closing token, its
+`after` puts them before the comments there, if those have their own line.
+
+`onlyIfNextFits` is for boundaries like the one after `=`: when a line is too long, skip
+this boundary if what follows would not fit on a line of its own either, unless there
+is nothing else to wrap. Without it, `outermost` moves a long call to the line
+after `=` and then has to wrap the call as well.
+
+**Comments** are attached to the token that follows them, and sit at the boundary
+before it.
+
+- A comment alone on its line keeps its own line, unless the tree forbids it.
+- Otherwise it stays with its neighbour: `a, // about a` or `/* about b */ b`.
+- `toEndOfLine` comments always get a newline after them, even over `forbid`.
+  Trailing ones do not count toward the width.
+
+**Unrecognized text** is a token with any text in it, including newlines. It is
+written out unchanged.
+
+The types are in [index.ts](index.ts).
+
+## Where js-beautify's special cases go
+
+This is how a language adapter could do what js-beautify does now.
+
+| js-beautify                                 | Here                             |
+|---------------------------------------------|----------------------------------|
+| `print_newline`                             | `always`                         |
+| `set_wrap_point`                            | `ifTooLong`                      |
+| `allow_wrap_or_preserved_newline`           | `ifTooLong` + `preserveNewlines` |
+| `multiline_frame` before `]`                | `wrapFollows: block`             |
+| `brace_preserve_inline` lookahead           | `ifNothingElse` + `wrapFollows: branch`, on a kind for braces that were on one line |
+| `operator_position`                         | `beforeSeparator` / `afterSeparator` |
+| `comma_first` (pops the printed comma)      | `beforeSeparator` / `afterSeparator` |
+| `remove_redundant_indentation` (after the fact) | a block adds its indent only if one of its own boundaries wrapped |
+| `newline_restricted_tokens`                 | `wrapBefore: 'forbid'` on the token after it |
+| `raw` output, unknown tokens                | a token with any text in it      |
+
+## Performance
+
+After a wrap, `fit` only measures again from the line where the
+owning block starts, and stops once later boundaries cannot change the choice. So time
+grows with file size, not with file size times the number of wraps.
+
+Once settings are applied, most boundaries can never wrap. The engine joins the text
+across those, and keeps a record (`Boundary`) only for the rest. A boundary is joined if the tree forbids a
+wrap, or `wrap` is `never` (or there is no width limit) and `wrapFollows` is `nothing`,
+nothing such as `require` or `preserveNewlines` forces one, and there are no comments and no `alignTo`. This depends on the
+settings, so joined text cannot be reused with different ones.
+
+Ideas for later:
+
+- **Reuse work between edits.** Lay out only the statements that changed, for
+  format-on-save and range formatting.
+- **Reuse the tree across settings**, for a live preview of style options.
+
+Blocks remember their indent until a wrap changes one. The engine fits the lines again
+if a wrap that it chose would count as the source's own the next time, which keeps
+repeated formatting stable. It skips that if it could not change anything.
+
+Nesting has no limit of its own in the engine.
+
+Tokenizing stays outside the engine.
+
+## Compared with other engines
+
+Checked against each project's docs or source in December 2026.
+
+| Engine        | Input                              | Where style lives        | Which boundary wraps first |
+|---------------|------------------------------------|--------------------------|---------------------|
+| Prettier      | `Doc` commands (`group`, `fill`)   | code that builds the doc | outermost group     |
+| dprint-core   | print items, signals, conditions   | code that builds the items | last possible newline |
+| Topiary       | tree-sitter tree + query file      | the query file           | none; follows the input |
+| clang-format  | C-family and similar source        | settings                 | lowest penalty      |
+| this one      | tree of blocks and tokens          | settings                 | a setting           |
+
+## Decided
+
+- TypeScript, no runtime dependencies.
+- Wrap order is a setting, not fixed in the engine.
+- Blocks own indent. A line's indent is the sum of its enclosing blocks' indents;
+  a block that never wraps adds nothing. Lines store no indent of their own.
+- Tokens and blocks carry properties saying how they may be laid out.
+
+## Columns
+
+`columns` on a block defines columns by name. `alignTo` at a boundary lines up what follows
+it with the same place in the lines above and below:
+
+```js
+{
+    host:    'localhost',
+    port:    8080,
+    retries: 3
+}
+```
+
+- The column is that of the nearest block around the boundary that has one of that name.
+- A **row** is a line that starts in that block and holds one boundary for the column. If it
+  goes on to another line, it is not a row.
+- A **run** is rows on lines next to each other. The widest row in a run sets the place.
+- A row is left out if it is wider than the narrowest by more than `maxPadding`, or if the
+  padding would make it too long.
+
+Padding is added after all wraps are decided, so it cannot cause one. `indentMode: aligned` is
+something else: there, the first item of a block sets where its lines start.
+
+## Not built yet
+
+Settings for each language in one tree. `width`, `maxBlankLines` and `wrapOrder` are now
+shared by the whole tree.
