@@ -692,14 +692,20 @@ var TagOpenParserToken = function(options, parent, raw_token) {
       // whitespace control is not part of the tag name: "{{else~}}" or "{{/if~}}"
       this.tag_check = this.tag_check.replace(/~$/, '');
 
-      if (tag_check_match && tag_check_match[1] === '/') {
-        this.tag_check = '/' + this.tag_check;
-      }
-
       // "^" with no name is shorthand for "else": "{{^}}" or "{{~^~}}"
       if (!this.tag_check && tag_check_match && tag_check_match[1] === '^') {
         this.tag_check = 'else';
         is_inverse_shorthand = true;
+      }
+
+      // keep the braces in the name, so that "{{body}}" or "{{#link}}"
+      // is not mistaken for the HTML element with the same name
+      if (raw_token.type !== TOKEN.COMMENT) {
+        this.tag_check = '{{' + this.tag_check;
+      }
+
+      if (tag_check_match && tag_check_match[1] === '/') {
+        this.tag_check = '/' + this.tag_check;
       }
     }
 
@@ -781,8 +787,8 @@ Beautifier.prototype._set_tag_position = function(printer, raw_token, parser_tok
 
     // if you hit an else case, reset the indent level if you are inside an:
     // 'if', 'unless', or 'each' block.
-    if (parser_token.tag_start_char === '{' && parser_token.tag_check === 'else') {
-      this._tag_stack.indent_to_tag(['if', 'unless', 'each']);
+    if (parser_token.tag_check === '{{else') {
+      this._tag_stack.indent_to_tag(['{{if', '{{unless', '{{each']);
       parser_token.indent_content = true;
       // Don't add a newline if opening {{#if}} tag is on the current line
       var foundIfOnCurrentLine = printer.current_line_has_match(/{{#\s*if/);

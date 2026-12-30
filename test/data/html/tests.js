@@ -4550,6 +4550,78 @@ exports.test_data = {
       ]
     }]
   }, {
+    name: "Handlebars names that are also HTML element names",
+    description: "{{body}} and {{#link}} are not HTML elements",
+    template: "^^^ $$$",
+    options: [
+      { name: "extra_liners", value: "['head', 'body', '/html']" }
+    ],
+    tests: [{
+      comment: "no empty line before {{head}} and {{body}}",
+      unchanged: '<p>{{name}}: {{body}} {{ head }}{{~body~}}</p>'
+    }, {
+      unchanged: '<textarea>{{body}}</textarea>'
+    }, {
+      comment: "{{#link}} is not a void element",
+      input: [
+        '<div>',
+        '{{#link}}',
+        '<a href="{{url}}">{{text}}</a>',
+        '{{/link}}',
+        '{{^link}}',
+        '<b>none</b>',
+        '{{/link}}',
+        '</div>'
+      ],
+      output: [
+        '<div>',
+        '    {{#link}}',
+        '        <a href="{{url}}">{{text}}</a>',
+        '    {{/link}}',
+        '    {{^link}}',
+        '        <b>none</b>',
+        '    {{/link}}',
+        '</div>'
+      ]
+    }, {
+      comment: "{{#script}} and {{#style}} do not contain javascript or css",
+      unchanged: '<div>{{#script}}Hello, world{{/script}} {{#style}}a{b}{{/style}}</div>'
+    }, {
+      comment: "{{#pre}} is not content_unformatted",
+      input: [
+        '{{#pre}}',
+        '<p>x</p>',
+        '{{/pre}}'
+      ],
+      output: [
+        '{{#pre}}',
+        '    <p>x</p>',
+        '{{/pre}}'
+      ]
+    }, {
+      comment: "<li> and <p> do not close {{#li}} and {{#p}}",
+      input: [
+        '<ul>',
+        '{{#li}}',
+        '<li>{{.}}</li>',
+        '{{/li}}',
+        '</ul>',
+        '{{#p}}',
+        '<p>{{.}}</p>',
+        '{{/p}}'
+      ],
+      output: [
+        '<ul>',
+        '    {{#li}}',
+        '        <li>{{.}}</li>',
+        '    {{/li}}',
+        '</ul>',
+        '{{#p}}',
+        '    <p>{{.}}</p>',
+        '{{/p}}'
+      ]
+    }]
+  }, {
     name: "Handlebars inverse shorthand with indent_handlebars off",
     description: "Block tags are not indented",
     template: "^^^ $$$",
