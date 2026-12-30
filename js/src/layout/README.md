@@ -5,11 +5,15 @@ language supplies a tree of blocks and tokens; the user supplies settings.
 
     file -> tokenizer -> parser -> [ layout(tree, settings) ] -> text
 
-It is experimental, and nothing but its tests uses it yet. Nothing in this
-folder depends on a language, or on the rest of js-beautify.
+It is experimental. JavaScript uses it with the undocumented `layout_engine`
+option, from the API, a config file or the options for a page with scripts. The command
+line has no flag for it yet. Nothing in this folder depends on a language, or on the
+rest of js-beautify.
 
 - `index.ts` is the engine. The build compiles it to `index.js`, which git
   ignores: run `make js` after changing it.
+- `nodes.js` makes blocks and tokens for the parsers.
+- `nesting.js` lets a parser read code of any depth without running out of stack.
 - [examples](../../../docs/layout/examples/README.md) compares the output of different settings.
 - The tests are in `js/test/layout`: `node --test js/test/layout/*.test.ts`.
 
@@ -22,6 +26,10 @@ js-beautify's token handlers mix these together:
 | Facts      | "this is a list with items and separators" | language adapter |
 | Constraints| "no newline after `return`"                | language adapter |
 | Style      | "wrap after `{`, indent 2"                | user settings   |
+
+js-beautify's own JavaScript parser does not keep to this yet. It still reads nine
+options, such as `brace_style`, so a tree made for one set of options may not suit
+another.
 
 ## Model: blocks, boundaries and wrap points
 
@@ -222,8 +230,6 @@ The types are in [index.ts](index.ts).
 
 ## Where js-beautify's special cases go
 
-This is how a language adapter could do what js-beautify does now.
-
 | js-beautify                                 | Here                             |
 |---------------------------------------------|----------------------------------|
 | `print_newline`                             | `always`                         |
@@ -237,9 +243,16 @@ This is how a language adapter could do what js-beautify does now.
 | `newline_restricted_tokens`                 | `wrapBefore: 'forbid'` on the token after it |
 | `raw` output, unknown tokens                | a token with any text in it      |
 
+The JavaScript adapter uses all of these, and js-beautify's own tests cover them.
+
+With `brace_preserve_inline`, braces with more text than fits in the width are ordinary
+braces from the start. If others do not stay on one line after all, the adapter changes
+them to ordinary braces in the same tree, and lays that out again.
+
 ## Performance
 
-After a wrap, `fit` only measures again from the line where the
+`js/test/node-layout-engine-compare.js time` times both JavaScript engines on the
+benchmark files. After a wrap, `fit` only measures again from the line where the
 owning block starts, and stops once later boundaries cannot change the choice. So time
 grows with file size, not with file size times the number of wraps.
 
@@ -259,7 +272,7 @@ Blocks remember their indent until a wrap changes one. The engine fits the lines
 if a wrap that it chose would count as the source's own the next time, which keeps
 repeated formatting stable. It skips that if it could not change anything.
 
-Nesting has no limit of its own in the engine.
+Nesting has no limit of its own in the engine or the JavaScript parser.
 
 Tokenizing stays outside the engine.
 
@@ -277,6 +290,7 @@ Checked against each project's docs or source in December 2026.
 
 ## Decided
 
+- Match a chosen subset of js-beautify's wrapping tests, not its exact output.
 - TypeScript, no runtime dependencies.
 - Wrap order is a setting, not fixed in the engine.
 - Blocks own indent. A line's indent is the sum of its enclosing blocks' indents;
@@ -308,5 +322,8 @@ something else: there, the first item of a block sets where its lines start.
 
 ## Not built yet
 
-Settings for each language in one tree. `width`, `maxBlankLines` and `wrapOrder` are now
-shared by the whole tree.
+- A flag for `layout_engine` on the command line
+- Templating tags in the tree. In JavaScript, each is now a name or a part of one, so
+  the code between two tags is not indented.
+- Settings for each language in one tree. `width`, `maxBlankLines` and `wrapOrder` are now
+  shared by the whole tree.

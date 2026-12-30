@@ -13,6 +13,7 @@ output, and a test checks them.
 | [Newlines from the source](newlines.md) | `preserveNewlines`, `maxBlankLines`, `blankLines` |
 | [Comments](comments.md) | what settings do, and do not do, to comments |
 | [Rules in the tree](tree-rules.md) | `forbid` and `require`, which beat settings, and `avoid` and `prefer`, which do not |
+| [js-beautify options](js-beautify-options.md) | the same ideas through js-beautify's own options |
 
 [The design notes](../../../js/src/layout/README.md) explain the terms. [index.ts](../../../js/src/layout/index.ts) lists every setting.
 
@@ -69,8 +70,9 @@ The sources are JavaScript-like. A small test parser turns them into these block
 ## How to change an example
 
 1. Edit the page. Leave the output as it is, or empty. The update formats the settings.
-2. Run `UPDATE_EXAMPLES=1 node --test js/test/layout/examples.test.ts`.
-3. Read the changes before you commit them.
+2. Run `make js`, so that the engine and js-beautify are built.
+3. Run `UPDATE_EXAMPLES=1 node --test js/test/layout/examples.test.ts`.
+4. Read the changes before you commit them.
 
 `make js` fails if an output does not match its settings, or if settings are not
 formatted with one property on a line.
@@ -83,4 +85,5 @@ The second word after the backticks says what a block is:
 | `base` | settings that all variants share |
 | `settings` | what this variant changes |
 | `tree` | properties to set in the tree, by kind of block or text of token |
+| `options` | js-beautify options, used in place of layout settings |
 | `output` | the result, which the update writes |
