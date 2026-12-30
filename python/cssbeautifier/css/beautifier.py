@@ -669,6 +669,13 @@ class Beautifier:
             else:
                 self._output.space_before_token = separator != "none"
 
+    # True for the "+" in the LESS merge features "property+: value" and "property+_: value"
+    def is_merge_operator(self, token):
+        next = token.next
+        if next.text == "_" and not next.full_whitespace_before:
+            next = next.next
+        return token.text == "+" and next.type == TOKEN.COLON and not next.block_ahead
+
     def handle_operator(self, token):
         next = self._tokens.peek()
         if (
@@ -694,7 +701,9 @@ class Beautifier:
             # handle combinator spacing
             # QUIRK: ">" may also be a comparison, so "$a > 2" becomes "$a >2" without
             # space_around_combinator
-            if self._options.space_around_combinator:
+            if self._options.space_around_combinator and not self.is_merge_operator(
+                token
+            ):
                 self._output.space_before_token = True
                 self.print_token(token)
                 self._output.space_before_token = True
