@@ -887,7 +887,11 @@ class Beautifier:
             else:
                 self.print_newline(preserve_statement_flags=True)
         else:  # collapse || inline_frame
-            if self.is_array(self._previous_flags.mode) and (
+            # "none" also keeps the newline before an inline block that is a function argument
+            if (
+                self.is_array(self._previous_flags.mode)
+                or (self._options.brace_style == "none" and current_token.newlines)
+            ) and (
                 self._flags.last_token.type == TOKEN.START_EXPR
                 or self._flags.last_token.type == TOKEN.COMMA
             ):
