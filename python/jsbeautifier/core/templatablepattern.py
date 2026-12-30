@@ -28,6 +28,27 @@ from ..core.pattern import Pattern
 __all__ = ["TemplatablePattern"]
 
 
+# Everything in a php block up to its close tag. As in php itself, a '?>' in a
+# string, a heredoc or a block comment does not close the block, but one in a
+# one line comment does. Stops early at anything that is never closed, and at
+# a quote that would end right before a name: a stray apostrophe would
+# otherwise pair with the one in "it's" further down the file.
+php_content = "|".join(
+    [
+        r"[^'\"`/#<?]+",
+        r"'[^'\\]*(?:\\[\s\S][^'\\]*)*'(?![a-zA-Z0-9_\x80-\U0010ffff])",
+        r'"[^"\\]*(?:\\[\s\S][^"\\]*)*"(?![a-zA-Z0-9_\x80-\U0010ffff])',
+        r"`[^`\\]*(?:\\[\s\S][^`\\]*)*`(?![a-zA-Z0-9_\x80-\U0010ffff])",
+        r"/\*[\s\S]*?\*/",
+        r"(?://|#(?!\[))(?:(?!\?>)[^\n])*",
+        r"<<<[ \t]*([\"']?)([a-zA-Z_\x80-\U0010ffff][a-zA-Z0-9_\x80-\U0010ffff]*)\1\r?\n"
+        r"(?:[\s\S]*?\n)?[ \t]*\2(?![a-zA-Z0-9_\x80-\U0010ffff])",
+        r"#|/(?!\*)|<(?!<<)",
+        r"\?(?!>)",
+    ]
+)
+
+
 class TemplateNames:
     def __init__(self):
         self.django = False
@@ -44,7 +65,11 @@ class TemplatePatterns:
         self.handlebars_comment = pattern.starting_with(r"{{!--").until_after(r"--}}")
         self.handlebars_unescaped = pattern.starting_with(r"{{{").until_after(r"}}}")
         self.handlebars = pattern.starting_with(r"{{").until_after(r"}}")
-        self.php = pattern.starting_with(r"<\?(?:[= ]|php)").until_after(r"\?>")
+        self.php = (
+            pattern.starting_with(r"<\?(?:[= ]|php)")
+            .matching(r"(?:" + php_content + r")*")
+            .until_after(r"\?>")
+        )
         self.erb = pattern.starting_with(r"<%[^%]").until_after(r"[^%]%>")
         # django coflicts with handlebars a bit.
         self.django = pattern.starting_with(r"{%").until_after(r"%}")

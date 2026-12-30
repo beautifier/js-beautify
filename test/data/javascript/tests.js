@@ -4146,6 +4146,130 @@ exports.test_data = {
         ]
       }]
     }, {
+      name: "php close tag inside php strings and comments",
+      description: "The php block goes on, issue #1972",
+      options: [
+        { name: "templating", value: "['php']" }
+      ],
+      tests: [{
+        input: 'var  a = <?php echo "?>  b"; ?>;',
+        output: 'var a = <?php echo "?>  b"; ?>;'
+      }, {
+        input: 'var  a = <?php echo \\\'it\\\\\\\'s ?>  b\\\'; ?>;',
+        output: 'var a = <?php echo \\\'it\\\\\\\'s ?>  b\\\'; ?>;'
+      }, {
+        input: 'var  a = <?php /* don\\\'t ?>  b */ echo 1; ?>;',
+        output: 'var a = <?php /* don\\\'t ?>  b */ echo 1; ?>;'
+      }, {
+        comment: 'a stray quote does not pair with a quote that runs into a name',
+        input: 'var  a = <?php it\\\'s ?>  +  "l\\\'été";',
+        output: 'var a = <?php it\\\'s ?> + "l\\\'été";'
+      }, {
+        input: 'var  a = <?php 5" ?>  +  c["b"];',
+        output: 'var a = <?php 5" ?> + c["b"];'
+      }, {
+        input: 'var  a = <?php a` ?>  +  `b`;',
+        output: 'var a = <?php a` ?> + `b`;'
+      }, {
+        comment: 'other strings, escapes and operators before a close tag in a string',
+        input: 'var  a = <?php echo `?>  b`; ?>;',
+        output: 'var a = <?php echo `?>  b`; ?>;'
+      }, {
+        input: 'var  a = <?php echo "\\\\"?>  b"; ?>;',
+        output: 'var a = <?php echo "\\\\"?>  b"; ?>;'
+      }, {
+        input: 'var  a = <?php echo `\\\\`?>  b`; ?>;',
+        output: 'var a = <?php echo `\\\\`?>  b`; ?>;'
+      }, {
+        input: 'var  a = <?php echo $x ? $y / 2 < 3 : "?>  b"; ?>;',
+        output: 'var a = <?php echo $x ? $y / 2 < 3 : "?>  b"; ?>;'
+      }, {
+        input: [
+          'var  a = <?php // a',
+          'echo "?>  b"; ?>;'
+        ],
+        output: [
+          'var a = <?php // a',
+          'echo "?>  b"; ?>;'
+        ]
+      }, {
+        comment: 'nowdoc and heredoc forms',
+        input: [
+          'var  a = <?php echo <<<\\\'A\\\'',
+          '?>  b',
+          'A; ?>;'
+        ],
+        output: [
+          'var a = <?php echo <<<\\\'A\\\'',
+          '?>  b',
+          'A; ?>;'
+        ]
+      }, {
+        input: [
+          'var  a = <?php echo <<< A',
+          '?>  b',
+          'A; ?>;'
+        ],
+        output: [
+          'var a = <?php echo <<< A',
+          '?>  b',
+          'A; ?>;'
+        ]
+      }, {
+        input: [
+          'var  a = <?php echo <<<A',
+          'x',
+          'Ab ?>  b',
+          'A; ?>;'
+        ],
+        output: [
+          'var a = <?php echo <<<A',
+          'x',
+          'Ab ?>  b',
+          'A; ?>;'
+        ]
+      }, {
+        input: [
+          'var  a = <?php echo <<<A',
+          'A . "?>  b"; ?>;'
+        ],
+        output: [
+          'var a = <?php echo <<<A',
+          'A . "?>  b"; ?>;'
+        ]
+      }, {
+        input: 'var  a = <?php #[A("?>  b")] ?>;',
+        output: 'var a = <?php #[A("?>  b")] ?>;'
+      }, {
+        input: [
+          'var  a = <?php echo <<<A',
+          '?>  b',
+          '  A; ?>;'
+        ],
+        output: [
+          'var a = <?php echo <<<A',
+          '?>  b',
+          '  A; ?>;'
+        ]
+      }, {
+        comment: 'a quote in a comment or after an unfinished token does not hide the close tag',
+        input: 'var  a = <?php // " ?>  +  "";',
+        output: 'var a = <?php // " ?> + "";'
+      }, {
+        input: 'var  a = <?php # " ?>  +  "";',
+        output: 'var a = <?php # " ?> + "";'
+      }, {
+        input: 'var  a = <?php /* " ?>  +  "";',
+        output: 'var a = <?php /* " ?> + "";'
+      }, {
+        input: 'var  a = <?php <<<A " ?>  +  "";',
+        output: 'var a = <?php <<<A " ?> + "";'
+      }, {
+        comment: 'a close tag ends one line comments',
+        input: 'var  a = <?php echo 1; // don\\\'t ?>  +  1;',
+        output: 'var a = <?php echo 1; // don\\\'t ?> + 1;'
+      }]
+    }, {
       name: "Smarty templating",
       description: "Smarty can only be used without django and handlebars",
       options: [
