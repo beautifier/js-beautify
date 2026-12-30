@@ -960,6 +960,24 @@ class Beautifier:
         self.restore_mode()
         self.print_token(current_token)
 
+    def is_type_operator(self, current_token):
+        # TypeScript "value as Type" and "value satisfies Type", where a line
+        # break before the operator would end the statement
+        if current_token.text not in ["as", "satisfies"] or current_token.newlines:
+            return False
+        if self._flags.last_token.type == TOKEN.END_BLOCK:
+            # after other blocks, "as" can be a name that starts a statement:
+            # "if (a) {}as(b)"
+            return (
+                self._previous_flags.mode == MODE.ObjectLiteral
+                or self._tokens.peek().type
+                in [TOKEN.WORD, TOKEN.RESERVED, TOKEN.STRING, TOKEN.START_BLOCK]
+            )
+        return self._flags.last_token.type in [
+            TOKEN.STRING,
+            TOKEN.END_TEMPLATE_STRING,
+        ]
+
     def handle_word(self, current_token):
         if current_token.type == TOKEN.RESERVED:
             if (
@@ -973,6 +991,13 @@ class Beautifier:
             ]:
                 current_token.type = TOKEN.WORD
             elif current_token.text in ["as", "from"] and not self._flags.import_block:
+                current_token.type = TOKEN.WORD
+            elif (
+                current_token.text == "const"
+                and self._flags.last_token.text == "as"
+                and not current_token.newlines
+            ):
+                # TypeScript "as const" is not a declaration
                 current_token.type = TOKEN.WORD
             elif self._flags.mode == MODE.ObjectLiteral:
                 next_token = self._tokens.peek()
@@ -1121,7 +1146,9 @@ class Beautifier:
 
         prefix = "NONE"
 
-        if self._flags.last_token.type == TOKEN.END_BLOCK:
+        if self.is_type_operator(current_token):
+            prefix = "SPACE"
+        elif self._flags.last_token.type == TOKEN.END_BLOCK:
             if self._previous_flags.inline_frame:
                 prefix = "SPACE"
             elif not reserved_array(

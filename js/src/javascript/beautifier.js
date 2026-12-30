@@ -879,6 +879,20 @@ Beautifier.prototype.handle_end_block = function(current_token) {
   this.print_token(current_token);
 };
 
+// TypeScript "value as Type" and "value satisfies Type", where a line break
+// before the operator would end the statement
+Beautifier.prototype.is_type_operator = function(current_token) {
+  if (!in_array(current_token.text, ['as', 'satisfies']) || current_token.newlines) {
+    return false;
+  }
+  if (this._flags.last_token.type === TOKEN.END_BLOCK) {
+    // after other blocks, "as" can be a name that starts a statement: "if (a) {}as(b)"
+    return this._previous_flags.mode === MODE.ObjectLiteral ||
+      in_array(this._tokens.peek().type, [TOKEN.WORD, TOKEN.RESERVED, TOKEN.STRING, TOKEN.START_BLOCK]);
+  }
+  return in_array(this._flags.last_token.type, [TOKEN.STRING, TOKEN.END_TEMPLATE_STRING]);
+};
+
 Beautifier.prototype.handle_word = function(current_token) {
   if (current_token.type === TOKEN.RESERVED) {
     if (in_array(current_token.text, ['set', 'get']) && this._flags.mode !== MODE.ObjectLiteral) {
@@ -886,6 +900,9 @@ Beautifier.prototype.handle_word = function(current_token) {
     } else if (current_token.text === 'import' && in_array(this._tokens.peek().text, ['(', '.'])) {
       current_token.type = TOKEN.WORD;
     } else if (in_array(current_token.text, ['as', 'from']) && !this._flags.import_block) {
+      current_token.type = TOKEN.WORD;
+    } else if (current_token.text === 'const' && this._flags.last_token.text === 'as' && !current_token.newlines) {
+      // TypeScript "as const" is not a declaration
       current_token.type = TOKEN.WORD;
     } else if (this._flags.mode === MODE.ObjectLiteral) {
       var next_token = this._tokens.peek();
@@ -1000,7 +1017,9 @@ Beautifier.prototype.handle_word = function(current_token) {
 
   var prefix = 'NONE';
 
-  if (this._flags.last_token.type === TOKEN.END_BLOCK) {
+  if (this.is_type_operator(current_token)) {
+    prefix = 'SPACE';
+  } else if (this._flags.last_token.type === TOKEN.END_BLOCK) {
 
     if (this._previous_flags.inline_frame) {
       prefix = 'SPACE';
