@@ -4683,6 +4683,43 @@ exports.test_data = {
       ]
     }]
   }, {
+    name: "Comments stay inline with any inline_custom_elements setting",
+    description: "https://github.com/beautifier/js-beautify/issues/1301 and https://github.com/beautifier/js-beautify/issues/2097",
+    matrix: [{
+      options: [
+        { name: "inline_custom_elements", value: "true" }
+      ]
+    }, {
+      options: [
+        { name: "inline_custom_elements", value: "false" }
+      ]
+    }],
+    tests: [{
+      input: '<div><p>Hello <!-- Comment -->World</p></div>',
+      output: [
+        '<div>',
+        '    <p>Hello <!-- Comment -->World</p>',
+        '</div>'
+      ]
+    }, {
+      comment: "A line break here would add a space inside the word",
+      unchanged: '<p>beauti<!-- Comment -->fier</p>'
+    }, {
+      unchanged: [
+        '<p><!-- 1 -->',
+        '</p>'
+      ]
+    }, {
+      comment: "Comments on their own line stay there",
+      unchanged: [
+        '<div>',
+        '    <!-- 1 -->',
+        '    <p>a</p>',
+        '    <!-- 2 -->',
+        '</div>'
+      ]
+    }]
+  }, {
     name: "Indenting angular control flow with indent size 2",
     description: "https://github.com/beautify-web/js-beautify/issues/2219",
     template: "^^^ $$$",

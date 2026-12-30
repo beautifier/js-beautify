@@ -742,7 +742,11 @@ Beautifier.prototype._get_tag_open_token = function(raw_token) { //function to g
 
   parser_token.is_unformatted = !parser_token.tag_complete && in_array(parser_token.tag_check, this._options.unformatted);
   parser_token.is_content_unformatted = !parser_token.is_empty_element && in_array(parser_token.tag_check, this._options.content_unformatted);
-  parser_token.is_inline_element = in_array(parser_token.tag_name, this._options.inline) || (this._options.inline_custom_elements && parser_token.tag_name.includes("-")) || parser_token.tag_start_char === '{';
+  // The name of a comment starts with "!--", which must not be mistaken for a custom element
+  var is_comment = parser_token.tag_name.startsWith('!--');
+  var is_custom_element = !is_comment && parser_token.tag_name.includes('-');
+  parser_token.is_inline_element = in_array(parser_token.tag_name, this._options.inline) || is_comment ||
+    (this._options.inline_custom_elements && is_custom_element) || parser_token.tag_start_char === '{';
 
   return parser_token;
 };
