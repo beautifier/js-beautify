@@ -61,6 +61,10 @@ function get_beautify(js_beautify, css_beautify, html_beautify) {
   beautify.css_beautify = css_beautify.css_beautify;
   beautify.html_beautify = html_beautify.html_beautify;
 
+  if (typeof js_beautify.defaultOptions === 'function') {
+    beautify.defaultOptions = js_beautify.defaultOptions;
+  }
+
   return beautify;
 }
 

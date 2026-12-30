@@ -1,0 +1,23 @@
+{
+  "bitwise": true,
+  "curly": true,
+  "eqeqeq": true,
+  "noarg": true,
+  "nocomma": true,
+  "node": true,
+  "browser": true,
+  "nonbsp": true,
+  "nonew": true,
+  "strict": false,
+  "unused": true,
+  "esversion": 11,
+  "globals": {
+    "the": false,
+    "run_tests": false,
+    "submitIssue": false,
+    "P_A_C_K_E_R": false,
+    "Urlencoded": false,
+    "JavascriptObfuscator": false,
+    "MyObfuscate": false
+  }
+}

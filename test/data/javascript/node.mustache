@@ -294,6 +294,11 @@ function run_javascript_tests(test_obj, Urlencoded, js_beautify, html_beautify, 
     }
 
     function unicode_char(value) {
+        // Accepts any code point; supplementary-plane values become surrogate pairs (ES5-safe).
+        if (value > 0xffff) {
+            value -= 0x10000;
+            return String.fromCharCode(0xd800 + Math.floor(value / 0x400), 0xdc00 + (value % 0x400));
+        }
         return String.fromCharCode(value);
     }
 
@@ -480,6 +485,9 @@ function run_javascript_tests(test_obj, Urlencoded, js_beautify, html_beautify, 
         test_fragment('"\\u0072\\u016B\\u0137\\u012B\\u0074\\u0069\\u0073"', '"\u0072\u016B\u0137\u012B\u0074\u0069\u0073"');
         test_fragment('"\\u{0072}\\u{016B}\\u{110000}\\u{137}\\u012B\\x74\\u{0000069}\\u{073}"', '"\u0072\u016B\\u{110000}\u0137\u012B\u0074\u0069\u0073"');
         test_fragment('"Google Chrome est\\u00E1 actualizado."', '"Google Chrome está actualizado."');
+
+        // U+2028 and U+2029 stay escaped (both forms); ordinary escapes in the same string are still converted
+        test_fragment('"\\x41\\u2028\\u{2029}\\u0042\\u{2028}\\u2029"', '"A\\u2028\\u{2029}B\\u{2028}\\u2029"');
         test_fragment(
             '"\\x22\\x27",\'\\x22\\x27\',"\\x5c",\'\\x5c\',"\\xff and \\xzz","unicode \\u0000 \\u0022 \\u0027 \\u005c \\uffff"',
             '"\\"\\\'", \'\\"\\\'\', "\\\\", \'\\\\\', "\\xff and \\xzz", "unicode \\u0000 \\" \\\' \\\\ ' + unicode_char(0xffff) + '"');

@@ -31,6 +31,7 @@
 var js_beautify = require('./javascript/index');
 var css_beautify = require('./css/index');
 var html_beautify = require('./html/index');
+var BaseOptions = require('./core/options').Options;
 
 function style_html(html_source, options, js, css) {
   js = js || js_beautify;
@@ -39,6 +40,36 @@ function style_html(html_source, options, js, css) {
 }
 style_html.defaultOptions = html_beautify.defaultOptions;
 
+function defaultOptions() {
+  var base = new BaseOptions();
+  var result = {};
+  var baseKeys = Object.keys(base);
+
+  baseKeys.forEach(function(key) {
+    if (key !== 'raw_options') {
+      result[key] = base[key];
+    }
+  });
+
+  function ownOptions(childBeautify) {
+    var opts = childBeautify.defaultOptions();
+    var own = {};
+    Object.keys(opts).forEach(function(key) {
+      if (baseKeys.indexOf(key) === -1) {
+        own[key] = opts[key];
+      }
+    });
+    return own;
+  }
+
+  result.js = ownOptions(js_beautify);
+  result.css = ownOptions(css_beautify);
+  result.html = ownOptions(style_html);
+
+  return result;
+}
+
 module.exports.js = js_beautify;
 module.exports.css = css_beautify;
 module.exports.html = style_html;
+module.exports.defaultOptions = defaultOptions;

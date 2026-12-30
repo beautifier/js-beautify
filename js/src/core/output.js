@@ -56,12 +56,8 @@ OutputLine.prototype.item = function(index) {
 };
 
 OutputLine.prototype.has_match = function(pattern) {
-  for (var lastCheckedOutput = this.__items.length - 1; lastCheckedOutput >= 0; lastCheckedOutput--) {
-    if (this.__items[lastCheckedOutput].match(pattern)) {
-      return true;
-    }
-  }
-  return false;
+  // match across items: in "{{# if" the block symbol and the name are separate items
+  return pattern.test(this.__items.join(''));
 };
 
 OutputLine.prototype.set_indent = function(indent, alignment) {
@@ -109,6 +105,11 @@ OutputLine.prototype._allow_wrap = function() {
 
 OutputLine.prototype.is_empty = function() {
   return this.__items.length === 0;
+};
+
+// true if the line holds nothing but indentation preserved from the input
+OutputLine.prototype.is_preserved_indent = function() {
+  return this.__indent_count === -1 && this.__items.length === 1;
 };
 
 OutputLine.prototype.last = function() {
@@ -404,9 +405,10 @@ Output.prototype.ensure_empty_line_above = function(starts_with, ends_with) {
   var index = this.__lines.length - 2;
   while (index >= 0) {
     var potentialEmptyLine = this.__lines[index];
-    if (potentialEmptyLine.is_empty()) {
+    if (potentialEmptyLine.is_empty() || potentialEmptyLine.item(-1) === '{') {
+      // already separated, or first item in a block: no empty line needed
       break;
-    } else if (potentialEmptyLine.item(0).indexOf(starts_with) !== 0 &&
+    } else if (!starts_with.test(potentialEmptyLine.item(0)) &&
       potentialEmptyLine.item(-1) !== ends_with) {
       this.__lines.splice(index + 1, 0, new OutputLine(this));
       this.previous_line = this.__lines[this.__lines.length - 2];
