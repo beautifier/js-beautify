@@ -4338,6 +4338,32 @@ exports.test_data = {
           ]
         },
         {
+          comment: "class that extends an expression in parentheses",
+          input: 'class A extends(B) {}',
+          output: 'class A extends (B) {}'
+        },
+        {
+          unchanged: 'class A extends (b ? C : D) {}'
+        },
+        {
+          unchanged: 'x = class extends (B) {}'
+        },
+        {
+          unchanged: 'class A extends mixin(B) {}'
+        },
+        {
+          comment: "a method named extends is not a class header",
+          unchanged: [
+            'x = {',
+            '    class: 1,',
+            '    extends(a) {}',
+            '}'
+          ]
+        },
+        {
+          unchanged: 'a.extends(b)'
+        },
+        {
           comment: 'typical greasemonkey start',
           fragment: true,
           unchanged: '// comment 2\n(function{{f}}()'

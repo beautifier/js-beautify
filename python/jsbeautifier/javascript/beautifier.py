@@ -575,6 +575,15 @@ class Beautifier:
         else:
             return False
 
+    def is_class_extends(self, token):
+        # The extends of a class header: class extends B or class A extends B
+        if not reserved_word(token, "extends") or not token.previous:
+            return False
+        return reserved_word(token.previous, "class") or (
+            token.previous.type == TOKEN.WORD
+            and reserved_word(token.previous.previous, "class")
+        )
+
     def handle_start_expr(self, current_token):
         if self.start_of_statement(current_token):
             # The conditional starts the statement if appropriate.
@@ -640,6 +649,9 @@ class Beautifier:
                     and current_token.whitespace_before == ""
                 ):
                     self._output.space_before_token = False
+                elif self.is_class_extends(self._flags.last_token):
+                    # class A extends (B) {}, but not a method named extends
+                    self._output.space_before_token = True
                 elif (
                     self._flags.last_token.text in Tokenizer.line_starters
                     or self._flags.last_token.text == "catch"
