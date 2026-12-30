@@ -358,8 +358,14 @@ Beautifier.prototype.handle_whitespace_and_comments = function(current_token, pr
   var keep_whitespace = this._options.keep_array_indentation && is_array(this._flags.mode);
 
   if (current_token.comments_before) {
+    // Inside brackets, a comment stays on the line of the item it precedes (Issue #702).
+    var precedes_list_item = (is_array(this._flags.mode) || is_expression(this._flags.mode)) &&
+      !in_array(current_token.type, [TOKEN.START_BLOCK, TOKEN.END_EXPR]);
     var comment_token = current_token.comments_before.next();
     while (comment_token) {
+      var following_token = current_token.comments_before.peek() || current_token;
+      comment_token.is_list_item_prefix = precedes_list_item && !following_token.newlines;
+      current_token.follows_list_item_prefix = comment_token.is_list_item_prefix;
       // The cleanest handling of inline comments is to treat them as though they aren't there.
       // Just continue formatting and the behavior should be logical.
       // Also ignore unknown tokens.  Again, this should result in better behavior.
@@ -987,7 +993,8 @@ Beautifier.prototype.handle_word = function(current_token) {
     } else if (this._flags.last_token.type === TOKEN.OPERATOR || this._flags.last_token.text === '=') {
       // foo = function
       this._output.space_before_token = true;
-    } else if (!this._flags.multiline_frame && (is_expression(this._flags.mode) || is_array(this._flags.mode))) {
+    } else if (current_token.follows_list_item_prefix ||
+      (!this._flags.multiline_frame && (is_expression(this._flags.mode) || is_array(this._flags.mode)))) {
       // (function
     } else {
       this.print_newline();
@@ -1482,7 +1489,10 @@ Beautifier.prototype.handle_block_comment = function(current_token, preserve_sta
   }
 
   // inline block
-  if (!acorn.newline.test(current_token.text) && !current_token.newlines) {
+  if (!acorn.newline.test(current_token.text) && (!current_token.newlines || current_token.is_list_item_prefix)) {
+    if (current_token.newlines) {
+      this.print_newline(false, preserve_statement_flags);
+    }
     this._output.space_before_token = true;
     this.print_token(current_token);
     this._output.space_before_token = true;

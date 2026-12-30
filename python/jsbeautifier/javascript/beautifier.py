@@ -295,7 +295,19 @@ class Beautifier:
         )
 
         if current_token.comments_before is not None:
+            # Inside brackets, a comment stays on the line of the item it precedes
+            # (Issue #702).
+            precedes_list_item = (
+                self.is_array(self._flags.mode) or self.is_expression(self._flags.mode)
+            ) and current_token.type not in [TOKEN.START_BLOCK, TOKEN.END_EXPR]
             for comment_token in current_token.comments_before:
+                following_token = current_token.comments_before.peek() or current_token
+                comment_token.is_list_item_prefix = (
+                    precedes_list_item and not following_token.newlines
+                )
+                current_token.follows_list_item_prefix = (
+                    comment_token.is_list_item_prefix
+                )
                 # The cleanest handling of inline comments is to treat them
                 # as though they aren't there.
                 # Just continue formatting and the behavior should be logical.
@@ -1107,8 +1119,12 @@ class Beautifier:
             ):
                 # foo = function
                 self._output.space_before_token = True
-            elif not self._flags.multiline_frame and (
-                self.is_expression(self._flags.mode) or self.is_array(self._flags.mode)
+            elif current_token.follows_list_item_prefix or (
+                not self._flags.multiline_frame
+                and (
+                    self.is_expression(self._flags.mode)
+                    or self.is_array(self._flags.mode)
+                )
             ):
                 # (function
                 pass
@@ -1704,10 +1720,11 @@ class Beautifier:
             return
 
         # inline block
-        if (
-            not self.acorn.newline.search(current_token.text)
-            and not current_token.newlines
+        if not self.acorn.newline.search(current_token.text) and (
+            not current_token.newlines or current_token.is_list_item_prefix
         ):
+            if current_token.newlines:
+                self.print_newline(preserve_statement_flags=preserve_statement_flags)
             self._output.space_before_token = True
             self.print_token(current_token)
             self._output.space_before_token = True
