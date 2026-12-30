@@ -299,6 +299,11 @@ function run_javascript_tests(test_obj, Urlencoded, js_beautify, html_beautify, 
     }
 
     function unicode_char(value) {
+        // Accepts any code point; supplementary-plane values become surrogate pairs (ES5-safe).
+        if (value > 0xffff) {
+            value -= 0x10000;
+            return String.fromCharCode(0xd800 + Math.floor(value / 0x400), 0xdc00 + (value % 0x400));
+        }
         return String.fromCharCode(value);
     }
 
@@ -342,6 +347,317 @@ function run_javascript_tests(test_obj, Urlencoded, js_beautify, html_beautify, 
 
 
         //============================================================
+        // Preserve statement boundaries before logical not - (preserve_newlines = "true")
+        reset_options();
+        set_name('Preserve statement boundaries before logical not - (preserve_newlines = "true")');
+        opts.preserve_newlines = true;
+        bt(
+            'var a = true\n' +
+            '!function foo(b) { a = b; }(false)',
+            //  -- output --
+            'var a = true\n' +
+            '! function foo(b) {\n' +
+            '    a = b;\n' +
+            '}(false)');
+        bt(
+            'a\n' +
+            '!b');
+        bt(
+            'a++\n' +
+            '!b');
+        bt(
+            'var a = true\n' +
+            '/* note */!a',
+            //  -- output --
+            'var a = true\n' +
+            '/* note */\n' +
+            '!a');
+        bt(
+            'a\n' +
+            '/* note */!b',
+            //  -- output --
+            'a\n' +
+            '/* note */\n' +
+            '!b');
+        bt('return /* note */ !x');
+        bt(
+            'function f() { return\n' +
+            '!false; }',
+            //  -- output --
+            'function f() {\n' +
+            '    return\n' +
+            '    !false;\n' +
+            '}');
+        bt(
+            'function f() { if (true) return\n' +
+            '!false; }',
+            //  -- output --
+            'function f() {\n' +
+            '    if (true) return\n' +
+            '    !false;\n' +
+            '}');
+        bt(
+            'function f() { if (false) return; else return\n' +
+            '!false; }',
+            //  -- output --
+            'function f() {\n' +
+            '    if (false) return;\n' +
+            '    else return\n' +
+            '    !false;\n' +
+            '}');
+        bt('return !x');
+        bt('x = !y');
+        bt('for (; !x; !y) {}');
+
+        // Preserve statement boundaries before logical not - (preserve_newlines = "false")
+        reset_options();
+        set_name('Preserve statement boundaries before logical not - (preserve_newlines = "false")');
+        opts.preserve_newlines = false;
+        bt(
+            'var a = true\n' +
+            '!function foo(b) { a = b; }(false)',
+            //  -- output --
+            'var a = true\n' +
+            '! function foo(b) {\n' +
+            '    a = b;\n' +
+            '}(false)');
+        bt(
+            'a\n' +
+            '!b');
+        bt(
+            'a++\n' +
+            '!b');
+        bt(
+            'var a = true\n' +
+            '/* note */!a',
+            //  -- output --
+            'var a = true\n' +
+            '/* note */\n' +
+            '!a');
+        bt(
+            'a\n' +
+            '/* note */!b',
+            //  -- output --
+            'a\n' +
+            '/* note */\n' +
+            '!b');
+        bt('return /* note */ !x');
+        bt(
+            'function f() { return\n' +
+            '!false; }',
+            //  -- output --
+            'function f() {\n' +
+            '    return\n' +
+            '    !false;\n' +
+            '}');
+        bt(
+            'function f() { if (true) return\n' +
+            '!false; }',
+            //  -- output --
+            'function f() {\n' +
+            '    if (true) return\n' +
+            '    !false;\n' +
+            '}');
+        bt(
+            'function f() { if (false) return; else return\n' +
+            '!false; }',
+            //  -- output --
+            'function f() {\n' +
+            '    if (false) return;\n' +
+            '    else return\n' +
+            '    !false;\n' +
+            '}');
+        bt('return !x');
+        bt('x = !y');
+        bt('for (; !x; !y) {}');
+
+
+        //============================================================
+        // Logical not inside arrays without preserved newlines
+        reset_options();
+        set_name('Logical not inside arrays without preserved newlines');
+        opts.preserve_newlines = false;
+        bt(
+            '[\n' +
+            '!x]',
+            //  -- output --
+            '[!x]');
+        bt(
+            '[[\n' +
+            '!x]]',
+            //  -- output --
+            '[\n' +
+            '    [!x]\n' +
+            ']');
+        bt(
+            '[x,\n' +
+            '!y]',
+            //  -- output --
+            '[x, !y]');
+        bt(
+            'var a = [\n' +
+            '!x]',
+            //  -- output --
+            'var a = [!x]');
+
+
+        //============================================================
+        // Preserve statement boundaries before bitwise not - (preserve_newlines = "true")
+        reset_options();
+        set_name('Preserve statement boundaries before bitwise not - (preserve_newlines = "true")');
+        opts.preserve_newlines = true;
+        bt(
+            'if (a) {\n' +
+            'var b = c.indexOf(d)\n' +
+            '~b ? e() : f()\n' +
+            '~b ? g() : h()\n' +
+            'if (~i) j()\n' +
+            '}',
+            //  -- output --
+            'if (a) {\n' +
+            '    var b = c.indexOf(d)\n' +
+            '    ~b ? e() : f()\n' +
+            '    ~b ? g() : h()\n' +
+            '    if (~i) j()\n' +
+            '}');
+        bt(
+            'a\n' +
+            '~b');
+        bt(
+            'a()\n' +
+            '~b');
+        bt(
+            'a++\n' +
+            '~b');
+        bt(
+            'var a = 1\n' +
+            '/* note */~b',
+            //  -- output --
+            'var a = 1\n' +
+            '/* note */\n' +
+            '~b');
+        bt(
+            'switch (a) {\n' +
+            'case 1:\n' +
+            '~b\n' +
+            '~c\n' +
+            '}',
+            //  -- output --
+            'switch (a) {\n' +
+            '    case 1:\n' +
+            '        ~b\n' +
+            '        ~c\n' +
+            '}');
+        bt(
+            'function f() { return\n' +
+            '~x; }',
+            //  -- output --
+            'function f() {\n' +
+            '    return\n' +
+            '    ~x;\n' +
+            '}');
+        bt(
+            'function f() { if (true) return\n' +
+            '~x; }',
+            //  -- output --
+            'function f() {\n' +
+            '    if (true) return\n' +
+            '    ~x;\n' +
+            '}');
+        bt('return ~x');
+        bt('x = ~y');
+        bt('for (; ~x; ~y) {}');
+
+        // Preserve statement boundaries before bitwise not - (preserve_newlines = "false")
+        reset_options();
+        set_name('Preserve statement boundaries before bitwise not - (preserve_newlines = "false")');
+        opts.preserve_newlines = false;
+        bt(
+            'if (a) {\n' +
+            'var b = c.indexOf(d)\n' +
+            '~b ? e() : f()\n' +
+            '~b ? g() : h()\n' +
+            'if (~i) j()\n' +
+            '}',
+            //  -- output --
+            'if (a) {\n' +
+            '    var b = c.indexOf(d)\n' +
+            '    ~b ? e() : f()\n' +
+            '    ~b ? g() : h()\n' +
+            '    if (~i) j()\n' +
+            '}');
+        bt(
+            'a\n' +
+            '~b');
+        bt(
+            'a()\n' +
+            '~b');
+        bt(
+            'a++\n' +
+            '~b');
+        bt(
+            'var a = 1\n' +
+            '/* note */~b',
+            //  -- output --
+            'var a = 1\n' +
+            '/* note */\n' +
+            '~b');
+        bt(
+            'switch (a) {\n' +
+            'case 1:\n' +
+            '~b\n' +
+            '~c\n' +
+            '}',
+            //  -- output --
+            'switch (a) {\n' +
+            '    case 1:\n' +
+            '        ~b\n' +
+            '        ~c\n' +
+            '}');
+        bt(
+            'function f() { return\n' +
+            '~x; }',
+            //  -- output --
+            'function f() {\n' +
+            '    return\n' +
+            '    ~x;\n' +
+            '}');
+        bt(
+            'function f() { if (true) return\n' +
+            '~x; }',
+            //  -- output --
+            'function f() {\n' +
+            '    if (true) return\n' +
+            '    ~x;\n' +
+            '}');
+        bt('return ~x');
+        bt('x = ~y');
+        bt('for (; ~x; ~y) {}');
+
+
+        //============================================================
+        // Bitwise not inside arrays without preserved newlines
+        reset_options();
+        set_name('Bitwise not inside arrays without preserved newlines');
+        opts.preserve_newlines = false;
+        bt(
+            '[\n' +
+            '~x]',
+            //  -- output --
+            '[~x]');
+        bt(
+            '[x,\n' +
+            '~y]',
+            //  -- output --
+            '[x, ~y]');
+        bt(
+            'var a = [\n' +
+            '~x]',
+            //  -- output --
+            'var a = [~x]');
+
+
+        //============================================================
         // Unicode Support
         reset_options();
         set_name('Unicode Support');
@@ -363,6 +679,12 @@ function run_javascript_tests(test_obj, Urlencoded, js_beautify, html_beautify, 
             //  -- output --
             'var ' + unicode_char(3232) + '_' + unicode_char(3232) + ' = "hi";');
         
+        // U+180E (Mongolian vowel separator) is not whitespace: it is no longer a space separator since Unicode 6.3, so it must not be swallowed or normalized like a space
+        bt(
+            'a' + unicode_char(0x180e) + '=' + unicode_char(0x180e) + 'b;',
+            //  -- output --
+            'a' + unicode_char(0x180e) + ' = ' + unicode_char(0x180e) + 'b;');
+        
         // Issue #2159: Invalid prettification of object with unicode escape character as object key - test scenario: object with unicode as key
         bt(
             '{\\u{1d4b6}:"ascr"}',
@@ -374,6 +696,169 @@ function run_javascript_tests(test_obj, Urlencoded, js_beautify, html_beautify, 
             'var \\u{E4}\\u{ca0}\\u{0cA0}\\u{000000Ca0} = {\n' +
             '    \\u{ca0}rgerlich: true\n' +
             '};');
+
+
+        //============================================================
+        // Astral (supplementary plane) identifiers
+        reset_options();
+        set_name('Astral (supplementary plane) identifiers');
+        bt('let ' + unicode_char(0x1D4AA) + ' = 1;');
+        bt('let ab' + unicode_char(0x1D4AA) + 'c=2', 'let ab' + unicode_char(0x1D4AA) + 'c = 2');
+        bt('var ' + unicode_char(0x1D4AA) + '' + unicode_char(0x1D4AA) + ' = ' + unicode_char(0x1D4AA) + ' + 1;');
+        bt('a.' + unicode_char(0x1D4AA) + ' = 1;');
+        bt(
+            'var o = {\n' +
+            '    ' + unicode_char(0x1D4AA) + ': 1,\n' +
+            '    ' + unicode_char(0x1D4AA) + '' + unicode_char(0x1D4AA) + ': 2\n' +
+            '};');
+        bt(
+            'class A {\n' +
+            '    #' + unicode_char(0x1D4AA) + ' = 1;\n' +
+            '\n' +
+            '    m() {\n' +
+            '        return this.#' + unicode_char(0x1D4AA) + ';\n' +
+            '    }\n' +
+            '}');
+        bt(
+            '' + unicode_char(0x1D4AA) + ': for (;;) {\n' +
+            '    break ' + unicode_char(0x1D4AA) + ';\n' +
+            '}');
+        
+        // escape sequences keep working
+        bt('let \\u{1D4AA} = 1;');
+        
+        // astral characters in strings, comments, templates and regexes are untouched
+        bt(
+            'var s = "' + unicode_char(0x1F600) + '' + unicode_char(0x1D4AA) + '' + unicode_char(0x1F600) + '"; // ' + unicode_char(0x1F600) + ' ' + unicode_char(0x1D4AA) + '\n' +
+            'var t = `a' + unicode_char(0x1F600) + '${' + unicode_char(0x1D4AA) + '}' + unicode_char(0x1D4AA) + '`;\n' +
+            'var r = /' + unicode_char(0x1F600) + '/u;');
+
+
+        //============================================================
+        // Unescape strings
+        reset_options();
+        set_name('Unescape strings');
+        opts.unescape_strings = true;
+        
+        // Issue #2141: unescape_strings must not unescape \\u2028/\\u2029, which would put a raw line terminator inside the string
+        bt('i.exports = "\\t\\n\\x0B\\f\\r \\u2028\\u2029"');
+        
+        // characters above U+FFFF, including one that ends in the code of a quote
+        test_fragment('x = "\\u{1F600}\\u{1D4AA}\\u{10022}\\u{10FFFF}";', 'x = "' + unicode_char(0x1F600) + '' + unicode_char(0x1D4AA) + '' + unicode_char(0x10022) + '' + unicode_char(0x10FFFF) + '";');
+        
+        // a surrogate pair is one character
+        test_fragment('x = "\\uD83D\\uDE00\\ud800\\udc00\\uDBFF\\uDFFF";', 'x = "' + unicode_char(0x1F600) + '' + unicode_char(0x10000) + '' + unicode_char(0x10FFFF) + '";');
+        
+        // half of a surrogate pair is not a character, and cannot be written to a file
+        test_fragment('x = "\\x41\\uD83D \\uDE00\\uD83D\\x42\\u{D83D}\\uD7FF\\uE000";', 'x = "A\\uD83D \\uDE00\\uD83DB\\u{D83D}' + unicode_char(0xD7FF) + '' + unicode_char(0xE000) + '";');
+        
+        // the first and last halves, and two halves of the same kind
+        test_fragment('x = "\\x41\\uDC00\\uDC00\\uDFFF\\uDBFF\\uDBFF\\uD800";', 'x = "A\\uDC00\\uDC00\\uDFFF\\uDBFF\\uDBFF\\uD800";');
+        
+        // an uppercase U does not start an escape
+        test_fragment('x = "\\x41\\uD83D\\UDE00";', 'x = "A\\uD83D\\UDE00";');
+
+
+        //============================================================
+        // Objects on separate lines of an array
+        reset_options();
+        set_name('Objects on separate lines of an array');
+        bt(
+            'a = [\n' +
+            '    { b: 1 },\n' +
+            '    { b: 2 }\n' +
+            '];',
+            //  -- output --
+            'a = [{\n' +
+            '        b: 1\n' +
+            '    },\n' +
+            '    {\n' +
+            '        b: 2\n' +
+            '    }\n' +
+            '];');
+        
+        // empty objects
+        bt(
+            'a = [\n' +
+            '    {},\n' +
+            '    {}\n' +
+            '];',
+            //  -- output --
+            'a = [{},\n' +
+            '    {}\n' +
+            '];');
+        
+        // objects on the same line stay together
+        bt(
+            'a = [{ b: 1 }, { b: 2 }];',
+            //  -- output --
+            'a = [{\n' +
+            '    b: 1\n' +
+            '}, {\n' +
+            '    b: 2\n' +
+            '}];');
+
+
+        //============================================================
+        // Block comments without stars
+        reset_options();
+        set_name('Block comments without stars');
+        opts.indent_with_tabs = true;
+        
+        // a line that has only the indentation is indented again
+        test_fragment(
+            '{\n' +
+            '    /*\n' +
+            '    a\n' +
+            '    \n' +
+            '    b */\n' +
+            '}',
+            //  -- output --
+            '{\n' +
+            '\t/*\n' +
+            '\ta\n' +
+            '\t\n' +
+            '\tb */\n' +
+            '}');
+        
+        // a line with less than the indentation keeps the whole comment as it is
+        test_fragment(
+            '{\n' +
+            '    /*\n' +
+            '    a\n' +
+            '  \n' +
+            '    b */\n' +
+            '}',
+            //  -- output --
+            '{\n' +
+            '\t/*\n' +
+            '    a\n' +
+            '  \n' +
+            '    b */\n' +
+            '}');
+
+
+        //============================================================
+        // Line and paragraph separators in strings
+        reset_options();
+        set_name('Line and paragraph separators in strings');
+        
+        // in single and double quoted strings
+        bt(
+            'var a = "x' + unicode_char(0x2028) + 'y";\n' +
+            'var b = \'x' + unicode_char(0x2029) + 'y\' + c;');
+        
+        // in template literals
+        bt(
+            'var t = `x' + unicode_char(0x2028) + '${a}' + unicode_char(0x2029) + 'y`;\n' +
+            'f(t);');
+        
+        // auto eol is not taken from a separator inside a string
+        bt(
+            'var a = "x' + unicode_char(0x2028) + 'y";\n' +
+            'if (a) {\n' +
+            '    b();\n' +
+            '}');
 
 
         //============================================================
@@ -417,6 +902,163 @@ function run_javascript_tests(test_obj, Urlencoded, js_beautify, html_beautify, 
 
 
         //============================================================
+        // Code inside template strings
+        reset_options();
+        set_name('Code inside template strings');
+        
+        // Issue #1759 - nested template strings after a "}"
+        bt('`${({x})=>`${5}`}`');
+        bt(
+            '+eval(`${({x})=>`${5}`}`)({x:1})+1',
+            //  -- output --
+            '+eval(`${({x})=>`${5}`}`)({\n' +
+            '    x: 1\n' +
+            '}) + 1');
+        bt('`${function(){return n={},Object.keys(n).map((e=>`${encodeURIComponent(e)}=${encodeURIComponent(n[e])}`)).join("&");var n}()}`');
+        bt('x = `${f({ a: 1 }, `${b} c`)}`;');
+        bt('x = `${f(a, `${b} c`)}`;');
+        bt('x = `${f("}", `${b} c`)}`;');
+        
+        // the code after it is formatted
+        bt(
+            'x=`${f({a:1},`${b} c`)}`;y=1',
+            //  -- output --
+            'x = `${f({a:1},`${b} c`)}`;\n' +
+            'y = 1');
+        
+        // braces and backticks that are not code
+        bt('x = `${f("}`", `${b}  c`)}  d`;');
+        bt('x = `${"}" + `${b}  c`}  d`;');
+        bt('x = `${f("\\"}`${", `${b}  c`)}  d`;');
+        bt('x = `${a.replace(/[`}/]/g, `${b}  c`)}  d`;');
+        bt('x = `${a.replace(/\\/}`${/g, `${b}  c`)}  d`;');
+        bt('x = `${/* }` ${ */ f(`${b}  c`)}  d`;');
+        bt(
+            'x = `${f( // }` ${\n' +
+            '  `${b}  c`)}  d`;');
+        bt('x = `} {  ${a}  }  \\`  \\${  $  $$  {`;');
+        bt('x = `a$${b}$`;');
+        
+        // whitespace next to a delimiter is part of the text
+        bt(
+            'x = `  \n' +
+            '  ${a}  \n' +
+            '\n' +
+            '  ${b}  \n' +
+            '`;');
+        
+        // text that would mean something else in code
+        bt(
+            'x=`\n' +
+            '#include  a`;y=1',
+            //  -- output --
+            'x = `\n' +
+            '#include  a`;\n' +
+            'y = 1');
+        bt(
+            'x=`$`;y=1',
+            //  -- output --
+            'x = `$`;\n' +
+            'y = 1');
+        bt(
+            'x = `${a /* } */\n' +
+            '\n' +
+            '  +  // `\n' +
+            '  b\n' +
+            '}  c`;');
+        
+        // spaces at the end of a line are kept in the text but not in the code
+        test_fragment(
+            'x = `a  \n' +
+            '${b  \n' +
+            '  \n' +
+            '  + c}  \n' +
+            '`;',
+            //  -- output --
+            'x = `a  \n' +
+            '${b\n' +
+            '\n' +
+            '  + c}  \n' +
+            '`;');
+        
+        // other code
+        bt('x = `${{a:{b:1}}.a.b}  ${`${{}}  d`}`;');
+        bt('x = `${class { #a=1; b(){ return `${this.#a}  }`; } }}  c`;');
+        bt('x = `${items.map(i=>{ if(i){ return `<li>${i}  </li>` } })}  c`;');
+        bt('x = `${`${`${`${{a:`}`}.a}  1`}  2`}  3`}  4`;');
+        bt('x = `${a/2}  ${`b`/2}  /`;');
+        
+        // private names that start with #include
+        bt(
+            'x=`${this.#includeFiles(`}`)}  a`;y=1',
+            //  -- output --
+            'x = `${this.#includeFiles(`}`)}  a`;\n' +
+            'y = 1');
+        bt(
+            'x=`${this.#include ? 1 : `}`}  a`;y=1',
+            //  -- output --
+            'x = `${this.#include ? 1 : `}`}  a`;\n' +
+            'y = 1');
+        bt(
+            'x = `${class {\n' +
+            '#includeFiles(a){ return `${a}  }`; }\n' +
+            '}}  b`;');
+        
+        // after a template string
+        bt('x=`${{a:1}}`/2/b;', 'x = `${{a:1}}` / 2 / b;');
+        bt('x=`${{a:1}}`.length;', 'x = `${{a:1}}`.length;');
+        bt('x=`${{a:1}}`in y;', 'x = `${{a:1}}` in y;');
+        bt('x=String.raw`\\d${{a:1}}  \\n`+1', 'x = String.raw`\\d${{a:1}}  \\n` + 1');
+        bt(
+            'if(a) `${{b:1}}`;else c',
+            //  -- output --
+            'if (a) `${{b:1}}`;\n' +
+            'else c');
+        
+        // at the start of a block
+        bt(
+            '{`${a}b`,c}',
+            //  -- output --
+            '{\n' +
+            '    `${a}b`,\n' +
+            '    c\n' +
+            '}');
+        
+        // not closed
+        test_fragment('x = `a  ${b}  c  =d');
+        test_fragment('x = `a  ${b  =c');
+        test_fragment('x = `a  ${b  =`c');
+        test_fragment('x = `a  ${b(  }  `;  c  =d');
+        test_fragment('x = `a  ${b  /* c  =d');
+
+
+        //============================================================
+        // Template strings with other options
+        reset_options();
+        set_name('Template strings with other options');
+        opts.unescape_strings = true;
+        opts.brace_style = 'collapse,preserve-inline';
+        
+        // line breaks inside a template string
+        bt(
+            'x = { a: `${f(\n' +
+            '1)}` };');
+        test_fragment('x = `\\x41${f({a:1},`\\x42`)}`;', 'x = `A${f({a:1},`B`)}`;');
+        
+        // only strings and text are unescaped
+        test_fragment('x = `${/\\x41/.test("\\x41")}\\x41`;', 'x = `${/\\x41/.test("A")}A`;');
+        
+        // an unescaped backtick must not end the template string
+        test_fragment('x = `\\x60\\u0060\\u{60}`;', 'x = `\\`\\`\\``;');
+        
+        // unescaped text must not start a substitution
+        test_fragment('x = `\\x24{a} $\\x7bb} \\x24\\x7bc}`;', 'x = `\\${a} $\\{b} \\$\\{c}`;');
+        
+        // these characters are not special in quotes
+        test_fragment('x = "\\x60\\x24\\x7b";', 'x = "`${";');
+
+
+        //============================================================
         // Private Class Fields
         reset_options();
         set_name('Private Class Fields');
@@ -433,6 +1075,22 @@ function run_javascript_tests(test_obj, Urlencoded, js_beautify, html_beautify, 
             //  -- output --
             'class X {\n' +
             '    #foo = null;\n' +
+            '}');
+        
+        // not an ExtendScript #include
+        bt(
+            'class X {\n' +
+            '#includeFoo(a){return a;}\n' +
+            'bar(){return this.#includeFoo(1);}\n' +
+            '}',
+            //  -- output --
+            'class X {\n' +
+            '    #includeFoo(a) {\n' +
+            '        return a;\n' +
+            '    }\n' +
+            '    bar() {\n' +
+            '        return this.#includeFoo(1);\n' +
+            '    }\n' +
             '}');
 
 
@@ -454,6 +1112,54 @@ function run_javascript_tests(test_obj, Urlencoded, js_beautify, html_beautify, 
         set_name('ES7 exponential');
         bt('x ** 2');
         bt('x ** -2');
+
+
+        //============================================================
+        // Slash after an exclamation mark
+        reset_options();
+        set_name('Slash after an exclamation mark');
+        bt(
+            'a = b! / 2;c=1;',
+            //  -- output --
+            'a = b! / 2;\n' +
+            'c = 1;');
+        bt(
+            'a = `${b! / 2}  z`;c=1;',
+            //  -- output --
+            'a = `${b! / 2}  z`;\n' +
+            'c = 1;');
+        
+        // logical not
+        bt('x = void!/["]/.test(y);');
+        bt('for await (const x of y) !/["]/.test(x) && z();');
+        bt('for (const [x] of !/["]/.test(y) ? a : b) z();');
+        bt(
+            'x = y\n' +
+            '/* a */ !/["]/.test(z);',
+            //  -- output --
+            'x = y\n' +
+            '/* a */\n' +
+            '!/["]/.test(z);');
+
+
+        //============================================================
+        // Slash and less-than after increment and decrement
+        reset_options();
+        set_name('Slash and less-than after increment and decrement');
+        bt('a = b++/2/c;', 'a = b++ / 2 / c;');
+        bt('a = b--/2/c;', 'a = b-- / 2 / c;');
+        bt('b[0]--/2/c', 'b[0]-- / 2 / c');
+        bt('f(x)++/2/c', 'f(x) ++ / 2 / c');
+        bt('for(;i--<n;){}', 'for (; i-- < n;) {}');
+        bt('str =A++<22 ? "</x>" : "";', 'str = A++ < 22 ? "</x>" : "";');
+        
+        // prefix use is followed by an operand, here a regex
+        bt('x = ++/re/.lastIndex;');
+        
+        // a line break before ++ makes it a prefix operator
+        bt(
+            'x = y;\n' +
+            '++/re/.lastIndex;');
 
 
         //============================================================
@@ -1263,6 +1969,234 @@ function run_javascript_tests(test_obj, Urlencoded, js_beautify, html_beautify, 
             '        return true;\n' +
             '    }\n' +
             ');');
+
+
+        //============================================================
+        // Comma-first option with and without keep_array_indentation - (comma_first = "true", keep_array_indentation = "false")
+        reset_options();
+        set_name('Comma-first option with and without keep_array_indentation - (comma_first = "true", keep_array_indentation = "false")');
+        opts.comma_first = true;
+        opts.keep_array_indentation = false;
+        bt(
+            'a = [\n' +
+            '    "one",\n' +
+            '    "two",\n' +
+            '    "three"\n' +
+            '];',
+            //  -- output --
+            'a = [\n' +
+            '    "one"\n' +
+            '    , "two"\n' +
+            '    , "three"\n' +
+            '];');
+        
+        // nested arrays and objects
+        bt(
+            'a = [\n' +
+            '    [1, 2]\n' +
+            '    , [\n' +
+            '        3\n' +
+            '        , [4, 5]\n' +
+            '    ]\n' +
+            '    , {\n' +
+            '        b: 6\n' +
+            '        , c: [\n' +
+            '            7\n' +
+            '            , 8\n' +
+            '        ]\n' +
+            '    }\n' +
+            '];');
+        
+        // elements that start with a keyword or an operator
+        bt(
+            'a = [\n' +
+            '    function() {\n' +
+            '        return 1;\n' +
+            '    }\n' +
+            '    , function() {}\n' +
+            '    , -1\n' +
+            '    , ...b\n' +
+            '    , c => c\n' +
+            '];');
+        
+        // comments between elements
+        bt(
+            'a = [\n' +
+            '    "one" // first\n' +
+            '    , "two" /* second */\n' +
+            '    // before the comma\n' +
+            '    , "three"\n' +
+            '    /* before the comma */\n' +
+            '    , "four"\n' +
+            '];');
+        
+        // objects do not keep indentation
+        bt(
+            'a = {\n' +
+            '  b: 1\n' +
+            '  , c: 2,\n' +
+            '  d: 3\n' +
+            '};',
+            //  -- output --
+            'a = {\n' +
+            '    b: 1\n' +
+            '    , c: 2\n' +
+            '    , d: 3\n' +
+            '};');
+
+        // Comma-first option with and without keep_array_indentation - (comma_first = "true", keep_array_indentation = "true")
+        reset_options();
+        set_name('Comma-first option with and without keep_array_indentation - (comma_first = "true", keep_array_indentation = "true")');
+        opts.comma_first = true;
+        opts.keep_array_indentation = true;
+        bt(
+            'a = [\n' +
+            '    "one",\n' +
+            '    "two",\n' +
+            '    "three"\n' +
+            '];',
+            //  -- output --
+            'a = [\n' +
+            '    "one"\n' +
+            '    , "two"\n' +
+            '    , "three"\n' +
+            '];');
+        
+        // nested arrays and objects
+        bt(
+            'a = [\n' +
+            '    [1, 2]\n' +
+            '    , [\n' +
+            '        3\n' +
+            '        , [4, 5]\n' +
+            '    ]\n' +
+            '    , {\n' +
+            '        b: 6\n' +
+            '        , c: [\n' +
+            '            7\n' +
+            '            , 8\n' +
+            '        ]\n' +
+            '    }\n' +
+            '];');
+        
+        // elements that start with a keyword or an operator
+        bt(
+            'a = [\n' +
+            '    function() {\n' +
+            '        return 1;\n' +
+            '    }\n' +
+            '    , function() {}\n' +
+            '    , -1\n' +
+            '    , ...b\n' +
+            '    , c => c\n' +
+            '];');
+        
+        // comments between elements
+        bt(
+            'a = [\n' +
+            '    "one" // first\n' +
+            '    , "two" /* second */\n' +
+            '    // before the comma\n' +
+            '    , "three"\n' +
+            '    /* before the comma */\n' +
+            '    , "four"\n' +
+            '];');
+        
+        // objects do not keep indentation
+        bt(
+            'a = {\n' +
+            '  b: 1\n' +
+            '  , c: 2,\n' +
+            '  d: 3\n' +
+            '};',
+            //  -- output --
+            'a = {\n' +
+            '    b: 1\n' +
+            '    , c: 2\n' +
+            '    , d: 3\n' +
+            '};');
+
+
+        //============================================================
+        // Comma-first option with keep_array_indentation true
+        reset_options();
+        set_name('Comma-first option with keep_array_indentation true');
+        opts.comma_first = true;
+        opts.keep_array_indentation = true;
+        bt(
+            'a = [\n' +
+            '    "one",\n' +
+            '  "two",\n' +
+            '        "three"\n' +
+            '];',
+            //  -- output --
+            'a = [\n' +
+            '    "one"\n' +
+            '  , "two"\n' +
+            '        , "three"\n' +
+            '];');
+        bt(
+            'a = [\n' +
+            '    "one"\n' +
+            '  , "two"\n' +
+            '  , "three"\n' +
+            '];');
+        bt(
+            'a = [\n' +
+            ' "one"\n' +
+            ' , "two"\n' +
+            ' , "three"\n' +
+            '];');
+        bt(
+            'a = [\n' +
+            '"one"\n' +
+            ', "two"\n' +
+            ', "three"\n' +
+            '];');
+        bt(
+            'a = [\n' +
+            '\t"one"\n' +
+            '\t, "two"\n' +
+            '\t, "three"\n' +
+            '];');
+        bt(
+            'a = ["one", "two"\n' +
+            '   , "three", "four"\n' +
+            '   , "five"];');
+        
+        // blank lines before the comma are still preserved
+        bt(
+            'a = [\n' +
+            '    "one"\n' +
+            '\n' +
+            '  , "two"\n' +
+            '];');
+        
+        // trailing comma
+        bt(
+            'a = [\n' +
+            '  1,\n' +
+            '  2,\n' +
+            ' ];',
+            //  -- output --
+            'a = [\n' +
+            '  1\n' +
+            '  , 2\n' +
+            ' , ];');
+        
+        // comma alone on its line
+        bt(
+            'a = [\n' +
+            '    "one"\n' +
+            '  ,\n' +
+            '      "two"\n' +
+            '  ,\n' +
+            '];',
+            //  -- output --
+            'a = [\n' +
+            '    "one"\n' +
+            '  , "two"\n' +
+            '  , ];');
 
 
         //============================================================
@@ -3295,6 +4229,577 @@ function run_javascript_tests(test_obj, Urlencoded, js_beautify, html_beautify, 
 
 
         //============================================================
+        // unary operators are never separated from their operand 40
+        reset_options();
+        set_name('unary operators are never separated from their operand 40');
+        opts.preserve_newlines = false;
+        opts.wrap_line_length = 40;
+        test_fragment(
+            'if (parsed.files.indexOf(filePath) === -1) { x(); }',
+            //  -- output --
+            'if (parsed.files.indexOf(filePath) ===\n' +
+            '    -1) {\n' +
+            '    x();\n' +
+            '}');
+        test_fragment(
+            'foo(aaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbb, !ccccccccc)',
+            //  -- output --
+            'foo(aaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbb,\n' +
+            '    !ccccccccc)');
+        test_fragment(
+            'function f() { return aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + -bbbbbbbbbbb; }',
+            //  -- output --
+            'function f() {\n' +
+            '    return aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n' +
+            '        -bbbbbbbbbbb;\n' +
+            '}');
+        test_fragment(
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa && !bbbbbbbbbbb;',
+            //  -- output --
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa &&\n' +
+            '    !bbbbbbbbbbb;');
+        test_fragment(
+            'function f() { throw !bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb; }',
+            //  -- output --
+            'function f() {\n' +
+            '    throw !bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb;\n' +
+            '}');
+        test_fragment(
+            'function f() { return aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa - -b--c }',
+            //  -- output --
+            'function f() {\n' +
+            '    return aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -\n' +
+            '        -b--c\n' +
+            '}');
+        test_fragment(
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + ~bbbbbbbbbbb + +ccccccccccc;',
+            //  -- output --
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n' +
+            '    ~bbbbbbbbbbb + +ccccccccccc;');
+        test_fragment(
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + ++bbbbbbbbbbb + --ccccccccccc;',
+            //  -- output --
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n' +
+            '    ++bbbbbbbbbbb + --ccccccccccc;');
+        test_fragment(
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + bbbbbbbbbbb++ + ccccccccccc--;',
+            //  -- output --
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n' +
+            '    bbbbbbbbbbb++ + ccccccccccc--;');
+        test_fragment(
+            'x = [aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, -bbbbbbbbbbbbbbbb, !ccccccccccccc, ~dddddddddddddddd];',
+            //  -- output --
+            'x = [aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,\n' +
+            '    -bbbbbbbbbbbbbbbb,\n' +
+            '    !ccccccccccccc,\n' +
+            '    ~dddddddddddddddd\n' +
+            '];');
+        test_fragment(
+            'foo(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, -bbbbbbbbbbbbbbbb, +ccccccccccccc, !dddddddddddddd);',
+            //  -- output --
+            'foo(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,\n' +
+            '    -bbbbbbbbbbbbbbbb,\n' +
+            '    +ccccccccccccc, !dddddddddddddd);');
+        test_fragment(
+            'x = [!!aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, - -bbbbbbbbbbbbbbbb, + +ccccccccccc, ~~dddddddddddddd];',
+            //  -- output --
+            'x = [!!aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,\n' +
+            '    - -bbbbbbbbbbbbbbbb,\n' +
+            '    + +ccccccccccc, ~~dddddddddddddd\n' +
+            '];');
+        test_fragment(
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + - -bbbbbbbbbbbbbbbb;',
+            //  -- output --
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n' +
+            '    - -bbbbbbbbbbbbbbbb;');
+        test_fragment(
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + !!bbbbbbbbbbbbbbbb;',
+            //  -- output --
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n' +
+            '    !!bbbbbbbbbbbbbbbb;');
+        test_fragment(
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + -(bbbbbbbbbbbbbbbb * c) + !foo(dddddddd);',
+            //  -- output --
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n' +
+            '    -(bbbbbbbbbbbbbbbb * c) + !foo(\n' +
+            '        dddddddd);');
+
+
+        //============================================================
+        // unary operators in JSON are never separated from their operand 20
+        reset_options();
+        set_name('unary operators in JSON are never separated from their operand 20');
+        opts.preserve_newlines = false;
+        opts.wrap_line_length = 20;
+        test_fragment(
+            '{"key1234567890": -4, "k2345678901234567890": -12, "k3": +5, "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk": -1.5e3}',
+            //  -- output --
+            '{\n' +
+            '    "key1234567890": -4,\n' +
+            '    "k2345678901234567890": -12,\n' +
+            '    "k3": +5,\n' +
+            '    "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk": -1.5e3\n' +
+            '}');
+        test_fragment(
+            '{"a": [-1, -2, -3333333333333333, -44444444444444444, -5555555555555555], "bbbbbbbbbbbbbbbbbbbbbbbbbbbbb": -6}',
+            //  -- output --
+            '{\n' +
+            '    "a": [-1, -2,\n' +
+            '        -3333333333333333,\n' +
+            '        -44444444444444444,\n' +
+            '        -5555555555555555\n' +
+            '    ],\n' +
+            '    "bbbbbbbbbbbbbbbbbbbbbbbbbbbbb": -6\n' +
+            '}');
+
+
+        //============================================================
+        // unary operators in JSON are never separated from their operand 30
+        reset_options();
+        set_name('unary operators in JSON are never separated from their operand 30');
+        opts.preserve_newlines = false;
+        opts.wrap_line_length = 30;
+        test_fragment(
+            '{"key1234567890": -4, "k2345678901234567890": -12, "k3": +5, "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk": -1.5e3}',
+            //  -- output --
+            '{\n' +
+            '    "key1234567890": -4,\n' +
+            '    "k2345678901234567890": -12,\n' +
+            '    "k3": +5,\n' +
+            '    "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk": -1.5e3\n' +
+            '}');
+        test_fragment(
+            '{"a": [-1, -2, -3333333333333333, -44444444444444444, -5555555555555555], "bbbbbbbbbbbbbbbbbbbbbbbbbbbbb": -6}',
+            //  -- output --
+            '{\n' +
+            '    "a": [-1, -2,\n' +
+            '        -3333333333333333,\n' +
+            '        -44444444444444444,\n' +
+            '        -5555555555555555\n' +
+            '    ],\n' +
+            '    "bbbbbbbbbbbbbbbbbbbbbbbbbbbbb": -6\n' +
+            '}');
+
+
+        //============================================================
+        // unary operators in JSON are never separated from their operand 40
+        reset_options();
+        set_name('unary operators in JSON are never separated from their operand 40');
+        opts.preserve_newlines = false;
+        opts.wrap_line_length = 40;
+        test_fragment(
+            '{"key1234567890": -4, "k2345678901234567890": -12, "k3": +5, "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk": -1.5e3}',
+            //  -- output --
+            '{\n' +
+            '    "key1234567890": -4,\n' +
+            '    "k2345678901234567890": -12,\n' +
+            '    "k3": +5,\n' +
+            '    "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk": -1.5e3\n' +
+            '}');
+        test_fragment(
+            '{"a": [-1, -2, -3333333333333333, -44444444444444444, -5555555555555555], "bbbbbbbbbbbbbbbbbbbbbbbbbbbbb": -6}',
+            //  -- output --
+            '{\n' +
+            '    "a": [-1, -2, -3333333333333333,\n' +
+            '        -44444444444444444,\n' +
+            '        -5555555555555555\n' +
+            '    ],\n' +
+            '    "bbbbbbbbbbbbbbbbbbbbbbbbbbbbb": -6\n' +
+            '}');
+
+
+        //============================================================
+        // unary operators are never separated from their operand, operator_position before-newline
+        reset_options();
+        set_name('unary operators are never separated from their operand, operator_position before-newline');
+        opts.preserve_newlines = true;
+        opts.operator_position = 'before-newline';
+        opts.wrap_line_length = 40;
+        test_fragment(
+            'if (parsed.files.indexOf(filePath) === -1) { x(); }',
+            //  -- output --
+            'if (parsed.files.indexOf(filePath) ===\n' +
+            '    -1) {\n' +
+            '    x();\n' +
+            '}');
+        test_fragment(
+            'foo(aaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbb, !ccccccccc)',
+            //  -- output --
+            'foo(aaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbb,\n' +
+            '    !ccccccccc)');
+        test_fragment(
+            'function f() { return aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + -bbbbbbbbbbb; }',
+            //  -- output --
+            'function f() {\n' +
+            '    return aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n' +
+            '        -bbbbbbbbbbb;\n' +
+            '}');
+        test_fragment(
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa && !bbbbbbbbbbb;',
+            //  -- output --
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa &&\n' +
+            '    !bbbbbbbbbbb;');
+        test_fragment(
+            'function f() { throw !bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb; }',
+            //  -- output --
+            'function f() {\n' +
+            '    throw !bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb;\n' +
+            '}');
+        test_fragment(
+            'function f() { return aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa - -b--c }',
+            //  -- output --
+            'function f() {\n' +
+            '    return aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -\n' +
+            '        -b--c\n' +
+            '}');
+        test_fragment(
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + ~bbbbbbbbbbb + +ccccccccccc;',
+            //  -- output --
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n' +
+            '    ~bbbbbbbbbbb + +ccccccccccc;');
+        test_fragment(
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + ++bbbbbbbbbbb + --ccccccccccc;',
+            //  -- output --
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n' +
+            '    ++bbbbbbbbbbb + --ccccccccccc;');
+        test_fragment(
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + bbbbbbbbbbb++ + ccccccccccc--;',
+            //  -- output --
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n' +
+            '    bbbbbbbbbbb++ + ccccccccccc--;');
+        test_fragment(
+            'x = [aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, -bbbbbbbbbbbbbbbb, !ccccccccccccc, ~dddddddddddddddd];',
+            //  -- output --
+            'x = [aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,\n' +
+            '    -bbbbbbbbbbbbbbbb,\n' +
+            '    !ccccccccccccc,\n' +
+            '    ~dddddddddddddddd\n' +
+            '];');
+        test_fragment(
+            'foo(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, -bbbbbbbbbbbbbbbb, +ccccccccccccc, !dddddddddddddd);',
+            //  -- output --
+            'foo(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,\n' +
+            '    -bbbbbbbbbbbbbbbb,\n' +
+            '    +ccccccccccccc, !dddddddddddddd);');
+        test_fragment(
+            'x = [!!aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, - -bbbbbbbbbbbbbbbb, + +ccccccccccc, ~~dddddddddddddd];',
+            //  -- output --
+            'x = [!!aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,\n' +
+            '    - -bbbbbbbbbbbbbbbb,\n' +
+            '    + +ccccccccccc, ~~dddddddddddddd\n' +
+            '];');
+        test_fragment(
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + - -bbbbbbbbbbbbbbbb;',
+            //  -- output --
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n' +
+            '    - -bbbbbbbbbbbbbbbb;');
+        test_fragment(
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + !!bbbbbbbbbbbbbbbb;',
+            //  -- output --
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n' +
+            '    !!bbbbbbbbbbbbbbbb;');
+        test_fragment(
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + -(bbbbbbbbbbbbbbbb * c) + !foo(dddddddd);',
+            //  -- output --
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n' +
+            '    -(bbbbbbbbbbbbbbbb * c) + !foo(\n' +
+            '        dddddddd);');
+        test_fragment(
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n' +
+            '-bbbbbbbbbbb;',
+            //  -- output --
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n' +
+            '    -bbbbbbbbbbb;');
+        test_fragment(
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n' +
+            '+ -bbbbbbbbbbb;',
+            //  -- output --
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n' +
+            '    -bbbbbbbbbbb;');
+        test_fragment(
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + -\n' +
+            'bbbbbbbbbbb;',
+            //  -- output --
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n' +
+            '    -\n' +
+            '    bbbbbbbbbbb;');
+        test_fragment(
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa &&\n' +
+            '!bbbbbbbbbbb;',
+            //  -- output --
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa &&\n' +
+            '    !bbbbbbbbbbb;');
+        test_fragment(
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa && !\n' +
+            'bbbbbbbbbbb;',
+            //  -- output --
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa &&\n' +
+            '    !\n' +
+            '    bbbbbbbbbbb;');
+
+
+        //============================================================
+        // unary operators are never separated from their operand, operator_position after-newline
+        reset_options();
+        set_name('unary operators are never separated from their operand, operator_position after-newline');
+        opts.preserve_newlines = true;
+        opts.operator_position = 'after-newline';
+        opts.wrap_line_length = 40;
+        test_fragment(
+            'if (parsed.files.indexOf(filePath) === -1) { x(); }',
+            //  -- output --
+            'if (parsed.files.indexOf(filePath)\n' +
+            '    === -1) {\n' +
+            '    x();\n' +
+            '}');
+        test_fragment(
+            'foo(aaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbb, !ccccccccc)',
+            //  -- output --
+            'foo(aaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbb,\n' +
+            '    !ccccccccc)');
+        test_fragment(
+            'function f() { return aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + -bbbbbbbbbbb; }',
+            //  -- output --
+            'function f() {\n' +
+            '    return aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n' +
+            '        + -bbbbbbbbbbb;\n' +
+            '}');
+        test_fragment(
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa && !bbbbbbbbbbb;',
+            //  -- output --
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n' +
+            '    && !bbbbbbbbbbb;');
+        test_fragment(
+            'function f() { throw !bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb; }',
+            //  -- output --
+            'function f() {\n' +
+            '    throw !bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb;\n' +
+            '}');
+        test_fragment(
+            'function f() { return aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa - -b--c }',
+            //  -- output --
+            'function f() {\n' +
+            '    return aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n' +
+            '        - -b--c\n' +
+            '}');
+        test_fragment(
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + ~bbbbbbbbbbb + +ccccccccccc;',
+            //  -- output --
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n' +
+            '    + ~bbbbbbbbbbb + +ccccccccccc;');
+        test_fragment(
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + ++bbbbbbbbbbb + --ccccccccccc;',
+            //  -- output --
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n' +
+            '    + ++bbbbbbbbbbb + --ccccccccccc;');
+        test_fragment(
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + bbbbbbbbbbb++ + ccccccccccc--;',
+            //  -- output --
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n' +
+            '    + bbbbbbbbbbb++ + ccccccccccc--;');
+        test_fragment(
+            'x = [aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, -bbbbbbbbbbbbbbbb, !ccccccccccccc, ~dddddddddddddddd];',
+            //  -- output --
+            'x = [aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,\n' +
+            '    -bbbbbbbbbbbbbbbb,\n' +
+            '    !ccccccccccccc,\n' +
+            '    ~dddddddddddddddd\n' +
+            '];');
+        test_fragment(
+            'foo(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, -bbbbbbbbbbbbbbbb, +ccccccccccccc, !dddddddddddddd);',
+            //  -- output --
+            'foo(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,\n' +
+            '    -bbbbbbbbbbbbbbbb,\n' +
+            '    +ccccccccccccc, !dddddddddddddd);');
+        test_fragment(
+            'x = [!!aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, - -bbbbbbbbbbbbbbbb, + +ccccccccccc, ~~dddddddddddddd];',
+            //  -- output --
+            'x = [!!aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,\n' +
+            '    - -bbbbbbbbbbbbbbbb,\n' +
+            '    + +ccccccccccc, ~~dddddddddddddd\n' +
+            '];');
+        test_fragment(
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + - -bbbbbbbbbbbbbbbb;',
+            //  -- output --
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n' +
+            '    + - -bbbbbbbbbbbbbbbb;');
+        test_fragment(
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + !!bbbbbbbbbbbbbbbb;',
+            //  -- output --
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n' +
+            '    + !!bbbbbbbbbbbbbbbb;');
+        test_fragment(
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + -(bbbbbbbbbbbbbbbb * c) + !foo(dddddddd);',
+            //  -- output --
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n' +
+            '    + -(bbbbbbbbbbbbbbbb * c) + !foo(\n' +
+            '        dddddddd);');
+        test_fragment(
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n' +
+            '-bbbbbbbbbbb;',
+            //  -- output --
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n' +
+            '    + -bbbbbbbbbbb;');
+        test_fragment(
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n' +
+            '+ -bbbbbbbbbbb;',
+            //  -- output --
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n' +
+            '    + -bbbbbbbbbbb;');
+        test_fragment(
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + -\n' +
+            'bbbbbbbbbbb;',
+            //  -- output --
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n' +
+            '    + -bbbbbbbbbbb;');
+        test_fragment(
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa &&\n' +
+            '!bbbbbbbbbbb;',
+            //  -- output --
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n' +
+            '    && !bbbbbbbbbbb;');
+        test_fragment(
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa && !\n' +
+            'bbbbbbbbbbb;',
+            //  -- output --
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n' +
+            '    && !\n' +
+            '    bbbbbbbbbbb;');
+
+
+        //============================================================
+        // unary operators are never separated from their operand, operator_position preserve-newline
+        reset_options();
+        set_name('unary operators are never separated from their operand, operator_position preserve-newline');
+        opts.preserve_newlines = true;
+        opts.operator_position = 'preserve-newline';
+        opts.wrap_line_length = 40;
+        test_fragment(
+            'if (parsed.files.indexOf(filePath) === -1) { x(); }',
+            //  -- output --
+            'if (parsed.files.indexOf(filePath) ===\n' +
+            '    -1) {\n' +
+            '    x();\n' +
+            '}');
+        test_fragment(
+            'foo(aaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbb, !ccccccccc)',
+            //  -- output --
+            'foo(aaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbb,\n' +
+            '    !ccccccccc)');
+        test_fragment(
+            'function f() { return aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + -bbbbbbbbbbb; }',
+            //  -- output --
+            'function f() {\n' +
+            '    return aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n' +
+            '        + -bbbbbbbbbbb;\n' +
+            '}');
+        test_fragment(
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa && !bbbbbbbbbbb;',
+            //  -- output --
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n' +
+            '    && !bbbbbbbbbbb;');
+        test_fragment(
+            'function f() { throw !bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb; }',
+            //  -- output --
+            'function f() {\n' +
+            '    throw !bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb;\n' +
+            '}');
+        test_fragment(
+            'function f() { return aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa - -b--c }',
+            //  -- output --
+            'function f() {\n' +
+            '    return aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n' +
+            '        - -b--c\n' +
+            '}');
+        test_fragment(
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + ~bbbbbbbbbbb + +ccccccccccc;',
+            //  -- output --
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n' +
+            '    + ~bbbbbbbbbbb + +ccccccccccc;');
+        test_fragment(
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + ++bbbbbbbbbbb + --ccccccccccc;',
+            //  -- output --
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n' +
+            '    + ++bbbbbbbbbbb + --ccccccccccc;');
+        test_fragment(
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + bbbbbbbbbbb++ + ccccccccccc--;',
+            //  -- output --
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n' +
+            '    + bbbbbbbbbbb++ + ccccccccccc--;');
+        test_fragment(
+            'x = [aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, -bbbbbbbbbbbbbbbb, !ccccccccccccc, ~dddddddddddddddd];',
+            //  -- output --
+            'x = [aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,\n' +
+            '    -bbbbbbbbbbbbbbbb,\n' +
+            '    !ccccccccccccc,\n' +
+            '    ~dddddddddddddddd\n' +
+            '];');
+        test_fragment(
+            'foo(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, -bbbbbbbbbbbbbbbb, +ccccccccccccc, !dddddddddddddd);',
+            //  -- output --
+            'foo(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,\n' +
+            '    -bbbbbbbbbbbbbbbb,\n' +
+            '    +ccccccccccccc, !dddddddddddddd);');
+        test_fragment(
+            'x = [!!aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, - -bbbbbbbbbbbbbbbb, + +ccccccccccc, ~~dddddddddddddd];',
+            //  -- output --
+            'x = [!!aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,\n' +
+            '    - -bbbbbbbbbbbbbbbb,\n' +
+            '    + +ccccccccccc, ~~dddddddddddddd\n' +
+            '];');
+        test_fragment(
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + - -bbbbbbbbbbbbbbbb;',
+            //  -- output --
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n' +
+            '    + - -bbbbbbbbbbbbbbbb;');
+        test_fragment(
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + !!bbbbbbbbbbbbbbbb;',
+            //  -- output --
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n' +
+            '    + !!bbbbbbbbbbbbbbbb;');
+        test_fragment(
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + -(bbbbbbbbbbbbbbbb * c) + !foo(dddddddd);',
+            //  -- output --
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n' +
+            '    -(bbbbbbbbbbbbbbbb * c) + !foo(\n' +
+            '        dddddddd);');
+        test_fragment(
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n' +
+            '-bbbbbbbbbbb;',
+            //  -- output --
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n' +
+            '    +\n' +
+            '    -bbbbbbbbbbb;');
+        test_fragment(
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n' +
+            '+ -bbbbbbbbbbb;',
+            //  -- output --
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n' +
+            '    + -bbbbbbbbbbb;');
+        test_fragment(
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + -\n' +
+            'bbbbbbbbbbb;',
+            //  -- output --
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n' +
+            '    + -\n' +
+            '    bbbbbbbbbbb;');
+        test_fragment(
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa &&\n' +
+            '!bbbbbbbbbbb;',
+            //  -- output --
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n' +
+            '    &&\n' +
+            '    !bbbbbbbbbbb;');
+        test_fragment(
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa && !\n' +
+            'bbbbbbbbbbb;',
+            //  -- output --
+            'x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n' +
+            '    && !\n' +
+            '    bbbbbbbbbbb;');
+
+
+        //============================================================
         // operator_position option - ensure no newlines if preserve_newlines is false - (preserve_newlines = "false")
         reset_options();
         set_name('operator_position option - ensure no newlines if preserve_newlines is false - (preserve_newlines = "false")');
@@ -4212,6 +5717,13 @@ function run_javascript_tests(test_obj, Urlencoded, js_beautify, html_beautify, 
             'xml = <![CDATA[ b="c"><d/><e v={z}>\n' +
             ' foo</e>x/]]>;');
         bt('xml=<![CDATA[]]>;', 'xml = <![CDATA[]]>;');
+        
+        // less-than after postfix ++ is not an xml literal
+        bt('str =A++<22 ? "</x>" : "";', 'str = A++ < 22 ? "</x>" : "";');
+        
+        // not closed
+        test_fragment('xml = <a>');
+        test_fragment('x = `${<a>');
         bt('xml=<a b="c"><![CDATA[d/></a></{}]]></a>;', 'xml = <a b="c"><![CDATA[d/></a></{}]]></a>;');
         
         // JSX - working jsx from http://prettydiff.com/unit_tests/beautification_javascript_jsx.txt
@@ -4566,6 +6078,107 @@ function run_javascript_tests(test_obj, Urlencoded, js_beautify, html_beautify, 
             //  -- output --
             'xml = < a b = "c" > < d / > < e >\n' +
             '    foo < /e>x</a > ;');
+
+
+        //============================================================
+        // QML property declarations
+        reset_options();
+        set_name('QML property declarations');
+        bt('property var x = {};');
+        bt('property var a: 1');
+        bt('property let l');
+        bt('property const c: 1');
+        bt('readonly property var q: {}');
+        bt('default property var d');
+        bt('required property var r');
+        bt('property    var    x', 'property var x');
+        bt(
+            'Item {\n' +
+            '    property var a: 1\n' +
+            '    property let l\n' +
+            '    readonly property var q: {}\n' +
+            '    default property var d\n' +
+            '    required property var r\n' +
+            '}');
+        bt(
+            '// MessageLabel.qml\n' +
+            'import QtQuick\n' +
+            '\n' +
+            'Rectangle {\n' +
+            '    height: 50\n' +
+            '    property string message: "debug message"\n' +
+            '    property var msgType: ["debug", "warning", "critical"]\n' +
+            '    color: "black"\n' +
+            '\n' +
+            '    Column {\n' +
+            '        anchors.fill: parent\n' +
+            '        padding: 5.0\n' +
+            '        spacing: 2\n' +
+            '        Text {\n' +
+            '            text: msgType.toString().toUpperCase() + ":"\n' +
+            '            font.bold: msgType == "critical"\n' +
+            '            font.family: "Terminal Regular"\n' +
+            '            color: msgType === "warning" || msgType === "critical" ? "red" : "yellow"\n' +
+            '            ColorAnimation on color {\n' +
+            '                running: msgType == "critical"\n' +
+            '                from: "red"\n' +
+            '                to: "black"\n' +
+            '                duration: 1000\n' +
+            '                loops: msgType == "critical" ? Animation.Infinite : 1\n' +
+            '            }\n' +
+            '        }\n' +
+            '        Text {\n' +
+            '            text: message\n' +
+            '            color: msgType === "warning" || msgType === "critical" ? "red" : "yellow"\n' +
+            '            font.family: "Terminal Regular"\n' +
+            '        }\n' +
+            '    }\n' +
+            '}');
+        
+        // a line break between the words is valid JavaScript (automatic semicolon insertion)
+        bt(
+            'property\n' +
+            'var x');
+        bt(
+            'foo(property)\n' +
+            'var y');
+        bt(
+            'property /* comment */ var x',
+            //  -- output --
+            'property /* comment */\n' +
+            'var x');
+        bt(
+            'property // comment\n' +
+            'var x');
+        bt(
+            'property = 1; var y',
+            //  -- output --
+            'property = 1;\n' +
+            'var y');
+        bt(
+            'x.property var y',
+            //  -- output --
+            'x.property\n' +
+            'var y');
+        bt('var property = 1;');
+        bt('x.property');
+        bt(
+            '{ property: 1 }',
+            //  -- output --
+            '{\n' +
+            '    property: 1\n' +
+            '}');
+
+
+        //============================================================
+        // QML property declarations without preserved newlines
+        reset_options();
+        set_name('QML property declarations without preserved newlines');
+        opts.preserve_newlines = false;
+        bt('property var x');
+        bt(
+            'property\n' +
+            'var x');
 
 
         //============================================================
@@ -5007,6 +6620,22 @@ function run_javascript_tests(test_obj, Urlencoded, js_beautify, html_beautify, 
             '// ...\n' +
             'foo(o)');
         
+        // object literal containing only a block comment - closing brace on its own line
+        bt(
+            'var a = {/* c */}',
+            //  -- output --
+            'var a = {\n' +
+            '    /* c */\n' +
+            '}');
+        
+        // block statement containing only a block comment - closing brace on its own line
+        bt(
+            'if (x) {/* c */}',
+            //  -- output --
+            'if (x) {\n' +
+            '    /* c */\n' +
+            '}');
+        
         // #713 and #964
         bt(
             'Meteor.call("foo", bar, function(err, result) {\n' +
@@ -5394,6 +7023,26 @@ function run_javascript_tests(test_obj, Urlencoded, js_beautify, html_beautify, 
             '--}};\n' +
             'test.method();');
         bt('"{{!--";if(0){}"--}}";');
+
+
+        //============================================================
+        // Smarty templating
+        reset_options();
+        set_name('Smarty templating');
+        opts.templating = ['smarty'];
+        bt('a  =  1;', 'a = 1;');
+        
+        // value
+        bt('a  =  {$b  +  c};', 'a = {$b  +  c};');
+        
+        // comment
+        bt('a  =  {* b  "  } *};', 'a = {* b  "  } *};');
+        
+        // literal
+        bt('a  =  {literal}  "  {b}  {/literal};', 'a = {literal}  "  {b}  {/literal};');
+        
+        // a brace after a space does not end a value
+        bt('a  =  {$b  "  }  c};', 'a = {$b  "  }  c};');
 
 
         //============================================================
@@ -8140,6 +9789,11 @@ function run_javascript_tests(test_obj, Urlencoded, js_beautify, html_beautify, 
         set_name('Destructured and related');
         opts.brace_style = 'collapse,preserve-inline';
         
+        // records
+        bt(
+            'a = #{ b: 1 };\n' +
+            'd = 2');
+        
         // Issue 382 - import destructured 
         bt(
             'module "Even" {\n' +
@@ -9614,6 +11268,7 @@ function run_javascript_tests(test_obj, Urlencoded, js_beautify, html_beautify, 
             '\n' +
             '\n' +
             '/* comment */');
+        test_fragment('#includepath  "../include"');
         bt('function namespace::something()');
         test_fragment(
             '<!--\n' +
@@ -9629,6 +11284,47 @@ function run_javascript_tests(test_obj, Urlencoded, js_beautify, html_beautify, 
             '    bla();\n' +
             '}\n' +
             '-->');
+        
+        // Issue #1835 - html comments are allowed anywhere, not only at the start of the file
+        test_fragment('alert(1)<!--commented', 'alert(1) <!--commented');
+        bt(
+            'a();<!-- b --c\n' +
+            'd();',
+            //  -- output --
+            'a(); <!-- b --c\n' +
+            'd();');
+        bt(
+            'a(b,<!-- c\n' +
+            'd);',
+            //  -- output --
+            'a(b, <!-- c\n' +
+            '    d);');
+        test_fragment(
+            'a();\n' +
+            '<!--\n' +
+            'b();\n' +
+            '-->\n' +
+            'c();');
+        
+        // not the end of an html comment
+        test_fragment(
+            '<!--\n' +
+            'while(n-->0){a[0]-->1;}\n' +
+            '-->',
+            //  -- output --
+            '<!--\n' +
+            'while (n-- > 0) {\n' +
+            '    a[0]-- > 1;\n' +
+            '}\n' +
+            '-->');
+        bt(
+            'a(); <!-- b\n' +
+            'while(n-->0){c();}',
+            //  -- output --
+            'a(); <!-- b\n' +
+            'while (n-- > 0) {\n' +
+            '    c();\n' +
+            '}');
         bt(
             '{foo();--bar;}',
             //  -- output --
@@ -10202,6 +11898,14 @@ function run_javascript_tests(test_obj, Urlencoded, js_beautify, html_beautify, 
             '    var bar = 1;\n' +
             '    ~bar ? 0 : 1\n' +
             '}');
+        bt(
+            'if (a) b()\n' +
+            'else\n' +
+            '~c',
+            //  -- output --
+            'if (a) b()\n' +
+            'else\n' +
+            '    ~c');
         
         // Issue #2128 - NPE in python implementation
         test_fragment(') / a / g');
@@ -10325,6 +12029,9 @@ function run_javascript_tests(test_obj, Urlencoded, js_beautify, html_beautify, 
         test_fragment('"\\u0072\\u016B\\u0137\\u012B\\u0074\\u0069\\u0073"', '"\u0072\u016B\u0137\u012B\u0074\u0069\u0073"');
         test_fragment('"\\u{0072}\\u{016B}\\u{110000}\\u{137}\\u012B\\x74\\u{0000069}\\u{073}"', '"\u0072\u016B\\u{110000}\u0137\u012B\u0074\u0069\u0073"');
         test_fragment('"Google Chrome est\\u00E1 actualizado."', '"Google Chrome está actualizado."');
+
+        // U+2028 and U+2029 stay escaped (both forms); ordinary escapes in the same string are still converted
+        test_fragment('"\\x41\\u2028\\u{2029}\\u0042\\u{2028}\\u2029"', '"A\\u2028\\u{2029}B\\u{2028}\\u2029"');
         test_fragment(
             '"\\x22\\x27",\'\\x22\\x27\',"\\x5c",\'\\x5c\',"\\xff and \\xzz","unicode \\u0000 \\u0022 \\u0027 \\u005c \\uffff"',
             '"\\"\\\'", \'\\"\\\'\', "\\\\", \'\\\\\', "\\xff and \\xzz", "unicode \\u0000 \\" \\\' \\\\ ' + unicode_char(0xffff) + '"');

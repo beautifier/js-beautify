@@ -30,9 +30,18 @@ class BeautifierOptions(BaseOptions):
     def __init__(self, options=None):
         BaseOptions.__init__(self, options, "css")
 
+        # Deprecated - replaced with selector_separator, only used when that is "default"
         self.selector_separator_newline = self._get_boolean(
             "selector_separator_newline", True
         )
+        # What goes between the selectors of a selector list. None, "" and whitespace mean "default":
+        # values such as " " and "\n" were documented for years, but never had any effect.
+        self.selector_separator = "default"
+        raw_separator = getattr(self.raw_options, "selector_separator", None)
+        if raw_separator is not None and str(raw_separator).strip() != "":
+            self.selector_separator = self._get_selection(
+                "selector_separator", ["default", "newline", "space", "none"]
+            )
         self.newline_between_rules = self._get_boolean("newline_between_rules", True)
 
         brace_style_split = self._get_selection_list(

@@ -36,3 +36,4 @@ class Token:
         self.opened = None
         self.closed = None
         self.directives = None
+        self.is_unary_prefix = False

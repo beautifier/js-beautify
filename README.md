@@ -54,17 +54,19 @@ $ npm install js-beautify@next
 ## Web Library
 The beautifier can be added on your page as web library.
 
+It supports Chrome 80, Edge 80, Firefox 74, Safari 13.1, and later versions. It does not support Internet Explorer.
+
 JS Beautifier is hosted on two CDN services: [cdnjs](https://cdnjs.com/libraries/js-beautify) and rawgit.
 
 To pull the latest version from one of these services include one set of the script tags below in your document:
 ```html
-<script src="https://cdnjs.cloudflare.com/ajax/libs/js-beautify/2.0.3/beautify.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/js-beautify/2.0.3/beautify-css.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/js-beautify/2.0.3/beautify-html.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/js-beautify/2.1.0/beautify.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/js-beautify/2.1.0/beautify-css.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/js-beautify/2.1.0/beautify-html.js"></script>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/js-beautify/2.0.3/beautify.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/js-beautify/2.0.3/beautify-css.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/js-beautify/2.0.3/beautify-html.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/js-beautify/2.1.0/beautify.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/js-beautify/2.1.0/beautify-css.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/js-beautify/2.1.0/beautify-html.min.js"></script>
 ```
 
 Example usage of a JS tag in html:
@@ -76,7 +78,7 @@ Example usage of a JS tag in html:
 
 . . .
 
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/js-beautify/2.0.3/beautify.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/js-beautify/2.1.0/beautify.min.js"></script>
     <script src="script.js"></script>
   </body>
 </html>
@@ -202,6 +204,9 @@ CLI Options:
   -f, --file       Input file(s) (Pass '-' for stdin)
   -r, --replace    Write output in-place, replacing input
   -o, --outfile    Write output to file (default stdout)
+  --check          Only check if input is already beautified. Writes nothing,
+                   lists inputs that would change, exits 1 if any would change
+                   or a pattern matches no files
   --config         Path to config file
   --type           [js|css|html] ["js"] Select beautifier type (NOTE: Does *not* filter files, only defines which beautifier type to run)
   -q, --quiet      Suppress logging to stdout
@@ -363,9 +368,9 @@ CSS Beautifier Options:
   -e, --eol                          Character(s) to use as line terminators. (default newline - "\\n")
   -n, --end-with-newline             End output with newline
   -b, --brace-style                  [collapse|expand] ["collapse"]
-  -L, --selector-separator-newline   Add a newline between multiple selectors
   -N, --newline-between-rules        Add a newline between CSS rules
   --indent-empty-lines               Keep indentation on empty lines
+  --selector-separator               What goes between selectors [default|newline|space|none] ["default"]
 
 HTML Beautifier Options:
   -s, --indent-size                  Indentation size [4]
@@ -392,6 +397,8 @@ HTML Beautifier Options:
   --unformatted_content_delimiter    Keep text content together between this string [""]
   --indent-empty-lines               Keep indentation on empty lines
   --templating                       List of templating languages (auto,none,django,erb,handlebars,php,smarty,angular) ["auto"] auto = none in JavaScript, all in html
+  --element-brace-style              Add a newline before tag closing brackets [collapse|end-expand] ["collapse"]
+  --space-before-self-closing-tag    Add a space before /> in self-closing tags, as in <br /> (use --no-space-before-self-closing-tag for <br/>) [true]
 ```
 
 ## Directives
@@ -446,4 +453,4 @@ Thanks also to Jason Diamond, Patrick Hof, Nochum Sossonko, Andreas Schneider, D
 Vasilevsky, Vital Batmanov, Ron Baldwin, Gabriel Harrison, Chris J. Shull,
 Mathias Bynens, Vittorio Gambaletta and others.
 
-(README.md: js-beautify@2.0.3)
+(README.md: js-beautify@2.1.0)
