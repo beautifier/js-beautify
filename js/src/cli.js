@@ -684,6 +684,7 @@ function checkFiles(parsed) {
             hadGlob = true;
             foundFiles = globSync(f, {
                 absolute: true,
+                nodir: true,
                 ignore: ['**/node_modules/**', '**/.git/**']
             });
 
