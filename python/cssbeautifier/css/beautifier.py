@@ -306,12 +306,29 @@ class Beautifier:
         else:
             self.handle_word(token)
 
+    # A comment after a semicolon belongs to what is before it if nothing else follows on its line.
+    def is_end_of_line_comment(self, token):
+        return (
+            token.type == TOKEN.BLOCK_COMMENT
+            and not token.directives
+            and token.previous.type == TOKEN.SEMICOLON
+            and self._parenLevel == 0
+            and not token.newlines
+            and not re.search(r"[\n\r]", token.text)
+            and (
+                token.next.newlines > 0
+                or token.next.type == TOKEN.BLOCK_CLOSE
+                or token.next.type == TOKEN.EOF
+            )
+        )
+
     def handle_block_comment(self, token):
-        # Always start block comments on a new line.
-        # This handles scenarios where a block comment immediately
-        # follows a property definition on the same line or where
-        # minified code is being beautified.
-        self._output.add_new_line()
+        if self.is_end_of_line_comment(token):
+            self._output.space_before_token = True
+        else:
+            # Start other block comments on a new line.
+            # This handles scenarios where minified code is being beautified.
+            self._output.add_new_line()
         self.print_token(token)
 
         # Ensures any new lines following the comment are preserved
@@ -575,7 +592,10 @@ class Beautifier:
             self.skip_whitespace(True)
 
             # This maintains single line comments on the same line
-            if self._tokens.peek().type != TOKEN.COMMENT:
+            next_token = self._tokens.peek()
+            if next_token.type != TOKEN.COMMENT and not self.is_end_of_line_comment(
+                next_token
+            ):
                 self._output.add_new_line()
         else:
             self.print_token(token)
