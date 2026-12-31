@@ -174,6 +174,39 @@ function has_newline_before(token) {
   return false;
 }
 
+// `name = value` without a semicolon ends at a line break that is followed by a block.
+// Only values made of names, strings, lists and calls are recognized. In anything else
+// the block may belong to the value, such as the body of a function or a class.
+function is_block_after_value(token) {
+  if (!has_newline_before(token)) {
+    return false;
+  }
+
+  token = token.previous;
+  while (token) {
+    if (token.type === TOKEN.END_EXPR && token.opened) {
+      token = token.opened.previous;
+      if (token.type === TOKEN.EQUALS) {
+        return true;
+      }
+    } else if (in_array(token.type, [TOKEN.WORD, TOKEN.STRING])) {
+      token = token.previous;
+      if (reserved_array(token, ['new', 'await'])) {
+        token = token.previous;
+      }
+      if (token.type === TOKEN.EQUALS) {
+        return true;
+      } else if (token.type !== TOKEN.DOT) {
+        return false;
+      }
+      token = token.previous;
+    } else {
+      return false;
+    }
+  }
+  return false;
+}
+
 function all_lines_start_with(lines, c) {
   for (var i = 0; i < lines.length; i++) {
     var line = lines[i].trim();
@@ -744,7 +777,11 @@ Beautifier.prototype.handle_end_expr = function(current_token) {
 };
 
 Beautifier.prototype.handle_start_block = function(current_token) {
+  var block_after_value = this._flags.mode === MODE.Statement && is_block_after_value(current_token);
   this.handle_whitespace_and_comments(current_token);
+  if (block_after_value) {
+    this.print_newline();
+  }
 
   // Check if this is should be treated as a ObjectLiteral
   var next_token = this._tokens.peek();

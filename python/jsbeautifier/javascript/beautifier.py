@@ -145,6 +145,33 @@ def remove_redundant_indentation(output, frame):
     output.remove_indent(frame.start_line_index)
 
 
+# `name = value` without a semicolon ends at a line break that is followed by a block.
+# Only values made of names, strings, lists and calls are recognized. In anything else
+# the block may belong to the value, such as the body of a function or a class.
+def is_block_after_value(token):
+    if not has_newline_before(token):
+        return False
+
+    token = token.previous
+    while token is not None:
+        if token.type == TOKEN.END_EXPR and token.opened is not None:
+            token = token.opened.previous
+            if token.type == TOKEN.EQUALS:
+                return True
+        elif token.type in [TOKEN.WORD, TOKEN.STRING]:
+            token = token.previous
+            if reserved_array(token, ["new", "await"]):
+                token = token.previous
+            if token.type == TOKEN.EQUALS:
+                return True
+            elif token.type != TOKEN.DOT:
+                return False
+            token = token.previous
+        else:
+            return False
+    return False
+
+
 def reserved_word(token, word):
     return token and token.type == TOKEN.RESERVED and token.text == word
 
@@ -777,7 +804,12 @@ class Beautifier:
             self._flags.do_while = False
 
     def handle_start_block(self, current_token):
+        block_after_value = self._flags.mode == MODE.Statement and is_block_after_value(
+            current_token
+        )
         self.handle_whitespace_and_comments(current_token)
+        if block_after_value:
+            self.print_newline()
 
         # Check if this is a BlockStatement that should be treated as a
         # ObjectLiteral
