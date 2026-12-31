@@ -71,6 +71,29 @@ function is_qml_property_declaration(token) {
     property.text === 'property' &&
     (property.newlines > 0 || in_array(property.previous.text, ['', ';', '{', '}', 'readonly', 'default', 'required']));
 }
+
+// True for the "{" of a class: class A<T> extends b(C) implements D {
+function is_start_of_class_body(token) {
+  if (!token || token.text !== '{') {
+    return false;
+  }
+  token = token.previous;
+  while (in_array(token.type, [TOKEN.WORD, TOKEN.RESERVED, TOKEN.DOT, TOKEN.COMMA, TOKEN.OPERATOR, TOKEN.END_EXPR])) {
+    if (reserved_word(token, 'class')) {
+      return true;
+    }
+    token = (token.opened || token).previous;
+  }
+  return false;
+}
+
+// True for the `get` and `set` in class A { get [b]() {} static set [b](c) {} },
+// but not for a variable with that name: class A { b = get[c] }
+function is_class_accessor(token) {
+  return in_array(token.text, ['get', 'set']) && is_start_of_class_body(token.parent) &&
+    in_array(token.previous.type, [TOKEN.START_BLOCK, TOKEN.END_BLOCK, TOKEN.SEMICOLON, TOKEN.WORD, TOKEN.END_EXPR, TOKEN.STRING, TOKEN.END_TEMPLATE_STRING]);
+}
+
 // Unsure of what they mean, but they work. Worth cleaning up in future.
 var special_words = ['case', 'return', 'do', 'if', 'throw', 'else', 'await', 'break', 'continue', 'async'];
 
@@ -590,7 +613,7 @@ Beautifier.prototype.handle_start_expr = function(current_token) {
     if (this._flags.last_token.type === TOKEN.WORD || this._flags.last_token.text === ')') {
       // this is array index specifier, break immediately
       // a[x], fn()[x]
-      if (reserved_array(this._flags.last_token, line_starters)) {
+      if (reserved_array(this._flags.last_token, line_starters) || is_class_accessor(this._flags.last_token)) {
         this._output.space_before_token = true;
       }
       this.print_token(current_token);
