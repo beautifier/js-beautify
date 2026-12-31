@@ -21,6 +21,9 @@
     "js/lib/unpackers/",
     "js/index.js",
     "js/src/",
+    "!js/src/core/code_tags.js",
+    "!js/src/core/tag_patterns.js",
+    "!js/src/core/template_*.js",
     "!js/src/layout/section*.js",
     "!js/src/layout/README.md",
     "!js/src/layout/index.ts"
