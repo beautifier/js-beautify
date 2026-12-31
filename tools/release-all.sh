@@ -57,7 +57,8 @@ release_web()
 
     git checkout -B staging/main site/staging/main || exit 1
     git reset --hard site/main || exit 1
-    git merge origin/staging/main --no-edit || exit 1
+    # Dependabot also updates package-lock.json there. Where the two conflict, use ours.
+    git merge origin/staging/main --no-edit -X theirs || exit 1
     git push || exit 1
 }
 
