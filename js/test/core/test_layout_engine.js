@@ -295,6 +295,10 @@ describe('layout engine', function() {
     check('x = { a: { b: 1 } }', 'x = { a: { b: 1 } }', { brace_style: 'expand,preserve-inline' });
   });
 
+  it('has no space between a comment after the name of a property and the ":"', () => {
+    check_twice('x = { a /* b */: 1 }', 'x = {\n    a /* b */: 1\n}');
+  });
+
   it('reads words such as "get", "in" and "do" by where they are', () => {
     check('x = { get a() {}, get: 1, get() {}, in() {} }', 'x = {\n    get a() {},\n    get: 1,\n    get() {},\n    in() {}\n}');
     check('get(a)', 'get(a)');
@@ -306,6 +310,7 @@ describe('layout engine', function() {
     check('a, function() {}', 'a,\n    function() {}');
     check('a, b, function() {}', 'a, b\n    , function() {}', { comma_first: true });
     check('!function() {\na}()', '! function() {\n    a\n}()');
+    check('!function() { a }\n.call(this);', '! function() {\n    a\n}\n.call(this);');
   });
 
   it('keeps blank lines in empty braces if they may be kept', () => {
@@ -588,6 +593,11 @@ describe('layout engine', function() {
     check('if (a)', 'if (a)');
     check('do', 'do');
     check('{b', '{\n    b', { brace_style: 'collapse,preserve-inline' });
+    check('x = {`a', 'x = {\n    `a');
+  });
+
+  it('accepts statements in a switch before the first case', () => {
+    check('switch (a) { b; case 1: c; }', 'switch (a) {\n    b;\n    case 1:\n        c;\n}');
   });
 
   it('accepts a label with no statement after it', () => {

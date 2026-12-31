@@ -32,7 +32,7 @@ js-beautify's token handlers mix these together:
 | Constraints| "no newline after `return`"                | language adapter |
 | Style      | "wrap after `{`, indent 2"                | user settings   |
 
-js-beautify's own JavaScript parser does not keep to this yet. It still reads eight
+js-beautify's own JavaScript parser does not keep to this yet. It still reads nine
 options, such as `brace_style`, so a tree made for one set of options may not suit
 another.
 
