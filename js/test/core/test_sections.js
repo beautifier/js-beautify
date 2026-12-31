@@ -42,11 +42,12 @@ describe('layout sections', function() {
     assert.strictEqual(show(group_sections(nodes.slice(1), children => ({ children }))), 'x /a');
   });
 
-  // Each word is a tag with these steps: `(` opens, `)` closes, `|` is a middle, `:` an else.
+  // Each word is a tag with these steps: `(` opens, `)` closes, `|` is a middle, `:` an else,
+  // `_` a gap.
   describe('of tags without names', () => {
-    const steps = { '(': 'open', ')': 'close', '|': 'middle', ':': 'else' };
+    const steps = { '(': 'open', ')': 'close', '|': 'middle', ':': 'else', '_': 'gap' };
     const read_steps = source => source.split(' ').map(text => {
-      return { text, tag: /\w/.test(text) ? undefined : { steps: [...text].map(step => steps[step]) } };
+      return { text, tag: /[a-z]/.test(text) ? undefined : { steps: [...text].map(step => steps[step]) } };
     });
     const pair = nodes => {
       const pairer = new StepPairer();
@@ -74,6 +75,11 @@ describe('layout sections', function() {
       assert.strictEqual(group_steps('(( x ) y )'), '[open:(( x separator:) y close:)]');
       assert.strictEqual(group_steps('(( x ): y )'), '[open:(( x separator:): y close:)]');
       assert.strictEqual(group_steps('( x :( y )) z'), '[open:( x separator::( y close:))] z');
+    });
+
+    it('can have something between two branches', () => {
+      assert.strictEqual(group_steps('( x _ a b | y : z )'), '[open:( x separator:_ separator:a separator:b separator:| y separator:: z close:)]');
+      assert.strictEqual(group_steps('( ( x _ a : y ) _ b : z )'), '[open:( [open:( x separator:_ separator:a separator:: y close:)] separator:_ separator:b separator:: z close:)]');
     });
 
     it('share a tag that closes several, which goes with the outermost', () => {

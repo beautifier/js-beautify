@@ -38,9 +38,10 @@ function close_section(open, closer) {
 
 // The same for the tags of a language whose closing tags have no names, such as PHP. Its tags
 // have `steps` instead of a kind: any number of 'close', 'middle' and 'else', and then of
-// 'open'. Sets their kind, by one rule: a tag goes with the outermost section it does
-// something for, and what one tag opens is one section. So `endwhile; else:` is a middle tag
-// of the `if` around the loop. The section of the loop ends there too, without a tag of its own.
+// 'open'. Or only a 'gap': it ends a branch, and the next tag of the section starts another.
+// Sets their kind, by one rule: a tag goes with the outermost section it does something for,
+// and what one tag opens is one section. So `endwhile; else:` is a middle tag of the `if`
+// around the loop. The section of the loop ends there too, without a tag of its own.
 class StepPairer {
   constructor() {
     this.open = []; // { tag, middles, count }, where count is how many things have to close
@@ -80,6 +81,7 @@ function take_steps(open, tag) {
       section.count = Math.max(section.count - 1, 0);
     }
     tag.is_else = step === 'else';
+    tag.starts_gap = step === 'gap';
   }
   return section;
 }
@@ -135,18 +137,24 @@ class Grouper {
   section(start, last) {
     const opener = this.children[start];
     const content = this.group(start + 1, last + 1);
-    content.forEach(node => set_role(node, opener.tag));
+    set_roles(content, opener.tag);
     opener.role = 'open';
     return this.make_section([opener, ...content]);
   }
 }
 
-function set_role(node, opener) {
-  if (node.tag && node.tag === own_closer(opener)) {
-    node.role = 'close';
-  } else if (node.tag && is_tag_of(opener, node.tag)) {
-    node.role = 'separator';
-    node.kind = 'section.middle';
+// What is between two branches is like a middle tag.
+function set_roles(content, opener) {
+  let in_gap = false;
+  for (const node of content) {
+    const is_tag = !!node.tag && is_tag_of(opener, node.tag);
+    if (is_tag && node.tag === own_closer(opener)) {
+      node.role = 'close';
+    } else if (is_tag || in_gap) {
+      node.role = 'separator';
+      node.kind = 'section.middle';
+    }
+    in_gap = is_tag ? node.tag.starts_gap : in_gap;
   }
 }
 
