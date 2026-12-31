@@ -76,7 +76,7 @@ function Options(options) {
   this.e4x = this._get_boolean('e4x');
   this.comma_first = this._get_boolean('comma_first');
   this.operator_position = this._get_selection('operator_position', validPositionValues);
-
+  this.remove_comments = this._get_boolean('remove_comments');
   // For testing of beautify preserve:start directive
   this.test_output_raw = this._get_boolean('test_output_raw');
 

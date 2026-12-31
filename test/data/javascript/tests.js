@@ -3637,6 +3637,21 @@ exports.test_data = {
         { input: '{{}/z/}', output: '{\n    {}\n    /z/\n}' }
       ]
     }, {
+      name: "Remove comments",
+      description: "Remove line and block comments when remove_comments is true",
+      options: [
+        { name: "remove_comments", value: "true" }
+      ],
+      tests: [
+        { input: 'x = 1; // comment\ny = 2;', output: 'x = 1;\ny = 2;' },
+        { input: 'x = 1 // comment\ny = 2', output: 'x = 1\ny = 2' },
+        { input: '// standalone\nx = 1;', output: 'x = 1;' },
+        { input: '/* block\ncomment */\nx = 1;', output: 'x = 1;' },
+        { input: 'a + /* inline */ b;', output: 'a + b;' },
+        { unchanged: 'x = /\\\\//.test(s);\ny();' },
+        { unchanged: 'const s = `a // b\n\nc`;' }
+      ]
+    }, {
       name: "Space before conditional",
       description: "",
       matrix: [{

@@ -1702,7 +1702,8 @@ class Beautifier:
 
             self.print_newline(preserve_statement_flags=True)
             return
-
+        if self._options.remove_comments:
+            return
         # inline block
         if (
             not self.acorn.newline.search(current_token.text)
@@ -1755,6 +1756,8 @@ class Beautifier:
             self._flags.alignment = 0
 
     def handle_comment(self, current_token, preserve_statement_flags):
+        if self._options.remove_comments and not self._output.raw:
+            return
         if current_token.newlines:
             self.print_newline(preserve_statement_flags=preserve_statement_flags)
 
