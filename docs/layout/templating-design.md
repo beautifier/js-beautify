@@ -1,8 +1,11 @@
 # Templating tags in the layout engine
 
-A design, tested with throwaway prototypes. The parts for [JavaScript](#javascript-as-built)
-and for [the CSS trial](#css-as-built) are built, for Handlebars, Django, ERB and PHP. The
-rest of [the plan](#plan) is not: HTML, Smarty and Angular.
+A design, tested with throwaway prototypes. [The plan](#plan) is built, for
+Handlebars, Django, ERB and PHP. The HTML trial has sections that nest, sections that cross
+elements, and a setting for [optional wrappers](#optional-wrappers). It also has
+[Smarty](#smarty-as-built), also in scripts and styles, and [Angular](#angular-as-built).
+JavaScript has [sections and kept source](#javascript-as-built), and so does
+[the CSS trial](#css-as-built).
 [The layout notes](../../js/src/layout/README.md) explain boundary, wrap point, wrap and block.
 
 ## Recommendation
@@ -94,6 +97,250 @@ files with sections has such a tag. Closing tags have no names, so partners go b
 
 The ERB rules also cover the braces of `if`, loops and callbacks in EJS, but not its `switch`.
 
+### Smarty, as built
+
+Only the HTML trial has Smarty, in the content of a page and in its
+[scripts and styles](#smarty-in-scripts-and-styles-as-built). `js/src/core/smarty_tags.js`
+finds the tags of a whole page before the tokenizer starts, since a `{literal}` can start in
+one element and end in another.
+
+- A `{` starts a tag if one of these follows it, with no space between: a name, a `/` and a
+  name, a `*`, or the start of a value such as `$a`. `{a:1}` and `{"a": 1}` are code.
+- The tag ends at its own `}`. Strings, and tags inside the tag, can hold other braces:
+  `{if $a == "}"}`, `{link a={$b}}`.
+- Tags pair by name. So a block of a plugin needs no list: `{t}` indents its content if there
+  is a `{/t}`.
+- In `{literal}`, other Smarty tags are text. ERB and PHP tags still count.
+- `{literal}` and `{strip}` leave their content level with them. Pages often have one around
+  everything.
+- `{php}...{/php}` stays as it is. So does a comment.
+- In attributes, a tag stays part of the text.
+
+```html
+{strip}
+<ul>
+{foreach $items as $item}
+<li>{$item.name|escape:"html"}</li>
+{foreachelse}
+<li>none</li>
+{/foreach}
+</ul>
+{/strip}
+{literal}
+<script>if(a){b({c:1});}</script>
+{/literal}
+```
+
+```html
+{strip}
+<ul>
+    {foreach $items as $item}
+        <li>{$item.name|escape:"html"}</li>
+    {foreachelse}
+        <li>none</li>
+    {/foreach}
+</ul>
+{/strip}
+{literal}
+<script>
+    if (a) {
+        b({
+            c: 1
+        });
+    }
+</script>
+{/literal}
+```
+
+**Other delimiters are not supported**, such as `<{if}>`, `[{if}]` and `{{if}}`. `<{/if}>` is
+text, and not an element: it came out as `<{ /if}>` before. A script with such tags is still
+formatted as code, which can add a space inside them.
+
+### Smarty in scripts and styles, as built
+
+A script or style has Smarty if its page does. `js: { templating: [...] }` and `css: { templating:
+[...] }` replace that, as for the [other languages](#scripts-in-a-page-as-built). If they leave
+Smarty out in a page that has it, a script or style with Smarty tags keeps its source, since
+formatting those as code would damage them. A `.js` or `.css` file does not get Smarty: `{x}`
+looks like code, and 2,290 of 5,537 `.js` files from npm hold something like a Smarty tag.
+
+```html
+{if $user}<p>{$user.name}</p>{/if}
+<script>
+var user={$user|json_encode},labels={ldelim}add:"{l s="Add" js=1}"{rdelim};
+{foreach $tabs as $tab}
+show("tab_{$tab.id}",{$tab.width});
+{/foreach}
+{literal}
+$(function(){load({a:1});});
+{/literal}
+</script>
+```
+
+```html
+{if $user}
+    <p>{$user.name}</p>
+{/if}
+<script>
+    var user = {$user|json_encode},
+        labels = {ldelim}
+            add: "{l s="Add" js=1}"
+        {rdelim};
+    {foreach $tabs as $tab}
+        show("tab_{$tab.id}", {$tab.width});
+    {/foreach}
+    {literal}
+    $(function() {
+        load({
+            a: 1
+        });
+    });
+    {/literal}
+</script>
+```
+
+```html
+{if $wide}<p>wide</p>{/if}
+<style>
+.menu{color:{$color};
+{if $wide}
+width:{$width}px;
+{/if}
+}
+{literal}
+.icon{background:url("{/literal}{$path}{literal}")}
+{/literal}
+</style>
+```
+
+```html
+{if $wide}
+    <p>wide</p>
+{/if}
+<style>
+    .menu {
+        color: {$color};
+        {if $wide}
+            width: {$width}px;
+        {/if}
+    }
+    {literal}
+    .icon {
+        background: url("{/literal}{$path}{literal}")
+    }
+    {/literal}
+</style>
+```
+
+- The tags come from the list for the whole page. So a `{literal}` counts wherever it starts
+  or ends, and what is code there stays code. No rule looks at quotes: a tag in the list is a
+  tag in a string too, with any quotes of its own.
+- A tag that prints is a name or part of one: `{$b}`, `a_{$b}_c`, `{func a=b}`.
+- Comments, `{assign}`, `{append}`, `{config_load}` and `{$a = 1}` print nothing. They are tags
+  on their own.
+- `{literal}` and `{strip}` are tags on their own too, and not sections. They often cross the
+  brackets of the code, and must not indent.
+- `{ldelim}` and `{rdelim}` are the braces that they print. 107 of the 412 sample scripts and
+  styles have them. A `{rdelim}` right after a `{` is a tag on its own: `{` and `{rdelim}` with
+  nothing between them would be one tag.
+- `a{b:c}` is code, and so is `a{b:c(d)}`. Smarty reports an error for both.
+- If a tag ends up in more than one token, the script keeps its source. That can happen to a tag
+  with a newline in a `//` comment, a tag with a `/` in a regular expression, and `${a}` in a
+  template string outside `{literal}`.
+
+**How it works.** `tags_in_code` in `smarty_tags.js` picks the tags of one script from the list
+of the page. The tokenizers of JavaScript and CSS take a function that creates their tag reader.
+The HTML trial passes one that creates a `TagReader` with those tags. That class is the only
+one that has such a list, and it is not in the npm package. By default they create a
+`TemplateReader`, which has none, so files come out as before.
+
+### Angular, as built
+
+Only the HTML trial has Angular. `js/src/core/angular_blocks.js` reads its tags, and a
+`StepPairer` pairs them.
+
+- `@` and a known name start a block, such as `@if`, `@for`, `@switch`, `@case` or `@defer`.
+  Then come `(...)`, if there is a condition, and a `{`. Brackets and strings in the
+  condition have to match. `{{` is the start of a value and not of a block.
+- A `}` ends the block. With no block open, it is text.
+- `} @else {` on one line is one middle tag. `@else if`, `@empty`, `@placeholder`, `@loading`
+  and `@error` work the same way. If there are lines or comments between the `}` and the
+  `@else {`, those are two middle tags. A comment there is in neither block, so it lines up
+  with them.
+- `@let a = b;`, `{{ a }}` and messages such as `{count, plural, =1 {one} other {many}}` are
+  one token each.
+- Any other `@` is text, as in an e-mail address.
+- Scripts and styles never have Angular's tags.
+
+```html
+<ul>
+@for (item of items; track item.id) {
+<li>{{ item.name }}</li>
+} @empty {
+<li>none</li>
+}
+</ul>
+@switch (mode) {
+@case ('a') {
+<p>{count, plural, =1 {one} other {many}}</p>
+}
+}
+```
+
+```html
+<ul>
+    @for (item of items; track item.id) {
+        <li>{{ item.name }}</li>
+    } @empty {
+        <li>none</li>
+    }
+</ul>
+@switch (mode) {
+    @case ('a') {
+        <p>{count, plural, =1 {one} other {many}}</p>
+    }
+}
+```
+
+### Which pages have Smarty or Angular
+
+The tags of Smarty and Angular look like text and code. So `templating: 'auto'` turns them on
+only for pages that need them. `js/src/core/page_language.js` looks at the page first:
+
+- A page is Smarty, or Angular, if it has one whole section of that language outside scripts,
+  styles and comments. One opening tag is not enough.
+- A page with `<{/x`, `[{/x` or `{{/x` has other delimiters, and is not Smarty.
+- A page with the C# of Razor around its `@if (a) {`, or with Blade's `@endif`, is not Angular.
+- A Smarty page has no Django and no Handlebars: `{{` and `{%` mean other things there. ERB and
+  PHP stay on. An Angular page has all of them.
+
+`templating: ['smarty']` and `['angular']` turn them on without that check. A list without them
+leaves them off. A list with `smarty` and also `django` or `handlebars` has no Smarty, as in
+the current beautifier. If `smarty` is on, `indent_handlebars` does nothing.
+
+The current beautifiers and their defaults do not change.
+
+### How well that works
+
+I compared the rules with Smarty's own compiler and with Angular's, on public templates from
+GitHub in December 2026. I corrected the rules with the first set, and then ran them on
+files from other projects:
+
+| | First set | Other projects |
+|--|-----------|----------------|
+| Smarty: misread tags | 1 of 37,746 | 0 of 18,532 |
+| Smarty: sections that are right | 7,952 of 7,952 | 3,655 of 3,655 |
+| Angular: misread tags | 0 of 14,814 | 2 of 8,194 |
+| Angular: sections that are right | 6,065 of 6,065 | 3,267 of 3,268 |
+
+Files that do not compile are left out, and so are those with other delimiters.
+
+The check for `auto` finds 830 of the 847 Smarty files with sections, and 1,142 of the 1,144
+Angular files with blocks. The files that it misses have their sections only in scripts,
+styles or comments, or have other delimiters. Of 8,256 pages in Handlebars, Django, ERB and PHP, it takes
+one for Smarty, which has a `{/if}` of Smarty in it. It takes none of 318 Razor pages. It adds
+less than 1% to the time for a page.
+
 ## The tree
 
 **A section that nests** is one flat block. The middle tag is a separator, so the existing
@@ -118,8 +365,8 @@ CSS declarations. A section has the settings of the block it is in, plus those f
 
 A *frame* is an element that has a section for an edge. Edges and bodies take turns, so
 `{% if x %}</div><div>{% endif %}` is an edge between two bodies. The empty first token is
-there because a block does not indent its own first token. The JavaScript parser
-already uses empty tokens.
+there because a block does not indent its own first token. The JavaScript and HTML parsers
+already use empty tokens.
 
 How the HTML parser finds frames:
 
@@ -129,8 +376,16 @@ How the HTML parser finds frames:
    branches that each open a `<div>` open *one* element. A missing `else` does nothing.
 4. An element whose closing tag may be left out, such as `<li>`, ends with its branch.
 
-Two edges fit if they have the same names in the same order, so `<a>` or `<span>` can
-start an element that `</a>` or `</span>` ends.
+The HTML trial builds these frames. It is stricter in step 3, and does not need step 4:
+
+- Two edges fit if they have the same names in the same order, so `<a>` or `<span>` can
+  start an element that `</a>` or `</span>` ends. If every branch has the same tag, the
+  section fits a plain tag too.
+- If branches have the same number of tags, each of those is an element with an end of its
+  own. If not, as in H15, they count as one.
+- A section that starts what it ends, as in H4, may also do nothing.
+- Where a tag may end an element or not, the elements it may end, and those inside them, get
+  no frame.
 
 A body also ends with an empty token, which lines up the next edge with the first.
 
@@ -202,10 +457,34 @@ changes.
 Source is only kept if a section has several branches and its brackets match again before
 the end of what is around it. If not, its tags stay ordinary tokens.
 
-### Code that looks like a tag, as built
+### Scripts in a page, as built
 
-With `templating` set, JavaScript with no tags must come out as it does with templating off.
-These rules see to that:
+In the HTML trial, a script has the tags of the page's `templating`: by default those of
+Django, ERB, Handlebars and PHP, or those of a
+[Smarty page](#smarty-in-scripts-and-styles-as-built). `js: { templating: [...] }` replaces them
+for scripts. The current beautifier and JavaScript files keep their defaults.
+[Styles](#styles-in-a-page-as-built) work the same way.
+
+```html
+<script>
+var user=<?= json_encode($user) ?>;
+<?php if ($user["admin"]): ?>
+show("<?= $user["name"] ?>",['{{','}}']);
+<?php endif; ?>
+</script>
+```
+
+```html
+<script>
+    var user = <?= json_encode($user) ?>;
+    <?php if ($user["admin"]): ?>
+        show("<?= $user["name"] ?>", ['{{', '}}']);
+    <?php endif; ?>
+</script>
+```
+
+So a script with no tags must come out as it does with templating off. These rules see to
+that. They hold for JavaScript files with `templating` set too:
 
 - A tag has an end. Without one, it is code or text.
 - **The quote of a string ends the string, even after the start of a tag, unless a string of
@@ -265,12 +544,50 @@ width:<%= width %>px;
 }
 ```
 
-CSS with no tags comes out as it does with templating off. These rules see to that:
+### Styles in a page, as built
+
+In the HTML trial, `js/src/css/layout_beautifier.js` lays out a `<style>`, in the tree of the
+page. A style has the tags of the page's `templating`, and `css: { templating: [...] }`
+replaces them. It has the options of the current CSS beautifier, which stays as it is. The
+indent character and the number of blank lines are the page's, as for a script.
+Three kinds of style keep their source: one with a `type` that is not CSS, one that starts with
+`<!--` or `<![CDATA[`, and one that starts with a Handlebars tag. Scripts do the same.
+
+```html
+<style>
+.menu{color:<?= $color ?>;
+<?php if ($wide): ?>
+width:<?= $width ?>px;
+<?php endif; ?>
+}
+.tag::before{content:"{{"}.tag::after{content:"}}"}
+</style>
+```
+
+```html
+<style>
+    .menu {
+        color: <?= $color ?>;
+        <?php if ($wide): ?>
+            width: <?= $width ?>px;
+        <?php endif; ?>
+    }
+
+    .tag::before {
+        content: "{{"
+    }
+
+    .tag::after {
+        content: "}}"
+    }
+</style>
+```
+
+A style with no tags comes out as it does with templating off. These rules see to that:
 
 - A tag has an end. Without one, it is CSS or text. No other `{{` or `{#` starts
   before that end.
-- The quote of a string ends the string, by the rules for
-  [JavaScript](#code-that-looks-like-a-tag-as-built).
+- The quote of a string ends the string, by the rules for [scripts](#scripts-in-a-page-as-built).
   `js/src/core/tag_patterns.js` holds them for both languages. In CSS, a comma is the only
   operator that can follow a string.
 - `{{a:b}}` has a declaration in it, and is not a tag. `{{ G::h() }}` and `{{ a|b:"c" }}` are tags.
@@ -494,20 +811,64 @@ ERB and PHP in JavaScript and CSS, as built, were checked too:
 - 20,000 random Django and Handlebars scripts and 2,064 CSS cases gave the same output as
   before ERB and PHP.
 
-Code that looks like a tag, as built, was checked with default options:
+The HTML trial was checked with 4,211 ERB and PHP templates, with no width limit and at width
+60. All kept their text. Five changed again when formatted twice, for reasons that have nothing
+to do with sections; six did before ERB and PHP had sections. 40,000 random pages came out the
+same with ERB tags, `if:` and `{` as with Handlebars tags. Of 40,000 more with tags that do
+several things, many without a partner, none lost text or changed again.
+
+Tags in the scripts of a page, as built, were checked with default options:
 
 - 633 JavaScript files that hold the start of a tag came out the same with all four languages
   on as with none, in three sets of options. 100 of them did not before the rules above.
 - Of 55,280 random valid scripts with such text in strings, comments, regular expressions and
   template strings, 520 came out with other spaces, all in odd code such as `'{{#if ' / b`.
+- 6,980 public templates kept their text. 274 changed, all with a tag in a script. Seven were
+  not stable, against 11 before.
+
+Styles in a page, as built, were checked too:
+
 - 3,683 CSS, Less and Sass files of public packages, and the 14 in this repository, came out
   the same with all four languages on as with none.
-
-Nested sections and closing tags without a partner take quadratic time. 5,000 nested sections
-in JavaScript take about a second.
+- 50,000 random stylesheets kept their text. Four of 10,000 differed once rendered, all with
+  a `{#` that has two meanings. One of 40,000 broken ones was not stable.
+- 6,980 public templates kept their text, with no width limit and at width 60. 496 changed:
+  483 only in a style, and 13 because a comment at the end of a script now keeps its line.
+  Seven were not stable, the same as before.
+- Of 518 styles with no tags in those templates, 497 came out as from the current beautifier.
 
 The prototypes use a small HTML reader of their own, the real JavaScript tokenizer and
-parser with a few changes, and an early CSS adapter with placeholders.
+parser with a few changes, and the trial CSS adapter with placeholders.
+
+Smarty and Angular in the HTML trial, as built, were checked with default options:
+
+- 1,661 `.tpl` files and 3,018 Angular templates kept their text, with no width limit and at
+  width 60. Of the 955 pages taken for Smarty, one was not stable, by a comment in its script. 61
+  were not before. All 1,143 taken for Angular were stable.
+- Those 955 pages kept each Smarty tag as it was. Before, 227 of them did not.
+- 6,980 public templates in other languages came out the same, except for the one with Smarty.
+- 40,000 random pages with sections came out the same in Smarty and in Angular as in
+  Handlebars. 40,000 more for each, with tags that do not match, kept their text and were stable.
+- 40,000 random pages with tags of both Smarty and Angular kept their text, and 50 were not
+  stable. There, a word after Angular's `{` can turn into a Smarty tag when a newline follows it.
+
+Smarty in scripts and styles was checked with the same pages:
+
+- All kept their text and each Smarty tag as it was, with no width limit and at width 60. No
+  page became unstable. No page in another language changed.
+- Of the 412 scripts and styles with Smarty tags, 387 changed. Nine more already had the right
+  format. Of the 16 others, 13 start with `<!`, as below, two are in an HTML comment, and one
+  has a tag in two pieces.
+- 12,000 random scripts and 11,603 random styles came out the same as with Django tags. Another
+  4,000 and 3,879 at width 40 kept their text and were stable. 518 styles are left out, where
+  `{a { }}` counts as a tag.
+- 20,000 broken ones kept their text. 1,987 of the 10,000 scripts were not stable, against 1,985
+  with Django tags. All styles were.
+- 20,000 with `{literal}`, `{strip}`, `{ldelim}` and `{rdelim}` kept their text and tags. Six
+  scripts were not stable.
+- Nested sections and closing tags without a partner take quadratic time in scripts and styles,
+  in every language. In JavaScript, 5,000 nested sections take about a second. Styles run out
+  of stack before that.
 
 ## Indents
 
@@ -529,7 +890,8 @@ content indents, in every language, and the last section lines up with the first
 {% if url %}</a>{% endif %}
 ```
 
-A setting can leave out the indent. The two sections stay on one line, or on three, as in the source.
+`indent_optional_wrappers: false` leaves out the indent. Only the HTML trial has that
+option. The two sections stay on one line, or on three, as in the source.
 
 **Why indent?** The current beautifier does for Django, ERB and PHP, and not for
 Handlebars. What people write does not decide it. In a sample of public templates on
@@ -554,7 +916,7 @@ frames, on a side where a branch has text between the tag and the edge of the se
 
 ## Wraps and spaces
 
-The adapter marks these on tokens.
+The adapter marks these on tokens, as it does now for inline elements.
 
 | Place | Rule |
 |-------|------|
@@ -570,9 +932,9 @@ The adapter marks these on tokens.
 
 A tag does not pass on what is beside it: in `a{% if b %}<p>` the first boundary may not
 wrap. Whitespace also counts in `{% blocktranslate %}`, where it is part of the
-translation's key. So that content stays as it is. The prototype changed it.
+translation's key. Step 1 keeps that content as it is. The prototype did not.
 
-PHP drops a newline straight after `?>`. The design treats it as whitespace, like the
+PHP drops a newline straight after `?>`. The HTML trial treats it as whitespace, like the
 current beautifier, so an indent after it can add a space to inline text.
 
 ## What changes where
@@ -580,19 +942,20 @@ current beautifier, so an indent after it can add a space to inline text.
 **The engine: nothing.** `indentWrapped: 'never'`, `separators`, `wrappedBubbles`,
 `forbid` and empty tokens were enough.
 
-**Two helpers beside `nodes.js`.** `js/src/layout/section_tokens.js` finds sections in a flat list
-of tokens, and where kept source ends, for JavaScript and CSS. `js/src/layout/sections.js` knows
+**Three helpers beside `nodes.js`.** `js/src/layout/section_tokens.js` finds sections in a flat list
+of tokens, and where kept source ends, for JavaScript and CSS. `js/src/layout/frames.js` finds the frames in a list of
+tags, for any language with elements. `js/src/layout/sections.js` knows
 `open`, `middle` and `close`, and no language: `pair_tags(tags)` finds partners by name,
 a `StepPairer` finds them by count as each tag goes to `add(tag)`, and
-`group_sections(children, make_section)` folds siblings into blocks, which HTML needs. Finding
-frames needs a third helper.
+`group_sections(children, make_section)` folds siblings into blocks.
 
 **One tag reader, `js/src/core/template_reader.js`.** It finds where a tag ends, and
 `template_tags.js` beside it says what kind of tag that is. For ERB and PHP,
 `code_tags.js` does both. `tag_patterns.js` tells tags from strings and code that look like
-them, for JavaScript and CSS. The tokenizer of each language asks it first, except inside
-strings. JavaScript and CSS each have a `layout_tokenizer.js` for that, which leaves the
-tokenizer of the current beautifier as it is.
+them, for JavaScript and CSS. `js/src/html/layout_tag_reader.js` adds Smarty and Angular, for
+the HTML trial alone: the npm package has JavaScript's part of this, and not those. The tokenizers of HTML,
+JavaScript and CSS ask it first, except inside strings. Each language has a
+`layout_tokenizer.js`, which leaves the tokenizer of the current beautifier as it is.
 
 **Tokenizers** return a tag as a token, and stop a word at a section tag. Today
 `{% if a %}x` is one word in HTML, and `{{#if a}}b` one name in JavaScript.
@@ -608,7 +971,7 @@ neither operand nor operator. The check for kept source has to read ahead, as
 | Approach | Result |
 |----------|--------|
 | **Tags are only text** (today) | Simplest and safe. Cannot indent, and H2 is wrong. Still right for values and strings. |
-| **Placeholders**: swap tags for names, parse, swap back | Worked for CSS, which has no other way in yet. Each position needs a name that is valid there, such as `@T1;` or `T1`. It says nothing about crossing: Prettier's Jinja plugin works like this and fails on H2, H3's Django form and H4. |
+| **Placeholders**: swap tags for names, parse, swap back | Worked for CSS, before its trial could read tags. Each position needs a name that is valid there, such as `@T1;` or `T1`. It says nothing about crossing: Prettier's Jinja plugin works like this and fails on H2, H3's Django form and H4. |
 | **Attach tags to a boundary, like comments** | The host parser never sees them, which is good. But no block can form, so there is no indent. In the engine, `item{{#if many}}s{{/if}}.` became `item {{#if many}} s {{/if}} .` |
 | **A second structure**: each token also counts the sections around it, and lines add that to their indent | I tried it with one changed line in a copy of the engine. Nested tags came out the same. Crossing ones did not line up, as below. It also breaks the rule that only blocks indent. |
 | **Fork the parse for each branch** | Exact, but slow and complex, and the results have to be printed as one. Not tested. |
@@ -655,14 +1018,16 @@ style, since the CSS beautifier has no support for tags at all.
 
 ## Plan
 
-1. **Sections that nest, in HTML.** Useful alone: 630 of the 646 real templates need nothing more.
-2. **Frames in HTML,** with random tests for lost text and changed whitespace.
+1. **Sections that nest, in the HTML trial.** Built. The tag reader for Handlebars and Django,
+   and the helper. Crossing sections stay as they were. Useful alone: 630 of the 646 real
+   templates need nothing more.
+2. **Frames in HTML,** with random tests for lost text and changed whitespace. Built.
 3. **JavaScript:** statements, properties and items, and kept source. Built.
 4. **CSS, in the trial:** tags in the tokenizer, not placeholders. Built.
-5. **ERB and PHP, in HTML.**
+5. **ERB and PHP, in the HTML trial.** Built.
 6. **ERB and PHP, in JavaScript and CSS.** Built.
-7. **Smarty and Angular, in HTML.**
-8. **Smarty, in the scripts and styles of a page.**
+7. **Smarty and Angular, in the HTML trial.** Built.
+8. **Smarty, in the scripts and styles of a page.** Built.
 
 ## Decisions
 
@@ -670,16 +1035,16 @@ Made:
 
 | Question | Decision |
 |----------|----------|
-| Indent sections by default? | Yes, for each language where that is reliable. Handlebars and Django pair their tags by name, and are. ERB and PHP are too, by the numbers above. Built for JavaScript and the CSS trial. |
-| After an optional wrapper, does the content indent (H3)? | Yes, in every language, with a setting to turn it off. |
-| What does the first step cover? | Only sections that nest, in HTML. |
+| Indent sections by default? | Yes, for each language where that is reliable. Handlebars and Django pair their tags by name, and are. ERB and PHP are too, by the numbers above. Built. |
+| After an optional wrapper, does the content indent (H3)? | Yes, in every language, with a setting to turn it off. Built. |
+| What does the first step cover? | Only sections that nest, in the HTML trial. |
 | Keep the source when JavaScript branches have unmatched brackets? | Yes. Otherwise the rest of the file goes wrong. Built. |
-| Are tags on in the scripts of a page by default? | Yes, with the page's `templating`, unless the `js` options have their own. |
-| Are tags on in the styles of a page by default? | Yes, in the same way, unless the `css` options have their own. |
-| Are Smarty and Angular on by default? | Only in a page with one whole section of that language. If `templating` names them, always. No new options. |
-| Which languages does a Smarty page have? | Smarty, ERB and PHP. Not Django or Handlebars. |
-| Do `{literal}` and `{strip}` indent their content? | No. |
-| Is Smarty on in scripts and styles? | Only in a page that is Smarty, or whose `templating` names it, unless the `js` or `css` options have their own. Never by default in JavaScript and CSS files. |
+| Are tags on in the scripts of a page by default? | Yes, with the page's `templating`, unless the `js` options have their own. Built in the HTML trial. |
+| Are tags on in the styles of a page by default? | Yes, in the same way, unless the `css` options have their own. Built in the HTML trial. |
+| Are Smarty and Angular on by default? | Only in a page with one whole section of that language. If `templating` names them, always. No new options. Built in the HTML trial. |
+| Which languages does a Smarty page have? | Smarty, ERB and PHP. Not Django or Handlebars. Built. |
+| Do `{literal}` and `{strip}` indent their content? | No. Built. |
+| Is Smarty on in scripts and styles? | Only in a page that is Smarty, or whose `templating` names it, unless the `js` or `css` options have their own. Never by default in JavaScript and CSS files. Built. |
 | Smarty with other delimiters? | Not supported. It should not be damaged. |
 | Angular in scripts and styles? | Never. |
 
@@ -689,8 +1054,8 @@ Open:
 |----------|----------|
 | Is H4 good enough, with the loop at the row's indent? | Yes. Anything better needs special cases. |
 | Give JavaScript and CSS frames too? | No. |
-| Does the helper go in the layout folder? | Yes, and it is there. It knows no language, and other adapters need it. |
-| Keep the content of `blocktranslate` as it is? | Yes, along with `verbatim`, `raw` and `comment`. The tag reader does. |
+| Does the helper go in the layout folder? | Yes, and step 1 put it there. It knows no language, and other adapters need it. |
+| Keep the content of `blocktranslate` as it is? | Yes, along with `verbatim`, `raw` and `comment`. Step 1 does. |
 
 ## Not tested
 

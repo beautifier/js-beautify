@@ -157,8 +157,7 @@ total = add(first,
 ```
 
 A closing token lines up with the start of the line that the block opens on, as in the
-other modes. For HTML, `wrap_attributes: force-aligned` lines up the attributes of a tag like
-this.
+other modes. In HTML, `wrap_attributes: force-aligned` uses this for the attributes of a tag.
 
 ## Operators inside brackets
 
