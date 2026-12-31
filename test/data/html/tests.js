@@ -3782,6 +3782,54 @@ exports.test_data = {
       ]
     }]
   }, {
+    name: "content_unformatted elements that start with a handlebars expression",
+    description: "The content is kept as it is, like when it starts with text",
+    template: "^^^ $$$",
+    options: [],
+    tests: [{
+      unchanged: [
+        '<div>',
+        '    <pre>{{name}}  is   here',
+        '{{address}}',
+        '  {{city}}',
+        '</pre>',
+        '</div>'
+      ]
+    }, {
+      unchanged: [
+        '<div>',
+        '    <pre>',
+        '',
+        '  {{#each lines}}',
+        '{{this}}',
+        '{{/each}}',
+        '</pre>',
+        '</div>'
+      ]
+    }, {
+      unchanged: [
+        '<textarea>{{name}}',
+        '  {{address}}</textarea>'
+      ]
+    }]
+  }, {
+    name: "content_unformatted elements that start with angular control flow",
+    description: "The content is kept as it is, like when it starts with text",
+    template: "^^^ $$$",
+    options: [
+      { name: "templating", value: "'angular'" }
+    ],
+    tests: [{
+      unchanged: [
+        '<div>',
+        '    <pre>@if (name) {',
+        '  {{name}}   is here',
+        '}',
+        '</pre>',
+        '</div>'
+      ]
+    }]
+  }, {
     name: "indent_empty_lines true",
     description: "",
     options: [
