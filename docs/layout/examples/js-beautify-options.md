@@ -5,6 +5,29 @@ option is experimental. These examples use the whole JavaScript formatter: its
 tokenizer, its parser and this engine.
 [layout_beautifier.js](../../../js/src/javascript/layout_beautifier.js) has the settings.
 
+## Columns
+
+```js source
+server = {host: 'localhost', port: 8080, retries: 3};
+```
+
+`align_columns` is off by default. It does nothing without `layout_engine`.
+
+```json options
+{
+  "layout_engine": true,
+  "align_columns": "values"
+}
+```
+
+```js output
+server = {
+    host:    'localhost',
+    port:    8080,
+    retries: 3
+};
+```
+
 ## Width and method chains
 
 ```js source
