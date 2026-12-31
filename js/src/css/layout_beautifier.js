@@ -1,7 +1,7 @@
 /*jshint esversion: 11, node: true */
 
 // A trial: tokenize, parse to a tree, then let layout/index.ts decide where lines wrap. Only
-// tests use it. See index.js for the current beautifier.
+// the HTML trial and tests use it. See index.js for the current beautifier.
 
 'use strict';
 

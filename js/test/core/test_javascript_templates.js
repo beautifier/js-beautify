@@ -472,7 +472,7 @@ describe('templating tags in JavaScript', function() {
     });
   });
 
-  it('of Smarty are only names', () => {
+  it('of Smarty are only names, except in the scripts of a page', () => {
     check('{if $a}\nb( {$c},"{$d["e"]}");{/if}', '{if $a}\nb({$c}, "{$d["e"]}");\n{/if}', { templating: ['smarty'] });
   });
 

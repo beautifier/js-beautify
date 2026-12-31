@@ -305,3 +305,4 @@ function beautify(source_text, raw_options) {
 module.exports.beautify = beautify;
 module.exports.parse_source = parse_source;
 module.exports.create_settings = create_settings;
+module.exports.check_supported = check_supported;
