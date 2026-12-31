@@ -79,4 +79,51 @@ describe('JavaScript Tokenizer', function() {
     assert.strictEqual(tokens[0].closed, null);
     assert.strictEqual(tokens[2].closed, null);
   });
+
+  // Such as whether a "}" ends an object. Python has no such parser, so no tests for this.
+  describe('for a parser that knows more about the last token', function() {
+    function read_all(tokenizer) {
+      var texts = [];
+      for (var token = tokenizer.read_token(); token; token = tokenizer.read_token()) {
+        texts.push(token.text);
+      }
+      return texts;
+    }
+
+    function read_to(tokenizer, text) {
+      var token = tokenizer.read_token();
+      while (token.text !== text) {
+        token = tokenizer.read_token();
+      }
+      return token;
+    }
+
+    it('should read a "/" after an operand as an operator', function() {
+      var tokenizer = new Tokenizer('{} /b/ c', new Options());
+      tokenizer.start();
+      read_to(tokenizer, '}');
+      assert.deepStrictEqual(read_all(tokenizer), ['/b/', 'c', '']);
+
+      tokenizer.start();
+      read_to(tokenizer, '}').ends_operand = true;
+      assert.deepStrictEqual(read_all(tokenizer), ['/', 'b', '/', 'c', '']);
+    });
+
+    it('should read the tokens after an earlier one again', function() {
+      // The first time, the regular expression hides the end of the template string.
+      var tokenizer = new Tokenizer('<!-- a\n(`${[{} /b]}d`/e)\n--> f', new Options());
+      tokenizer.start();
+      var brace = read_to(tokenizer, '}');
+      var place = tokenizer.get_place();
+      assert.deepStrictEqual(read_all(tokenizer), ['/b]}d`/e', ')', 'f', '']);
+
+      brace.ends_operand = true;
+      tokenizer.go_back(brace, place);
+      var slash = tokenizer.read_token();
+      assert.strictEqual(slash.previous, brace);
+      assert.strictEqual(brace.next, slash);
+      assert.strictEqual(slash.parent.text, '[');
+      assert.deepStrictEqual([slash.text].concat(read_all(tokenizer)), ['/', 'b', ']', '}', 'd', '`', '/', 'e', ')', 'f', '']);
+    });
+  });
 });
