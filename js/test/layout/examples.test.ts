@@ -7,6 +7,7 @@
 // The README there describes the blocks that an example is made of.
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { layout } from '../../src/layout/index.ts';
 import type { Node, Settings } from '../../src/layout/index.ts';
@@ -15,6 +16,7 @@ import { parse } from './parse.ts';
 type Json = Record<string, any>;
 
 const folder = new URL('../../../docs/layout/examples/', import.meta.url);
+const beautify = createRequire(import.meta.url)('../../src/index.js');
 const defaults: Settings = { width: 80, indent: 4, maxBlankLines: 1, wrapOrder: 'outermost', styles: {} };
 
 const isObject = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -35,26 +37,33 @@ function changeTree(node: Node, changes: Json): Node {
 }
 
 function withOutputs(doc: string): string {
-  let source = '';
+  let language = '', source = '';
   let base: Json = {}, change: Json = {}, tree: Json = {};
-  const format = () => {
+  let format = () => '';
+  const formatTree = () => {
     const root = changeTree(parse(source), tree);
     return layout(root as ReturnType<typeof parse>, merge(merge(defaults, base), change) as Settings).toString();
   };
-  const blocks: Record<string, (text: string) => void> = {
-    source(text) {
+  const blocks: Record<string, (text: string, language: string) => void> = {
+    source(text, name) {
       source = text.trimEnd();
+      language = name;
       base = change = tree = {};
+      format = formatTree;
     },
     base(text) { base = JSON.parse(text); },
     settings(text) { change = JSON.parse(text); },
     tree(text) { tree = JSON.parse(text); },
+    options(text) {
+      const options = JSON.parse(text);
+      format = () => beautify[language](source, options);
+    },
   };
   return doc.replace(/^```(\w+)(?: (\w+))?\n([^]*?)^```$/gm, (whole, name, role, text) => {
     if (!role) return whole;
     if (role === 'output') return `\`\`\`${name} output\n${format()}\n\`\`\``;
     assert.ok(Object.hasOwn(blocks, role), `unknown kind of block: ${role}`);
-    blocks[role](text);
+    blocks[role](text, name);
     return name === 'json' ? `\`\`\`json ${role}\n${JSON.stringify(JSON.parse(text), null, 2)}\n\`\`\`` : whole;
   });
 }

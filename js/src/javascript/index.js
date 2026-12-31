@@ -33,6 +33,12 @@ var Beautifier = require('./beautifier').Beautifier,
 
 function js_beautify(js_source_text, options) {
   var beautifier = new Beautifier(js_source_text, options);
+  // Experimental and undocumented: format from a parse tree instead. The command line has
+  // no flag for it yet, but reads it from a config file. `raw_options` has the options for
+  // JavaScript only merged in, and names with a dash changed.
+  if (beautifier._options.raw_options.layout_engine) {
+    return require('./layout_beautifier').beautify(js_source_text, options);
+  }
   return beautifier.beautify();
 }
 
