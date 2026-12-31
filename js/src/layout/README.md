@@ -275,8 +275,6 @@ Ideas for later:
 - **Reuse work between edits.** Lay out only the statements that changed, for
   format-on-save and range formatting.
 - **Reuse the tree across settings**, for a live preview of style options.
-- **Smaller blocks.** Building the tree and collecting its garbage is now the largest
-  cost, and grows on large files.
 
 Blocks remember their indent until a wrap changes one. The engine fits the lines again
 if a wrap that it chose would count as the source's own the next time, which keeps
