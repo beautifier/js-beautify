@@ -1,7 +1,7 @@
 # Columns in the layout engine
 
-A design. Step 1 of [the plan](#plan) is built for JavaScript: values in objects. I wrote
-the examples here by hand. [Others](examples/columns.md) come from the engine.
+A design. Step 1 of [the plan](#plan) is built: values in JavaScript objects and in the CSS
+trial. I wrote the examples here by hand. [Others](examples/columns.md) come from the engine.
 [The layout notes](../../js/src/layout/README.md) explain boundary, wrap and block.
 
 A column lines up part of several lines. Each of those lines is a *row*:
@@ -279,8 +279,8 @@ will not line up on screen. perltidy has an option for that. I would leave it ou
 
 ## Plan
 
-1. **Values in JavaScript objects and CSS rules,** `always` only, with the limit and the width. Built
-   for JavaScript. js-beautify does not use the engine for CSS.
+1. **Values in JavaScript objects and CSS rules,** `always` only, with the limit and the width. Built.
+   CSS is only in the trial, since js-beautify does not use the engine for CSS.
 
 The rest is **not planned**. js-beautify has none of it today, and few people have asked. These
 stay here as ideas:

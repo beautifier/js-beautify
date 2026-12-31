@@ -7,8 +7,8 @@ language supplies a tree of blocks and tokens; the user supplies settings.
 
 It is experimental. JavaScript uses it with the undocumented `layout_engine`
 option, from the API, a config file or the options for a page with scripts. The command
-line has no flag for it yet. Nothing in this folder depends on a language, or on the
-rest of js-beautify.
+line has no flag for it yet. `../css/layout_beautifier.js` is a trial for CSS, which only
+tests use. Nothing in this folder depends on a language, or on the rest of js-beautify.
 
 - `index.ts` is the engine. The build compiles it to `index.js`, which git
   ignores: run `make js` after changing it.
@@ -276,9 +276,25 @@ Blocks remember their indent until a wrap changes one. The engine fits the lines
 if a wrap that it chose would count as the source's own the next time, which keeps
 repeated formatting stable. It skips that if it could not change anything.
 
-Nesting has no limit of its own in the engine or the JavaScript parser.
+Nesting has no limit of its own in the engine or the JavaScript parser. The CSS trial's
+parser runs out of stack at about 1,900 blocks, 1,300 parentheses or 2,500 templating
+sections. That is with Node 26.15. It depends on the version of Node and the size of its
+stack, and changes with the code of the parser.
 
 Tokenizing stays outside the engine.
+
+## A trial for CSS
+
+`js/src/css/layout_beautifier.js` lays out CSS, with some Less and Sass, using the
+same engine. Only its tests use it, and it is not in the npm package.
+It matches js-beautify on most of the generated CSS cases; `js/test/layout/css.test.ts`
+lists what it misses. `layout_tokenizer.js` beside it reads the tokens, `layout_tags.js`
+finds where templating tags stand, and `layout_parser.js` makes the tree. Its kinds of block
+start with `css.`, so they cannot clash with those of another language in the same tree.
+CSS needed three additions to the engine, none of them about CSS: `blankLines`, the
+`after` style, and keeping blank lines around a comment that is alone in a block.
+CSS cases do not wrap long lines, so they test newlines, blank lines, comments and
+indents, but not fitting.
 
 ## Compared with other engines
 
@@ -324,7 +340,7 @@ it with the same place in the lines above and below:
 Padding is added after all wraps are decided, so it cannot cause one. `indentMode: aligned` is
 something else: there, the first item of a block sets where its lines start.
 
-JavaScript objects use this with `align_columns: values`. The
+JavaScript objects use this with `align_columns: values`, and so does the CSS trial. The
 option does nothing without `layout_engine`. [The design](../../../docs/layout/columns-design.md)
 compares the choices. It also has ideas that are not planned: `ifAligned`, comments at the
 ends of lines, `=` and tables.
@@ -369,8 +385,8 @@ outer one, like any other comments.
 
 Their tags have to be allowed between any two tokens of the other languages, and
 inside one, as in `class="a {{b}}"`. [The design](../../../docs/layout/templating-design.md)
-makes a tag a token, and a section that nests a block. The JavaScript parser
-does that for Handlebars, Django, ERB and PHP. ERB and PHP tags are
+makes a tag a token, and a section that nests a block. The JavaScript parser and the
+CSS trial do that for Handlebars, Django, ERB and PHP. ERB and PHP tags are
 paired by count.
 
 **Needed in this engine later:** settings for each language where they are now
