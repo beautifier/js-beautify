@@ -1,0 +1,631 @@
+# Templating tags in the layout engine
+
+A design, tested with throwaway prototypes. [The part for JavaScript](#javascript-as-built) is
+built, for Handlebars, Django, ERB and PHP. The rest of [the plan](#plan) is not: HTML, CSS,
+Smarty and Angular.
+[The layout notes](../../js/src/layout/README.md) explain boundary, wrap point, wrap and block.
+
+## Recommendation
+
+**Make a templating tag a token. Make a section, such as `{% if %}...{% endif %}`, an
+ordinary block when it nests. Change nothing in the engine.**
+
+- The parser of the host language sees a tag as one item that may stand between any two
+  others. Inside a string or an attribute value, a tag stays part of the text.
+- After the host parser has built a block, a small helper looks at its children. An
+  opening tag and its closing tag in the same block, with all between them, become a block.
+- A section that crosses host blocks needs more in HTML: the *whole section* becomes the
+  start or end of the element. That is still an ordinary tree.
+- Where JavaScript is only valid once the tags are resolved, keep that part of the source.
+
+Crossing tags looked as if they needed a second structure over the same tokens. They do
+not. The prototypes ran the engine unchanged, crossing sections included.
+
+## Kinds of tag
+
+| Kind | Examples | In the tree |
+|------|----------|-------------|
+| value | `{{ x }}`, `<%= x %>`, `<?= $x ?>` | a token, or part of one: `b{{ c }}d` |
+| comment | `{# x #}`, `{{!-- x --}}` | a token |
+| kept | `{% verbatim %}...{% endverbatim %}`, `{php}...{/php}` | one token, up to its closing tag |
+| open, middle, close | `{% if %}`, `{% else %}`, `{% endif %}` | tokens that can form a section |
+| alone | `{% include %}`, `{% load %}`, `<?php f(); ?>` | a token |
+
+A comment tag is not a `Comment` in the engine's sense. Those get a space on each side,
+which would change HTML text.
+
+How an adapter tells them apart:
+
+| Language | Opens | Middle | Closes |
+|----------|-------|--------|--------|
+| Handlebars | `{{#x`, `{{^x` | `{{else`, `{{^}}` | `{{/x` |
+| Django, Jinja | any `{% x %}` that has an `{% endx %}` | a list: `else`, `elif`, `empty`, `plural` | `{% endx %}` |
+| Smarty | any `{x}` that has a `{/x}` | a list: `else`, `elseif`, `foreachelse` | `{/x}` |
+| ERB | `if`, `each do \|i\|`, `{` | `else`, `elsif`, `when`, `} else {` | `end`, `}` |
+| PHP | `if (...):`, `{` | `else:`, `case 1:`, `} else {` | `endif;`, `}` |
+| Angular | `@if (...) {` | `} @else {` | `}` |
+
+**Unknown tags need no list.** An opening tag without a partner stands alone. So
+`{% cache %}...{% endcache %}` indents and `{% widget %}` does not, whatever they mean.
+Only middle tags need a list. An unlisted one is laid out like the content around it.
+
+Find partners over the whole file, before grouping. The first prototype looked only among
+siblings, and paired the first `{{#if}}` of an optional wrapper with the last `{{/if}}`.
+
+### ERB and PHP
+
+These tags hold code, so what they do depends on all the words in them. `<?php if ($a) { b(); } ?>`
+is complete, and `<%= form_for a do |f| %>` opens a section though it also prints a value.
+`js/src/core/code_tags.js` reads the words, skips strings and comments, and lists what a tag
+opens, continues and closes that is not over in the tag itself. A misread tag gives a wrong
+indent, not changed text.
+
+The first rules were regular expressions over the code. I compared both with a full Ruby or
+PHP parse of public templates from GitHub in December 2026, one from each project:
+
+| | Regular expressions | Reading the words |
+|--|---------------------|-------------------|
+| ERB: misread tags, of 14,536 | 483 (3.3%) | 0 |
+| ERB: files with a wrong section, of the 647 that have any | 259 (40%) | 0 |
+| PHP: misread tags, of 30,277 | 1,508 (5.0%) | 0 |
+| PHP: files with a wrong section, of the 876 that have any | 429 (49%) | 0 |
+
+I corrected the reader with these files. So I then ran it on 616 files from other projects,
+of which 366 have sections: it misread no tag, and got every section right. GitHub chose which
+results to return, and files that did not parse are left out.
+
+**One tag can do several things**, such as `<?php endwhile; else: ?>`. One in five of the PHP
+files with sections has such a tag. Closing tags have no names, so partners go by count.
+`StepPairer` in `sections.js` pairs each tag with `add(tag)` as the reader reads it:
+
+- What one tag opens is one section, with one indent. It ends at the tag that closes all of it.
+- A tag goes with the outermost section it closes or continues. `endwhile; else:` is a middle
+  tag of the `if` around the loop.
+- A tag that closes a section and opens another, such as `} else {`, is a middle tag too.
+- A section inside may then end without a tag of its own:
+
+```php
+<?php foreach ($a as $b): ?>
+    <i>c</i>
+    <?php if ($b): ?>
+        <p>d</p>
+<?php endif; endforeach; ?>
+```
+
+The ERB rules also cover the braces of `if`, loops and callbacks in EJS, but not its `switch`.
+
+## The tree
+
+**A section that nests** is one flat block. The middle tag is a separator, so the existing
+settings give it the outer indent:
+
+    section
+      {% if a %}       role open
+      <p>...</p>
+      {% else %}       role separator, kind 'section.middle', indentWrapped: never
+      <p>...</p>
+      {% endif %}      role close
+
+The same shape works for elements, attributes, statements, properties, array items and
+CSS declarations. A section has the settings of the block it is in, plus those for its tags.
+
+**A section that crosses, in HTML.** The prototype printed this tree:
+
+    frame                      indent 0
+      section                  {% if a %} <div class="w"> {% else %} <div> {% endif %}
+      body                     an empty first token, then the content; this indents
+      </div>
+
+A *frame* is an element that has a section for an edge. Edges and bodies take turns, so
+`{% if x %}</div><div>{% endif %}` is an edge between two bodies. The empty first token is
+there because a block does not indent its own first token. The JavaScript parser
+already uses empty tokens.
+
+How the HTML parser finds frames:
+
+1. Read each branch of a section by itself. Note which elements it closes and leaves open.
+2. If no branch closes or leaves open any, the section nests.
+3. Otherwise the section is an edge. Use the branch that does the most, so that two
+   branches that each open a `<div>` open *one* element. A missing `else` does nothing.
+4. An element whose closing tag may be left out, such as `<li>`, ends with its branch.
+
+Two edges fit if they have the same names in the same order, so `<a>` or `<span>` can
+start an element that `</a>` or `</span>` ends.
+
+A body also ends with an empty token, which lines up the next edge with the first.
+
+**JavaScript and CSS** do not get frames. A section stays ordinary tokens if its two tags
+are in different blocks, as today. If a section has several branches, and one of them has
+unmatched brackets, keep the source from there to where the brackets match again.
+
+### JavaScript, as built
+
+With `layout_engine` on and the language in `templating`, `js/src/javascript/parser_tags.js`
+decides where each tag stands before the parser reads the code:
+
+| Place | Which tags | Layout |
+|-------|------------|--------|
+| section | each branch holds whole statements, properties or items | a block, with its content indented |
+| alone | in no section, or in one that crosses, between statements or properties | a line of its own, or beside code as in the source |
+| in an expression | all others | the source's spaces and newlines, and no indent of its own |
+
+- A branch is whole if it ends with a separator, or if what follows the section ends the
+  statement, property or item. A newline, a `}` or a word such as `var` ends a statement
+  too. So `{% if a %}b(){% endif %} + c` is an expression.
+- Sections around the items of a call or an array stay on one line if the source has them
+  there. Those around statements and properties never do.
+- Code after a tag follows the code before it, and each branch follows what is before its
+  section. That is how `/` is a division in `a {% if b %} / 2{% endif %}`, and starts a
+  regular expression in `{% else %}/x/`.
+- `{% if not forloop.last %},{% endif %}` counts as a comma.
+- A Django tag with no `end` tag anywhere in the file, such as `{% url "a" %}`, is a value.
+- Tags in strings, template strings and their `${ }`, comments and regular expressions are
+  text.
+
+ERB and PHP tags are tokens like the others:
+
+- An output tag, such as `<?= $a ?>`, `<?php echo $a; ?>` or `<%= a %>`, is a name or part
+  of one.
+- A code tag that opens, continues and closes nothing, such as `<?php the_id(); ?>`, stands
+  for code. Right after a name, it is part of that name.
+- One tag can close several sections, or close one and open another, such as
+  `<?php endforeach; endif; ?>`.
+- A section without a closing tag of its own ends inside a branch of the one around it. It
+  can be a block too.
+- With neither Django nor Handlebars on, `{{` is ordinary code.
+
+For example:
+
+```js
+var list = [
+<?php foreach ($items as $item): ?>
+{id:<?= $item->id ?>,name:"<?= $item->name ?>"},
+<?php endforeach; ?>
+];
+```
+
+```js
+var list = [
+    <?php foreach ($items as $item): ?>
+        {
+            id: <?= $item->id ?>,
+            name: "<?= $item->name ?>"
+        },
+    <?php endforeach; ?>
+];
+```
+
+One limit: if one PHP tag prints and opens a section, a `+` after it loses its space.
+`x = <?php echo $a; if ($b): ?> + 1<?php endif ?>;` comes out with `+1`. Only spacing
+changes.
+
+Source is only kept if a section has several branches and its brackets match again before
+the end of what is around it. If not, its tags stay ordinary tokens.
+
+### Code that looks like a tag, as built
+
+With `templating` set, JavaScript with no tags must come out as it does with templating off.
+These rules see to that:
+
+- A tag has an end. Without one, it is code or text.
+- **The quote of a string ends the string, even after the start of a tag, unless a string of
+  the tag can start there.** None can start after a name, a closing bracket or a `;`, or before
+  a `+`, a `;`, a closing bracket or the end of the line. Right after the start of the tag and
+  up to one name, none can start before a comma or an operator either. So `'{{'` and
+  `'{% if ' + a` are strings, and `"<?php echo $a["b"]; ?>"` is one string. The same goes for
+  the `` ` `` of a template string.
+- Where a block can start, `{{ a(); }}` is a block in a block, because it holds a `;`. In
+  `x = {{ $a; }}` it is a tag.
+- In code, `{#a = 1`, `{#a;` and `{#a(` start with a private field, not with a comment.
+- If a script turns out to have no tags in its code, the parser reads it as it does with
+  templating off.
+
+Some plain code still looks like a tag, and comes out with the spaces of the source:
+
+- `{{ a() }}`, two blocks with no `;` in them. Templates have many such lines.
+- `'{{ a(', b, ') }}'`. It looks like `'<?= implode(',', $a) ?>'`.
+- `'{{#if ' / b`: a string, divided.
+
+## Results
+
+Each input ran through the prototype and through js-beautify at `b72e7e27`, with
+`templating` set to the language.
+
+| | Input | Today | This design |
+|--|-------|-------|-------------|
+| H1 | Django `for` around `if`/`else` | right, but no indent for sections | indented |
+| H2 | each branch opens the `<div>` | everything after is one level too deep | right |
+| H3 | optional wrapper | Handlebars: tidy, but the content has no indent. Django, ERB, PHP: the content is indented, but the tags of the sections do not line up | right |
+| H4 | row split inside a loop | tags and rows mixed | readable; `for` loses an indent |
+| H5 | `item{{#if many}}s{{/if}}.` | unchanged | unchanged |
+| H6 | the same at width 40 | valid, ugly | the same |
+| H7 | tags in a string, around and in attributes | unchanged | unchanged |
+| H8 | unknown and lone tags | no indent | `cache` indented, others not |
+| H9, H10 | ERB `do`/`end`, PHP `if:` and `{` | no indent | indented |
+| H11 | `{% verbatim %}` | content indented | kept |
+| H12 | Angular `@if`/`@else` | indented | the same |
+| H18 | `<li>` with no closing tag, in a loop | `endfor` inside the `<li>` | right |
+| H21 | `<div{% if b %} class="x"{% endif %}>` | adds spaces, and `</div>` too deep | right |
+| J1 | `{{ y }}` as a value, in a name, in a string | unchanged | unchanged |
+| J2 | `if`/`else` around statements | no indent | indented |
+| J3, J8 | sections around properties and array items | no indent | indented |
+| J4 | `if (x) {` and `}` in different sections | crossed | the same |
+| J5, J9 | each branch opens a brace | rest of the file too deep | source kept, rest right |
+| J7 | `x = {% if a %}1{% else %}2{% endif %}` | unchanged | unchanged |
+| J11 | `"a" + {% if b %} "b" + {% endif %} "c"` | poor | the lines of the source, indented |
+| C1, C2, C3 | CSS values, declarations, rules | **breaks the file** | right |
+| C4 | `@media {` and `}` in different sections | **breaks the file** | valid, crossed |
+| C5 | a section inside a selector list | **breaks the file** | the spaces of the source |
+
+Real output:
+
+H2, today and then this design:
+
+```html
+<section>
+    {% if wide %}<div class="wide">{% else %}<div>{% endif %}
+            text
+        </div>
+        <p>after</p>
+</section>
+```
+
+```html
+<section>
+    {% if wide %}<div class="wide">{% else %}<div>{% endif %}
+        text
+    </div>
+    <p>after</p>
+</section>
+```
+
+H3 and H15, where the branches do not match:
+
+```html
+{{#if link}}
+    <div class="card">
+{{/if}}
+    <p>text</p>
+{{#if link}}
+    </div>
+{{/if}}
+<p>after</p>
+```
+
+```html
+{% if a %}
+    <div>
+    <section>
+{% else %}
+    <article>
+{% endif %}
+    <p>x</p>
+{% if a %}
+    </section>
+    </div>
+{% else %}
+    </article>
+{% endif %}
+<p>after</p>
+```
+
+J8 and C2:
+
+```js
+var list = [
+    {% for i in items %}
+        {
+            id: {{ i.id }}
+        },
+    {% endfor %}
+];
+```
+
+```css
+.a {
+    color: red;
+    {{#if big}}
+        width: 10px;
+    {{else}}
+        width: 5px;
+    {{/if}}
+    margin: 0
+}
+```
+
+C1, `a { color: {{ color }}; ...`, today and then this design:
+
+```css
+a {
+    color: {
+            {
+            color
+        }
+    }
+
+    ;
+```
+
+```css
+a {
+    color: {{ color }};
+```
+
+### Where it does badly
+
+H4. The loop also crosses the row, so it gets the row's indent and not one more:
+
+```html
+<div class="row">
+{% for p in products %}
+    <p>{{ p }}</p>
+    {% if forloop.counter|divisibleby:3 %}
+        </div>
+        <div class="row">
+    {% endif %}
+{% endfor %}
+</div>
+```
+
+An element that a section opens together with another, but that closes by itself:
+
+```html
+{% if a %}
+    <div>
+    <section>
+{% endif %}
+    <p>x</p>
+</section>
+    <p>y</p>
+</div>
+```
+
+H6. Wraps land inside a section in running text, because those are the only spaces:
+
+```html
+<p>
+    Hello {{#if a}}dear
+        {{name}}{{else}}you{{/if}}, you
+    have
+```
+
+J5. The part that is kept has no indent of ours, though the code after it is right:
+
+```js
+{% if a %}
+foo(1, function() {
+{% else %}
+bar(2, function() {
+{% endif %}
+b();
+});
+c();
+```
+
+J4 and C4 stay as crossed as today. A frame for JavaScript would need a parser that can
+hold a block half open, and that is not worth it.
+
+### Wider checks of the prototypes
+
+- **Real HTML:** 646 templates from Django 6.1.4 and Wagtail 8.1.1. None failed, lost
+  text, or changed on a second run. At width 60, none gained or lost whitespace between
+  inline content. Only 16 have a crossing section.
+- **Random HTML:** 20,000 inputs, with no width limit and at width 30; 2,177 had a crossing
+  section. No failures of the same four kinds.
+- **Random JavaScript:** 10,000 inputs, mostly broken code, each with and without keeping
+  the source. No crashes and no lost text, but 138 of the 20,000 runs changed again when
+  formatted twice. Without their tags, none did. The one I read had a tag at the end of an
+  expression with no `;`.
+
+The JavaScript engine, as built, had one of 60,000 random scripts with tags change again when
+formatted twice, for a reason that has nothing to do with tags. It lost no text there or
+in 30,000 broken scripts. About 550 of those broken ones changed again, and about 290 of
+30,000 broken scripts with no tags.
+
+ERB and PHP in JavaScript, as built, were checked too:
+
+- 30,000 comparisons: random valid code, each in PHP colon form, PHP brace form and ERB. All
+  gave the Django result.
+- 374 scripts from public ERB and PHP templates kept their text and were stable, with no wrap
+  and at 80 columns.
+- 20,000 random broken scripts kept their text without a crash. 645 changed on a second format.
+- 20,000 random Django and Handlebars scripts gave the same output as before ERB and PHP.
+
+Code that looks like a tag, as built, was checked with default options:
+
+- 633 JavaScript files that hold the start of a tag came out the same with all four languages
+  on as with none, in three sets of options. 100 of them did not before the rules above.
+- Of 55,280 random valid scripts with such text in strings, comments, regular expressions and
+  template strings, 520 came out with other spaces, all in odd code such as `'{{#if ' / b`.
+
+Nested sections and closing tags without a partner take quadratic time. 5,000 nested sections
+take about a second.
+
+The prototypes use a small HTML reader of their own, the real JavaScript tokenizer and
+parser with a few changes, and an early CSS adapter with placeholders.
+
+## Indents
+
+- A section indents its content when it wraps, like any block.
+- A crossing section indents the tags inside it, and the element's body indents the rest.
+  So content after `{{/if}}` lines up with the `<div>` above it, and that is one
+  indent even if the section opens two elements.
+- `indent: 0` for sections turns this off. H1 then gives exactly today's output.
+  `indent_handlebars: false` can map to it.
+
+## Optional wrappers
+
+An element whose start and end tag are each in a section with a branch that has none. The
+content indents, in every language, and the last section lines up with the first:
+
+```html
+{% if url %}<a href="{{ url }}">{% endif %}
+    {{ title }}
+{% if url %}</a>{% endif %}
+```
+
+A setting can leave out the indent. The two sections stay on one line, or on three, as in the source.
+
+**Why indent?** The current beautifier does for Django, ERB and PHP, and not for
+Handlebars. What people write does not decide it. In a sample of public templates on
+GitHub from December 2026, with one wrapper from each project:
+
+| Language | Projects | Content level with the `if` | Indented | Further out |
+|----------|----------|-----------------------------|----------|-------------|
+| Django, Jinja, Liquid, Twig | 207 | 113 | 86 | 8 |
+| PHP | 71 | 37 | 34 | 0 |
+| ERB | 57 | 24 | 31 | 2 |
+| Handlebars | 28 | 15 | 12 | 1 |
+| All | 363 | 189 (52%) | 163 (45%) | 11 (3%) |
+
+The first section was on one line in 314 of them (87%). The searches were for `<div>` and
+`<a>` only, and GitHub chose which results to return.
+
+**Whitespace** beside the two sections counts as in text, even for a `<div>`. Without the
+wrapper, the page has no block element there to hide a new space. The same goes for other
+frames, on a side where a branch has text between the tag and the edge of the section.
+
+**Not covered**, and laid out as before: a wrapper with its end tag outside a section.
+
+## Wraps and spaces
+
+The adapter marks these on tokens.
+
+| Place | Rule |
+|-------|------|
+| in a string, attribute value or kept part | no boundary, so nothing can change |
+| HTML text, no space in the source | `wrapBefore: 'forbid'`, no space |
+| HTML text, space in the source | may wrap |
+| beside a block element's tag | may wrap: whitespace there does not show |
+| in a start tag | may wrap only where the source has whitespace |
+| around a section that holds block elements | always wraps |
+| around other HTML sections | wraps where the source did |
+| JavaScript and CSS statements, properties, rules | each tag on its own line |
+| inside a JavaScript expression | the spaces of the source |
+
+A tag does not pass on what is beside it: in `a{% if b %}<p>` the first boundary may not
+wrap. Whitespace also counts in `{% blocktranslate %}`, where it is part of the
+translation's key. So that content stays as it is. The prototype changed it.
+
+PHP drops a newline straight after `?>`. The design treats it as whitespace, like the
+current beautifier, so an indent after it can add a space to inline text.
+
+## What changes where
+
+**The engine: nothing.** `indentWrapped: 'never'`, `separators`, `wrappedBubbles`,
+`forbid` and empty tokens were enough.
+
+**Two helpers beside `nodes.js`.** `js/src/layout/section_tokens.js` finds sections in a flat list
+of tokens, and where kept source ends, for JavaScript and later CSS. `js/src/layout/sections.js` knows
+`open`, `middle` and `close`, and no language: `pair_tags(tags)` finds partners by name,
+a `StepPairer` finds them by count as each tag goes to `add(tag)`, and
+`group_sections(children, make_section)` folds siblings into blocks, which HTML needs. Finding
+frames needs a third helper.
+
+**One tag reader, `js/src/core/template_reader.js`.** It finds where a tag ends, and
+`template_tags.js` beside it says what kind of tag that is. For ERB and PHP,
+`code_tags.js` does both. `tag_patterns.js` tells tags from strings and code that look like
+them. The tokenizer of each language asks it first, except inside strings. JavaScript has a
+`layout_tokenizer.js` for that, which leaves the tokenizer of the current beautifier as it is.
+
+**Tokenizers** return a tag as a token, and stop a word at a section tag. Today
+`{% if a %}x` is one word in HTML, and `{{#if a}}b` one name in JavaScript.
+
+**Parsers** accept a tag wherever an item may stand: a node, attribute, statement,
+property or array item. For recovery, the brackets and elements of the host decide the
+tree and the tags never do, except for frames and kept source. In an expression, a tag is
+neither operand nor operator. The check for kept source has to read ahead, as
+`beautify preserve` does now.
+
+## Alternatives
+
+| Approach | Result |
+|----------|--------|
+| **Tags are only text** (today) | Simplest and safe. Cannot indent, and H2 is wrong. Still right for values and strings. |
+| **Placeholders**: swap tags for names, parse, swap back | Worked for CSS, which has no other way in yet. Each position needs a name that is valid there, such as `@T1;` or `T1`. It says nothing about crossing: Prettier's Jinja plugin works like this and fails on H2, H3's Django form and H4. |
+| **Attach tags to a boundary, like comments** | The host parser never sees them, which is good. But no block can form, so there is no indent. In the engine, `item{{#if many}}s{{/if}}.` became `item {{#if many}} s {{/if}} .` |
+| **A second structure**: each token also counts the sections around it, and lines add that to their indent | I tried it with one changed line in a copy of the engine. Nested tags came out the same. Crossing ones did not line up, as below. It also breaks the rule that only blocks indent. |
+| **Fork the parse for each branch** | Exact, but slow and complex, and the results have to be printed as one. Not tested. |
+
+The second structure on H3:
+
+```html
+{{#if link}}
+    <div class="card">
+    {{/if}}
+    <p>text</p>
+    {{#if link}}
+    </div>
+{{/if}}
+```
+
+### What other formatters do
+
+I ran the HTML inputs through the first three. The rest is from documentation.
+
+- **Prettier 3.10.3, Handlebars:** reports an error for H3 and for `{{#if}}` around an
+  attribute (H7). Its [2.3 notes](https://prettier.io/blog/2021/05/09/2.3.0.html) say so:
+  tags that overlap "in a way that can't be represented in a tree" are not formatted.
+- **prettier-plugin-jinja-template 2.2.0:** reports an error for H2, H4, H13 and H15. It
+  also indented the inside of a `<pre>`. It finds partners by name, as this design does.
+- **djLint 1.54.12:** works line by line, with no tree. It formats all of these, and
+  indents tags inside a crossing section as this design does. It puts the content after an
+  optional wrapper at the outer level: a valid choice, but the element then has no indent.
+- **Prettier, Angular control flow:** matches H12. Users report that Angular rejects a
+  block that crosses an element, so Angular needs no frames. I did not run its compiler.
+
+## What to match from today
+
+**Match:** Handlebars and Angular indents, `{{else}}` lined up with `{{#if}}`, inline
+sections left on their line, newlines kept inside a tag.
+
+**Do not match:** today adds a space in `class="foo"{{/if}}`, and its own tests call that
+partial support. Nor today's output for H2 and H21, or where H3 puts the section tags.
+
+**Bugs found today**, apart from this work: with default options, js-beautify breaks
+`{{ y }}` inside a `<script>` or `<style>` of an HTML page, into nested braces. A
+comment in `core/options.js` says that tags are on there. Setting `templating: ['django']` fixes the script, but not the
+style, since the CSS beautifier has no support for tags at all.
+
+## Plan
+
+1. **Sections that nest, in HTML.** Useful alone: 630 of the 646 real templates need nothing more.
+2. **Frames in HTML,** with random tests for lost text and changed whitespace.
+3. **JavaScript:** statements, properties and items, and kept source. Built.
+4. **CSS:** tags in the tokenizer, not placeholders.
+5. **ERB and PHP, in HTML.**
+6. **ERB and PHP, in JavaScript and CSS.** Built for JavaScript.
+7. **Smarty and Angular, in HTML.**
+8. **Smarty, in the scripts and styles of a page.**
+
+## Decisions
+
+Made:
+
+| Question | Decision |
+|----------|----------|
+| Indent sections by default? | Yes, for each language where that is reliable. Handlebars and Django pair their tags by name, and are. ERB and PHP are too, by the numbers above. Built for JavaScript. |
+| After an optional wrapper, does the content indent (H3)? | Yes, in every language, with a setting to turn it off. |
+| What does the first step cover? | Only sections that nest, in HTML. |
+| Keep the source when JavaScript branches have unmatched brackets? | Yes. Otherwise the rest of the file goes wrong. Built. |
+| Are tags on in the scripts of a page by default? | Yes, with the page's `templating`, unless the `js` options have their own. |
+| Are tags on in the styles of a page by default? | Yes, in the same way, unless the `css` options have their own. |
+| Are Smarty and Angular on by default? | Only in a page with one whole section of that language. If `templating` names them, always. No new options. |
+| Which languages does a Smarty page have? | Smarty, ERB and PHP. Not Django or Handlebars. |
+| Do `{literal}` and `{strip}` indent their content? | No. |
+| Is Smarty on in scripts and styles? | Only in a page that is Smarty, or whose `templating` names it, unless the `js` or `css` options have their own. Never by default in JavaScript and CSS files. |
+| Smarty with other delimiters? | Not supported. It should not be damaged. |
+| Angular in scripts and styles? | Never. |
+
+Open:
+
+| Question | Proposal |
+|----------|----------|
+| Is H4 good enough, with the loop at the row's indent? | Yes. Anything better needs special cases. |
+| Give JavaScript and CSS frames too? | No. |
+| Does the helper go in the layout folder? | Yes, and it is there. It knows no language, and other adapters need it. |
+| Keep the content of `blocktranslate` as it is? | Yes, along with `verbatim`, `raw` and `comment`. The tag reader does. |
+
+## Not tested
+
+Handlebars raw blocks (`{{{{raw}}}}`).

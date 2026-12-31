@@ -14,6 +14,9 @@ rest of js-beautify.
   ignores: run `make js` after changing it.
 - `nodes.js` makes blocks and tokens for the parsers.
 - `nesting.js` lets a parser read code of any depth without running out of stack.
+- `sections.js` pairs templating tags, such as `{{#if a}}` and `{{/if}}`, and makes blocks of
+  them. See [the design](../../../docs/layout/templating-design.md).
+- `section_tokens.js` finds those sections in a list of tokens, before a parser reads it.
 - [examples](../../../docs/layout/examples/README.md) compares the output of different settings.
 - The tests are in `js/test/layout`: `node --test js/test/layout/*.test.ts`.
 
@@ -257,7 +260,8 @@ owning block starts, and stops once later boundaries cannot change the choice. S
 grows with file size, not with file size times the number of wraps.
 
 Once settings are applied, most boundaries can never wrap. The engine joins the text
-across those, and keeps a record (`Boundary`) only for the rest. A boundary is joined if the tree forbids a
+across those, and keeps a record (`Boundary`) only for the rest: about 44% of boundaries in js-beautify's
+benchmark files at width 80, and 8-13% with no width limit. A boundary is joined if the tree forbids a
 wrap, or `wrap` is `never` (or there is no width limit) and `wrapFollows` is `nothing`,
 nothing such as `require` or `preserveNewlines` forces one, and there are no comments and no `alignTo`. This depends on the
 settings, so joined text cannot be reused with different ones.
@@ -325,10 +329,54 @@ option does nothing without `layout_engine`. [The design](../../../docs/layout/c
 compares the choices. It also has ideas that are not planned: `ifAligned`, comments at the
 ends of lines, `=` and tables.
 
+## Several languages in one file
+
+Being tried in the JavaScript parser, outside this engine, which only
+sees blocks and tokens. The script of a page is still laid out on its own.
+
+**One stack of languages.** Each entry is a tokenizer and its parser together. A
+tokenizer can depend on what its parser knows, such as whether a `/` starts a
+regular expression, so two separate stacks would have to be kept in step.
+
+    html  (tokenizer + parser)
+      javascript  (tokenizer + parser)      <script> ... </script>
+        template string                     `... ${ ... } ...`
+
+**Who ends the inner language** varies:
+
+- **The outer one**, as with `<script>`: `</script>` ends it, even in the middle
+  of a string. The outer tokenizer finds the end first, so the inner language can
+  run on that part of the text alone.
+- **The inner one**, as with `${`: only reading the code finds the matching `}`.
+  These need one shared position in the source, and a parser that asks for one
+  token at a time.
+
+The JavaScript parser does the second kind for template strings. The parser
+tells the tokenizer what it knows before the next token is read: `{} / 2` in a
+`${ }` is a division, because the parser knows that `{}` is an object there. The
+code in a `${ }` is part of the tree, but prints as it was. Its
+blocks have kinds of their own, with no style, so later a setting can lay them
+out.
+
+Comments left over at the end of the inner language go to the next token of the
+outer one, like any other comments.
+
+**Templating languages do not nest**, so they are not entries in the stack:
+
+    {% if wide %}<div class="wide">{% else %}<div>{% endif %}
+      text
+    </div>
+
+Their tags have to be allowed between any two tokens of the other languages, and
+inside one, as in `class="a {{b}}"`. [The design](../../../docs/layout/templating-design.md)
+makes a tag a token, and a section that nests a block. The JavaScript parser
+does that for Handlebars, Django, ERB and PHP. ERB and PHP tags are
+paired by count.
+
+**Needed in this engine later:** settings for each language where they are now
+shared by the whole tree (`width`, `maxBlankLines`, `wrapOrder`).
+
 ## Not built yet
 
 - A flag for `layout_engine` on the command line
-- Templating tags in the tree. In JavaScript, each is now a name or a part of one, so
-  the code between two tags is not indented.
-- Settings for each language in one tree. `width`, `maxBlankLines` and `wrapOrder` are now
-  shared by the whole tree.
+- Settings for each language in one tree (above)
