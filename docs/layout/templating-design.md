@@ -1,8 +1,8 @@
 # Templating tags in the layout engine
 
-A design, tested with throwaway prototypes. [The part for JavaScript](#javascript-as-built) is
-built, for Handlebars, Django, ERB and PHP. The rest of [the plan](#plan) is not: HTML, CSS,
-Smarty and Angular.
+A design, tested with throwaway prototypes. The parts for [JavaScript](#javascript-as-built)
+and for [the CSS trial](#css-as-built) are built, for Handlebars, Django, ERB and PHP. The
+rest of [the plan](#plan) is not: HTML, Smarty and Angular.
 [The layout notes](../../js/src/layout/README.md) explain boundary, wrap point, wrap and block.
 
 ## Recommendation
@@ -226,6 +226,60 @@ Some plain code still looks like a tag, and comes out with the spaces of the sou
 - `'{{ a(', b, ') }}'`. It looks like `'<?= implode(',', $a) ?>'`.
 - `'{{#if ' / b`: a string, divided.
 
+### CSS, as built
+
+The CSS trial works like JavaScript, with fewer cases. `js/src/css/layout_tags.js` decides
+where each tag stands:
+
+- A section is a block if each branch ends with a `;` or a `}`, or if the section is the last
+  thing in its block. A newline does not end a declaration.
+- A section with rules in it gets blank lines around it, as a rule does.
+- A tag in a selector or a value keeps the spaces and newlines of the source. Spaces between
+  selectors have a meaning, so none are added or lost there.
+- A tag alone on its line, such as `{% include %}` or `{{ styles }}`, stays there.
+- Source is kept if each branch opens a block, up to where that block closes.
+- `#{{ id }}` is a `#` and a value, not the start of `#{`.
+- In strings and unquoted urls, tags are text. They can hold quotes and brackets of their own.
+
+ERB and PHP tags work the same way, in selectors, values, strings and urls. For example:
+
+```css
+.menu{color:<%= color %>;
+<% if wide %>
+width:<%= width %>px;
+<% end %>
+}
+.icon-<%= name %>{background:url("<%= path %>")}
+```
+
+```css
+.menu {
+    color: <%= color %>;
+    <% if wide %>
+        width: <%= width %>px;
+    <% end %>
+}
+
+.icon-<%= name %> {
+    background: url("<%= path %>")
+}
+```
+
+CSS with no tags comes out as it does with templating off. These rules see to that:
+
+- A tag has an end. Without one, it is CSS or text. No other `{{` or `{#` starts
+  before that end.
+- The quote of a string ends the string, by the rules for
+  [JavaScript](#code-that-looks-like-a-tag-as-built).
+  `js/src/core/tag_patterns.js` holds them for both languages. In CSS, a comma is the only
+  operator that can follow a string.
+- `{{a:b}}` has a declaration in it, and is not a tag. `{{ G::h() }}` and `{{ a|b:"c" }}` are tags.
+- `{#a{b:c}}` and `{%a{b:c}}` are rules in a block. So a tag that has a name right after its
+  `{#` or `{%` has no `{` in it. A comment that ends on the same line is the exception:
+  `{#old{color:red}#}`.
+
+In broken CSS, `a{#b}...#}` can be a comment.
+
 ## Results
 
 Each input ran through the prototype and through js-beautify at `b72e7e27`, with
@@ -422,14 +476,23 @@ formatted twice, for a reason that has nothing to do with tags. It lost no text 
 in 30,000 broken scripts. About 550 of those broken ones changed again, and about 290 of
 30,000 broken scripts with no tags.
 
-ERB and PHP in JavaScript, as built, were checked too:
+The CSS trial was checked with 10,000 random stylesheets with tags. All kept their text and
+were stable. Each was also rendered with every mix of its conditions, before and after. One
+differed, by a space after a `:`, because the script had written a tag that starts a comment.
+Of 20,000 broken stylesheets, none lost text and one was not stable, without tags. The 18
+styles with tags in the sample pages kept their text and were stable. The current beautifier
+adds spaces inside the tags of 16 of those.
 
-- 30,000 comparisons: random valid code, each in PHP colon form, PHP brace form and ERB. All
-  gave the Django result.
-- 374 scripts from public ERB and PHP templates kept their text and were stable, with no wrap
-  and at 80 columns.
-- 20,000 random broken scripts kept their text without a crash. 645 changed on a second format.
-- 20,000 random Django and Handlebars scripts gave the same output as before ERB and PHP.
+ERB and PHP in JavaScript and CSS, as built, were checked too:
+
+- 30,000 comparisons for JavaScript and 30,000 for CSS: random valid code, each in PHP
+  colon form, PHP brace form and ERB. All gave the Django result.
+- 374 scripts and 35 style blocks from public ERB and PHP templates kept their text and were
+  stable. The scripts ran with no wrap and at 80 columns.
+- 20,000 random broken scripts and 20,000 broken styles kept their text without a crash.
+  645 scripts and 3 styles changed on a second format.
+- 20,000 random Django and Handlebars scripts and 2,064 CSS cases gave the same output as
+  before ERB and PHP.
 
 Code that looks like a tag, as built, was checked with default options:
 
@@ -437,9 +500,11 @@ Code that looks like a tag, as built, was checked with default options:
   on as with none, in three sets of options. 100 of them did not before the rules above.
 - Of 55,280 random valid scripts with such text in strings, comments, regular expressions and
   template strings, 520 came out with other spaces, all in odd code such as `'{{#if ' / b`.
+- 3,683 CSS, Less and Sass files of public packages, and the 14 in this repository, came out
+  the same with all four languages on as with none.
 
 Nested sections and closing tags without a partner take quadratic time. 5,000 nested sections
-take about a second.
+in JavaScript take about a second.
 
 The prototypes use a small HTML reader of their own, the real JavaScript tokenizer and
 parser with a few changes, and an early CSS adapter with placeholders.
@@ -516,7 +581,7 @@ current beautifier, so an indent after it can add a space to inline text.
 `forbid` and empty tokens were enough.
 
 **Two helpers beside `nodes.js`.** `js/src/layout/section_tokens.js` finds sections in a flat list
-of tokens, and where kept source ends, for JavaScript and later CSS. `js/src/layout/sections.js` knows
+of tokens, and where kept source ends, for JavaScript and CSS. `js/src/layout/sections.js` knows
 `open`, `middle` and `close`, and no language: `pair_tags(tags)` finds partners by name,
 a `StepPairer` finds them by count as each tag goes to `add(tag)`, and
 `group_sections(children, make_section)` folds siblings into blocks, which HTML needs. Finding
@@ -525,8 +590,9 @@ frames needs a third helper.
 **One tag reader, `js/src/core/template_reader.js`.** It finds where a tag ends, and
 `template_tags.js` beside it says what kind of tag that is. For ERB and PHP,
 `code_tags.js` does both. `tag_patterns.js` tells tags from strings and code that look like
-them. The tokenizer of each language asks it first, except inside strings. JavaScript has a
-`layout_tokenizer.js` for that, which leaves the tokenizer of the current beautifier as it is.
+them, for JavaScript and CSS. The tokenizer of each language asks it first, except inside
+strings. JavaScript and CSS each have a `layout_tokenizer.js` for that, which leaves the
+tokenizer of the current beautifier as it is.
 
 **Tokenizers** return a tag as a token, and stop a word at a section tag. Today
 `{% if a %}x` is one word in HTML, and `{{#if a}}b` one name in JavaScript.
@@ -592,9 +658,9 @@ style, since the CSS beautifier has no support for tags at all.
 1. **Sections that nest, in HTML.** Useful alone: 630 of the 646 real templates need nothing more.
 2. **Frames in HTML,** with random tests for lost text and changed whitespace.
 3. **JavaScript:** statements, properties and items, and kept source. Built.
-4. **CSS:** tags in the tokenizer, not placeholders.
+4. **CSS, in the trial:** tags in the tokenizer, not placeholders. Built.
 5. **ERB and PHP, in HTML.**
-6. **ERB and PHP, in JavaScript and CSS.** Built for JavaScript.
+6. **ERB and PHP, in JavaScript and CSS.** Built.
 7. **Smarty and Angular, in HTML.**
 8. **Smarty, in the scripts and styles of a page.**
 
@@ -604,7 +670,7 @@ Made:
 
 | Question | Decision |
 |----------|----------|
-| Indent sections by default? | Yes, for each language where that is reliable. Handlebars and Django pair their tags by name, and are. ERB and PHP are too, by the numbers above. Built for JavaScript. |
+| Indent sections by default? | Yes, for each language where that is reliable. Handlebars and Django pair their tags by name, and are. ERB and PHP are too, by the numbers above. Built for JavaScript and the CSS trial. |
 | After an optional wrapper, does the content indent (H3)? | Yes, in every language, with a setting to turn it off. |
 | What does the first step cover? | Only sections that nest, in HTML. |
 | Keep the source when JavaScript branches have unmatched brackets? | Yes. Otherwise the rest of the file goes wrong. Built. |
