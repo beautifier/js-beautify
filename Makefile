@@ -92,7 +92,7 @@ js/lib/*.js: $(BUILD_DIR)/node $(BUILD_DIR)/generate $(wildcard js/src/*) $(wild
 
 
 # python package generation
-python/dist/*: $(BUILD_DIR)/python $(BUILD_DIR)/generate $(wildcard python/**/*.py) python/jsbeautifier/* python/cssbeautifier/*
+python/dist/*: $(BUILD_DIR)/python $(BUILD_DIR)/generate $(wildcard python/**/*.py) python/jsbeautifier/* python/cssbeautifier/* LICENSE python/LICENSE python/MANIFEST.in test/check-python-sdist-license.py
 	@echo Building python package...
 	@rm -f python/dist/*
 	@cd python && \
@@ -103,6 +103,7 @@ python/dist/*: $(BUILD_DIR)/python $(BUILD_DIR)/generate $(wildcard python/**/*.
 		cp setup-js.py setup.py && \
 		$(PYTHON) setup.py sdist && \
 		rm setup.py
+	$(PYTHON) test/check-python-sdist-license.py python/dist/*.tar.gz
 	# Order matters here! Install css then js to make sure the local dist version of js is used
 	$(SCRIPT_DIR)/python-rel pip install -U python/dist/cssbeautifier*
 	$(SCRIPT_DIR)/python-rel pip install -U python/dist/jsbeautifier*
