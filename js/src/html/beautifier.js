@@ -491,8 +491,15 @@ Beautifier.prototype._handle_text = function(printer, raw_token, last_tag_token)
   } else if (last_tag_token.is_unformatted || last_tag_token.is_content_unformatted) {
     printer.add_raw_token(raw_token);
   } else {
+    // A matched EJS branch can both close a block and open the next one.
+    if (raw_token.opened) {
+      printer.deindent();
+    }
     printer.traverse_whitespace(raw_token);
     printer.print_token(raw_token);
+    if (raw_token.closed) {
+      printer.indent();
+    }
   }
   return parser_token;
 };

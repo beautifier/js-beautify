@@ -116,6 +116,7 @@ Tokenizer.prototype._is_closing = function(current_token, open_token) {
 
 Tokenizer.prototype._reset = function() {
   this._current_tag_name = '';
+  this._ejs_blocks = [];
 };
 
 Tokenizer.prototype._get_next_token = function(previous_token, open_token) { // jshint unused:false
@@ -383,9 +384,40 @@ Tokenizer.prototype._read_content_word = function(c, open_token) {
     resulting_string = (open_token && open_token.type === TOKEN.CONTROL_FLOW_OPEN) ? this.__patterns.word_control_flow_close_excluded.read() : this.__patterns.word.read();
   }
   if (resulting_string) {
-    return this._create_token(TOKEN.TEXT, resulting_string);
+    var token = this._create_token(TOKEN.TEXT, resulting_string);
+    if (c === '<' && this._options.templating.includes('erb')) {
+      this._match_ejs_block(token);
+    }
+    return token;
   }
   return null;
+};
+
+Tokenizer.prototype._match_ejs_block = function(token) {
+  // The ERB reader also handles EJS. A word can include adjacent text or
+  // multiple scriptlets, so only match a single, complete control statement.
+  var text = token.text;
+  if (!text.startsWith('<%') || !text.endsWith('%>') || text.indexOf('%>') !== text.length - 2) {
+    return;
+  }
+
+  var code = text.slice(2, -2).replace(/^_|[-_]$/g, '').trim();
+  if (/^(?:if|for|while)\s*\(/.test(code) && /\)\s*\{$/.test(code)) {
+    this._ejs_blocks.push([token]);
+  } else if (this._ejs_blocks.length) {
+    if (/^\}\s*else(?:\s+if\s*\([\s\S]*\))?\s*\{$/.test(code)) {
+      this._ejs_blocks[this._ejs_blocks.length - 1].push(token);
+    } else if (/^\};?$/.test(code)) {
+      // Link branches only once the whole block is matched. An unfinished
+      // scriptlet must not change indentation for the rest of the document.
+      var block = this._ejs_blocks.pop();
+      block.push(token);
+      for (var i = 1; i < block.length; i++) {
+        block[i - 1].closed = block[i];
+        block[i].opened = block[i - 1];
+      }
+    }
+  }
 };
 
 module.exports.Tokenizer = Tokenizer;

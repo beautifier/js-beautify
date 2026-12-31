@@ -2458,6 +2458,72 @@ exports.test_data = {
       }
     ]
   }, {
+    name: "EJS control flow in HTML",
+    description: "Indent markup between matching scriptlets without rewriting expressions.",
+    tests: [{
+      comment: '#643',
+      input: [
+        '<ul>',
+        '<% for (var i = 0; i < supplies.length; i++) { %>',
+        '<li><%= supplies[i] %></li>',
+        '<% } %>',
+        '</ul>'
+      ],
+      output: [
+        '<ul>',
+        '    <% for (var i = 0; i < supplies.length; i++) { %>',
+        '        <li><%= supplies[i] %></li>',
+        '    <% } %>',
+        '</ul>'
+      ]
+    }, {
+      unchanged: [
+        '<% if (items) { %>',
+        '    <%_ for (const item of items) { -%>',
+        '        <p title="<%= item.name %>"><%- item.html %></p>',
+        '    <% } _%>',
+        '<% } else if (loading) { %>',
+        '    Loading',
+        '<% } else { %>',
+        '    <p>Empty</p>',
+        '<% } %>',
+        '<footer>Done</footer>'
+      ]
+    }, {
+      unchanged: [
+        '<div>',
+        '    <%# if (x) { %>',
+        '    <%= foo({ value: 1 }) %>',
+        '    <% } %>',
+        '    <% if (a) { %>inline<% } %>',
+        '    <% if (unfinished) { %>',
+        '    <p>Still here</p>',
+        '</div>'
+      ]
+    }, {
+      unchanged: [
+        '<% if enabled %>',
+        '<p><%= value %></p>',
+        '<% end %>'
+      ]
+    }]
+  }, {
+    name: "EJS control flow with explicit template settings",
+    options: [
+      { name: "templating", value: "['erb']" },
+      { name: "indent_size", value: "2" }
+    ],
+    tests: [{
+      unchanged: [
+        '<section>',
+        '  <% while (hasNext()) { %>',
+        '    <span><%= next() %></span>',
+        '  <% } %>',
+        '  <span>End</span>',
+        '</section>'
+      ]
+    }]
+  }, {
     name: "minimal template handling",
     description: "treated as content.",
     template: "^^^ $$$",

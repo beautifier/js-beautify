@@ -401,6 +401,19 @@ HTML Beautifier Options:
   --space-before-self-closing-tag    Add a space before /> in self-closing tags, as in <br /> (use --no-space-before-self-closing-tag for <br/>) [true]
 ```
 
+With the default HTML templating settings, the `erb` reader also recognizes
+EJS `if`, `for`, and `while` blocks. Put each control statement in its own
+scriptlet to indent the markup between matching braces. The formatter leaves
+the JavaScript inside the scriptlets unchanged.
+
+```html
+<ul>
+    <% for (const item of items) { %>
+        <li><%= item %></li>
+    <% } %>
+</ul>
+```
+
 ## Directives
 
 Directives let you control the behavior of the Beautifier from within your source files. Directives are placed in comments inside the file.  Directives are in the format `/* beautify {name}:{value} */` in CSS and JavaScript. In HTML they are formatted as `<!-- beautify {name}:{value} -->`.
