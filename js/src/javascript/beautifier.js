@@ -1480,7 +1480,9 @@ Beautifier.prototype.handle_block_comment = function(current_token, preserve_sta
     this.print_newline(false, true);
     return;
   }
-
+  if (this._options.remove_comments) {
+    return;
+  }
   // inline block
   if (!acorn.newline.test(current_token.text) && !current_token.newlines) {
     this._output.space_before_token = true;
@@ -1543,6 +1545,9 @@ Beautifier.prototype.print_block_commment = function(current_token, preserve_sta
 
 
 Beautifier.prototype.handle_comment = function(current_token, preserve_statement_flags) {
+  if (this._options.remove_comments && !this._output.raw) {
+    return;
+  }
   if (current_token.newlines) {
     this.print_newline(false, preserve_statement_flags);
   } else {

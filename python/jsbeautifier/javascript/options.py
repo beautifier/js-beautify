@@ -87,6 +87,7 @@ class BeautifierOptions(BaseOptions):
         self.unescape_strings = self._get_boolean("unescape_strings")
         self.e4x = self._get_boolean("e4x")
         self.comma_first = self._get_boolean("comma_first")
+        self.remove_comments = self._get_boolean("remove_comments")
         self.operator_position = self._get_selection(
             "operator_position", OPERATOR_POSITION
         )
