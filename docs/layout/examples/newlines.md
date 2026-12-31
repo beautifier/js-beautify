@@ -218,16 +218,33 @@ third();
 
 ## Blank lines that the source does not have
 
-```js source
-first(); second();
+```css source
+a{color:red}b{color:blue}
 ```
+
+This example uses the CSS trial's parser. It makes a `css.rule` for each rule, with a
+`css.block` inside.
 
 ```json base
 {
   "styles": {
-    "statement": {
+    "css.rule": {
       "wrap": {
         "after": "always"
+      }
+    },
+    "css.block": {
+      "wrap": {
+        "afterOpen": "always",
+        "beforeClose": "always"
+      },
+      "space": {
+        "before": "always"
+      }
+    },
+    "css.declaration": {
+      "space": {
+        "afterSeparator": "always"
       }
     }
   }
@@ -238,9 +255,13 @@ first(); second();
 {}
 ```
 
-```js output
-first();
-second();
+```css output
+a {
+    color: red
+}
+b {
+    color: blue
+}
 ```
 
 `blankLines` is the least number of blank lines at a boundary that wraps.
@@ -248,7 +269,7 @@ second();
 ```json settings
 {
   "styles": {
-    "statement": {
+    "css.rule": {
       "blankLines": {
         "after": 1
       }
@@ -257,8 +278,12 @@ second();
 }
 ```
 
-```js output
-first();
+```css output
+a {
+    color: red
+}
 
-second();
+b {
+    color: blue
+}
 ```
