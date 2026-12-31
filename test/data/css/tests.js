@@ -38,6 +38,159 @@ exports.test_data = {
     { name: "space_around_selector_separator", value: "false" }
   ],
   groups: [{
+      name: "Preserve line breaks inside CSS function values",
+      options: [
+        { name: "preserve_newlines", value: "true" },
+        { name: "brace_style", value: "'expand'" }
+      ],
+      tests: [{
+        input: [
+          ':root',
+          '{',
+          '    --size: calc(',
+          '        max(var(--foo),',
+          '            var(--bar)',
+          '        ) + var(--padding) * 2);',
+          '}'
+        ],
+        output: [
+          ':root',
+          '{',
+          '    --size: calc(',
+          '            max(var(--foo),',
+          '                var(--bar)',
+          '            ) + var(--padding) * 2);',
+          '}'
+        ]
+      }, {
+        input: ':root { --size: calc(max(var(--foo), var(--bar))); }',
+        output: [
+          ':root',
+          '{',
+          '    --size: calc(max(var(--foo), var(--bar)));',
+          '}'
+        ]
+      }]
+    }, {
+      name: "Preserve line breaks inside parentheses",
+      options: [
+        { name: "preserve_newlines", value: "true" },
+        { name: "newline_between_rules", value: "true" }
+      ],
+      tests: [{
+        comment: "@include and other mixin calls",
+        unchanged: [
+          '.a {',
+          '    color: red;',
+          '}',
+          '',
+          '.b {',
+          '    @include button(',
+          '        $bg: red,',
+          '        $fg: map-get($a, b)',
+          '    );',
+          '',
+          '    @include mq(',
+          '        $from: mobile,',
+          '        $until: tablet',
+          '    ) {',
+          '        color: red;',
+          '    }',
+          '',
+          '    .mixin(',
+          '        #fff;',
+          '        10px',
+          '    );',
+          '}',
+          '',
+          '@mixin button(',
+          '    $bg,',
+          '    $fg: red',
+          ') {',
+          '    color: $fg;',
+          '}'
+        ]
+      }, {
+        comment: "@media conditions",
+        unchanged: [
+          '@media (',
+          '    min-width: 100px',
+          ') and (max-width: 200px) {',
+          '    a {',
+          '        color: red;',
+          '    }',
+          '}',
+          '',
+          '@supports (',
+          '    display: grid',
+          ') and (not (display: inline-grid)) {',
+          '    a {',
+          '        float: none;',
+          '    }',
+          '}'
+        ]
+      }, {
+        comment: "selectors like :is()",
+        unchanged: [
+          'a {',
+          '    color: red;',
+          '}',
+          '',
+          'b,',
+          ':is(',
+          '    h1,',
+          '    h2',
+          ') a,',
+          'i:not(',
+          '    .c,',
+          '    .d',
+          '):hover {',
+          '    color: red;',
+          '}'
+        ]
+      }, {
+        comment: "nested SCSS maps",
+        unchanged: [
+          '$map: (',
+          '    key1: value1,',
+          '    key2: (',
+          '        inner1: a,',
+          '        inner2: (',
+          '            deep: b',
+          '        )',
+          '    ),',
+          '    key3: value3',
+          ');'
+        ]
+      }, {
+        comment: "} followed by ) on a new line",
+        unchanged: [
+          '.a {',
+          '    .detached({',
+          '        color: red;',
+          '    }',
+          '    );',
+          '    color: blue;',
+          '}'
+        ]
+      }, {
+        comment: "no line breaks are added or moved",
+        input: [
+          '.a{@include mq($from: b){color:red}}:is(h1, h2) a{color:red}'
+        ],
+        output: [
+          '.a {',
+          '    @include mq($from: b) {',
+          '        color: red',
+          '    }',
+          '}',
+          '',
+          ':is(h1, h2) a {',
+          '    color: red',
+          '}'
+        ]
+      }]
+    }, {
       name: "End With Newline",
       description: "",
       matrix: [{
