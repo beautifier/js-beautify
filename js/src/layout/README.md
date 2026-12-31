@@ -320,6 +320,11 @@ it with the same place in the lines above and below:
 Padding is added after all wraps are decided, so it cannot cause one. `indentMode: aligned` is
 something else: there, the first item of a block sets where its lines start.
 
+JavaScript objects use this with `align_columns: values`. The
+option does nothing without `layout_engine`. [The design](../../../docs/layout/columns-design.md)
+compares the choices. It also has ideas that are not planned: `ifAligned`, comments at the
+ends of lines, `=` and tables.
+
 ## Not built yet
 
 - A flag for `layout_engine` on the command line
