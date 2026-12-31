@@ -72,7 +72,7 @@ function is_qml_property_declaration(token) {
     (property.newlines > 0 || in_array(property.previous.text, ['', ';', '{', '}', 'readonly', 'default', 'required']));
 }
 // Unsure of what they mean, but they work. Worth cleaning up in future.
-var special_words = ['case', 'return', 'do', 'if', 'throw', 'else', 'await', 'break', 'continue', 'async'];
+var special_words = ['case', 'return', 'do', 'if', 'throw', 'else', 'await', 'break', 'continue', 'async', 'yield'];
 
 var validPositionValues = ['before-newline', 'after-newline', 'preserve-newline'];
 
