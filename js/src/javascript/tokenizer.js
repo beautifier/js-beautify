@@ -61,6 +61,7 @@ var TOKEN = {
   COMMENT: 'TK_COMMENT',
   DOT: 'TK_DOT',
   UNKNOWN: 'TK_UNKNOWN',
+  TAG: 'TK_TAG', // of a templating language, only from layout_tokenizer.js
   START: BASETOKEN.START,
   RAW: BASETOKEN.RAW,
   EOF: BASETOKEN.EOF
