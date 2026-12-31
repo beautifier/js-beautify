@@ -867,7 +867,8 @@ Smarty in scripts and styles was checked with the same pages:
 - 20,000 with `{literal}`, `{strip}`, `{ldelim}` and `{rdelim}` kept their text and tags. Six
   scripts were not stable.
 - Nested sections and closing tags without a partner take quadratic time in scripts and styles,
-  in every language. 5,000 nested sections take about a second.
+  in every language. In JavaScript, 5,000 nested sections take about a second. Styles run out
+  of stack before that.
 
 ## Indents
 
@@ -970,7 +971,7 @@ neither operand nor operator. The check for kept source has to read ahead, as
 | Approach | Result |
 |----------|--------|
 | **Tags are only text** (today) | Simplest and safe. Cannot indent, and H2 is wrong. Still right for values and strings. |
-| **Placeholders**: swap tags for names, parse, swap back | Worked for CSS, which has no other way in yet. Each position needs a name that is valid there, such as `@T1;` or `T1`. It says nothing about crossing: Prettier's Jinja plugin works like this and fails on H2, H3's Django form and H4. |
+| **Placeholders**: swap tags for names, parse, swap back | Worked for CSS, before its trial could read tags. Each position needs a name that is valid there, such as `@T1;` or `T1`. It says nothing about crossing: Prettier's Jinja plugin works like this and fails on H2, H3's Django form and H4. |
 | **Attach tags to a boundary, like comments** | The host parser never sees them, which is good. But no block can form, so there is no indent. In the engine, `item{{#if many}}s{{/if}}.` became `item {{#if many}} s {{/if}} .` |
 | **A second structure**: each token also counts the sections around it, and lines add that to their indent | I tried it with one changed line in a copy of the engine. Nested tags came out the same. Crossing ones did not line up, as below. It also breaks the rule that only blocks indent. |
 | **Fork the parse for each branch** | Exact, but slow and complex, and the results have to be printed as one. Not tested. |

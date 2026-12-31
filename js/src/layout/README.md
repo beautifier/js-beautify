@@ -281,9 +281,10 @@ if a wrap that it chose would count as the source's own the next time, which kee
 repeated formatting stable. It skips that if it could not change anything.
 
 Nesting has no limit of its own in the engine or the JavaScript parser. The HTML trial's
-parser runs out of stack at about 1,300 elements, and the CSS trial's at about 2,500 blocks or
-1,300 parentheses. That is with Node 26.15. It depends on the version of Node and the size of
-its stack, and changes with the code of the parsers.
+parser runs out of stack at about 1,300 elements or templating sections, and the CSS trial's
+at about 1,900 blocks, 1,300 parentheses or 2,500 templating sections. That is with Node
+26.15. It depends on the version of Node and the size of its stack, and changes with the code
+of the parsers.
 
 Tokenizing stays outside the engine.
 
