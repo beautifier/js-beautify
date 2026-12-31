@@ -317,7 +317,7 @@ class Expression {
     const parser = this.parser;
     // Only the one after the name of a property counts as a separator.
     const ends_name = this.context === 'property' && this.nodes.length === 1;
-    const colon = ends_name ? parser.take(false, 'forbid', 'separator') : parser.take(false, 'forbid');
+    const colon = ends_name ? parser.take(false, 'forbid', 'separator', 'colon') : parser.take(false, 'forbid');
     if (parser.at_text('{') && parser.options.brace_style === 'expand') {
       this.colon_end = parser.position; // it only stays beside the colon if it is on one line
     } else if (!never_starts_item(parser.current)) {
