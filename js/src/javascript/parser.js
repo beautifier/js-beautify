@@ -10,9 +10,11 @@
 
 const { Token } = require('../core/token');
 const { run_nested } = require('../layout/nesting');
-const { make_block, make_nothing, space_word } = require('../layout/nodes');
+const { make_block, make_nothing, make_section, space_word } = require('../layout/nodes');
+const { is_tag_of, own_closer } = require('../layout/sections');
 const { TOKEN } = require('./tokenizer');
 const { Expression } = require('./parser_expression');
+const { place_tags } = require('./parser_tags');
 const {
   comments_as_tokens,
   comments_of,
@@ -32,6 +34,7 @@ const {
   to_stream
 } = require('./parser_nodes');
 
+const unspaced = new Set([TOKEN.SEMICOLON, TOKEN.EOF]); // even after a tag
 const leaves_case = new Set(['break', 'continue', 'return', 'throw']);
 const on_own_line = new Set(['if', 'for', 'while', 'do']); // as the body of another
 const spaced_heads = new Set(['catch', 'with']);
@@ -55,10 +58,15 @@ class Parser {
     this.width = Math.max(options.wrap_line_length, 0) || Infinity;
     this.tokens = []; // those read so far
     this.position = 0;
-    this.reads_all = has_preserved; // before it parses any
+    const { has_tags } = tokenizer;
+    this.reads_all = has_preserved || has_tags; // before it parses any
     if (this.reads_all) {
       while (this.peek(this.tokens.length)) {} // jshint ignore:line
       this.tokens = merge_preserved(this.tokens);
+    }
+    if (has_tags) {
+      tokenizer.pair_tags();
+      this.tokens = place_tags(this.tokens);
     }
     this.current = this.peek(0);
     this.last_text = '';
@@ -86,6 +94,17 @@ class Parser {
     return this.tokens[this.position + offset];
   }
 
+  // Whether the token is after a tag that is not a value.
+  follows_tag() {
+    const before = this.tokens[this.position - 1];
+    return !!before && before.type === TOKEN.TAG && !before.is_operand;
+  }
+
+  // Whether the token, which gets that role, keeps the space that the source has.
+  has_own_space(role) {
+    return this.follows_tag() && role !== 'separator' && !unspaced.has(this.current.type);
+  }
+
   at_text(text) {
     return this.current.text === text && this.current.type !== TOKEN.STRING;
   }
@@ -95,7 +114,13 @@ class Parser {
   }
 
   at_closer() {
-    return is_closer(this.current);
+    return is_closer(this.current) || this.at_section_end();
+  }
+
+  // At a tag that ends a branch of a section: see parser_tags.js.
+  at_section_end() {
+    const { place, tag } = this.current;
+    return place === 'section' && tag.kind !== 'open';
   }
 
   // At `default:`, and not `export default`.
@@ -106,7 +131,7 @@ class Parser {
   * root() {
     const children = [];
     while (this.current.type !== TOKEN.EOF) {
-      children.push(yield this.statement());
+      this.add(children, yield this.member(children, 'section.block', this.statement));
     }
     // The end of the input, which holds any comments left over.
     const end = this.take(false, undefined, 'close');
@@ -117,6 +142,7 @@ class Parser {
 
   take(space_before, wrap_before, role, kind) {
     const token = this.current;
+    const spaced = this.has_own_space(role) ? this.is_spaced() : space_before;
     this.position++;
     this.current = this.peek(0);
     if (token.text) {
@@ -132,7 +158,7 @@ class Parser {
       text: token.text,
       role,
       kind,
-      spaceBefore: space_word(space_before),
+      spaceBefore: space_word(spaced),
       newlinesBefore: token.newlines + swallowed,
       commentsBefore: comments,
       wrapBefore: wrap_before,
@@ -157,6 +183,69 @@ class Parser {
       this.replace_comments(to_stream(comments));
     }
     return touching.map(({ text }) => text).join('');
+  }
+
+  // Reads a tag on its own, a section, or with `read` what else the block has there. Also
+  // to be run with `yield`. Gives a node, unless `read` adds those to the children itself.
+  member(children, section_kind, read) {
+    const { place, tag } = this.current;
+    if (place === 'alone') {
+      return this.take_lone_tag();
+    }
+    if (place === 'section' && tag.kind === 'open') {
+      return this.section(section_kind, read);
+    }
+    return read.call(this, children);
+  }
+
+  add(children, node) {
+    if (node) {
+      children.push(node);
+    }
+  }
+
+  take_tag(role, kind) {
+    const { last_text } = this;
+    const spaced = this.is_spaced();
+    const node = this.take(spaced, undefined, role, kind);
+    this.last_text = last_text;
+    return node;
+  }
+
+  // Whether the source has whitespace before the token.
+  is_spaced() {
+    return this.current.newlines > 0 || this.current.whitespace_before !== '';
+  }
+
+  // Such as a comment. It stays beside the code that it was beside.
+  take_lone_tag() {
+    const is_beside = !is_on_new_line(this.current);
+    const node = this.take_tag();
+    if (is_beside && this.position > 1) {
+      node.wrapBefore = 'forbid';
+    }
+    if (!is_closer(this.current) && !this.current.place && !is_on_new_line(this.current)) {
+      node.wrapAfter = 'forbid';
+    }
+    return node;
+  }
+
+  * section(kind, read) {
+    const opener = this.current.tag;
+    const children = [this.take_tag('open')];
+    while (this.current.type !== TOKEN.EOF) {
+      if (!this.at_section_end()) {
+        this.add(children, yield this.member(children, kind, read));
+      } else if (!is_tag_of(opener, this.current.tag)) { // it goes with a section around this one
+        break;
+      } else if (this.current.tag !== own_closer(opener)) {
+        children.push(this.take_tag('separator', 'section.middle'));
+      } else {
+        children.push(this.take_tag('close'));
+        break;
+      }
+    }
+    return make_section(kind, children);
   }
 
   class_member() {
@@ -260,7 +349,7 @@ class Parser {
     }
     const cases = [this.take(true, undefined, 'open')];
     while (!this.at_closer()) {
-      cases.push(yield this.switch_member());
+      this.add(cases, yield this.member(cases, 'section.block', this.switch_member));
     }
     if (this.at_text('}')) {
       cases.push(this.take(false, undefined, 'close'));
@@ -273,6 +362,16 @@ class Parser {
 
   at_case() {
     return this.at_word('case') || this.at_word('default');
+  }
+
+  // At a section that starts with a case.
+  at_case_section() {
+    let offset = 0;
+    while (this.peek(offset).place === 'section' && this.peek(offset).tag.kind === 'open') {
+      offset++;
+    }
+    const { type, text } = this.peek(offset);
+    return offset > 0 && type === TOKEN.RESERVED && (text === 'case' || text === 'default');
   }
 
   switch_member() {
@@ -288,9 +387,9 @@ class Parser {
       children.push(yield this.brace('block'));
     }
     let runs_on = true;
-    while (!this.at_closer() && !this.at_case()) {
+    while (!this.at_closer() && !this.at_case() && !this.at_case_section()) {
       runs_on = !(this.current.type === TOKEN.RESERVED && leaves_case.has(this.current.text));
-      children.push(yield this.statement());
+      this.add(children, yield this.member(children, 'section.block', this.statement));
     }
     if (runs_on && !this.at_closer()) {
       this.take_case_comments(children);
@@ -375,6 +474,9 @@ class Parser {
   }
 
   * body() {
+    if (this.current.place && !this.at_section_end()) {
+      return yield this.member([], 'section.block', this.statement);
+    }
     if (this.at_text(';')) {
       return this.take(false, 'forbid');
     }
@@ -475,7 +577,7 @@ class Parser {
     let depth = 0;
     let offset = 0;
     for (let token = this.current; token; token = this.peek(offset)) {
-      if (offset > 0 && follows_newline(token)) {
+      if (token.place || (offset > 0 && follows_newline(token))) {
         return false;
       }
       const end = end_of_template(ahead => this.peek(ahead), offset);
@@ -592,12 +694,10 @@ class Parser {
   }
 
   * brace_members(children, kind, is_class) {
+    const is_object = kind === 'object';
+    const read = is_object ? this.take_property : is_class ? this.class_member : this.statement;
     while (!this.at_closer()) {
-      if (kind === 'object') {
-        yield this.take_property(children);
-      } else {
-        children.push(yield is_class ? this.class_member() : this.statement());
-      }
+      this.add(children, yield this.member(children, is_object ? 'section.object' : 'section.block', read));
     }
   }
 
@@ -627,8 +727,15 @@ class Parser {
     const was_in_array = this.in_array;
     this.in_array = kind === 'array';
     let row_end = '';
+    const read_item = function*(siblings) {
+      row_end = this.add_item(siblings, yield this.expression('item', kind), row_end);
+    };
     while (!this.at_closer()) {
-      row_end = this.add_item(children, yield this.expression('item', kind), row_end);
+      if (this.current.place) {
+        this.add(children, yield this.member(children, 'section.items', read_item));
+      } else {
+        row_end = this.add_item(children, yield this.expression('item', kind), row_end);
+      }
     }
     if (this.current.type === TOKEN.END_EXPR) {
       children.push(this.take(false, undefined, 'close'));

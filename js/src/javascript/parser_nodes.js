@@ -197,8 +197,12 @@ function source_text(token) {
 }
 
 // The token and its comments, as they were in the source.
+function source_text_of(token) {
+  return comments_of(token).map(source_text).join('') + source_text(token);
+}
+
 function make_source_token(token) {
-  return make_token(comments_of(token).map(source_text).join('') + source_text(token), 0, false);
+  return make_token(source_text_of(token), 0, false);
 }
 
 // No settings name these kinds, so nothing changes how the blocks print.
@@ -262,6 +266,7 @@ module.exports = {
   prefix_operators,
   print_as_is,
   source_indent,
+  source_text_of,
   starts_labelled,
   to_stream
 };

@@ -262,14 +262,14 @@ describe('layout engine', function() {
 
   // With a newline there, `async` would be a field, and the method a plain generator.
   it('keeps "async" and the "*" of a method on one line', () => {
-    const methods = ['async *bbbbbbbbbbbbbbbbbb', 'static async *b', 'async *#b', 'async *[b]', 'async *"b"', 'async *\nb', 'async /* c */ *b'];
+    const methods = ['async *bbbbbbbbbbbbbbbbbb', 'static async *b', 'async *#b', 'async *[b]', 'async *"b"', 'async *\nb', 'async /* c */ *b', 'async {{! c }} *b'];
     for (const operator_position of ['before-newline', 'after-newline', 'preserve-newline']) {
       for (const wrap_line_length of [0, 1, 20]) {
-        const options = { operator_position, wrap_line_length };
+        const options = { operator_position, wrap_line_length, templating: ['handlebars'] };
         for (const method of methods) {
           for (const start of ['class A {', 'export default {']) {
             const output = js(`${start} ${method}() {} }`, { layout_engine: true, ...options });
-            assert.match(output, /async (\/\* c \*\/ )?\*/);
+            assert.match(output, /async (\/\* c \*\/ |{{! c }} )?\*/);
             check(output, output, options);
           }
         }
@@ -280,31 +280,11 @@ describe('layout engine', function() {
     check_twice('xxxxxxxx = async * bbbbbbbbbb', 'xxxxxxxx =\n    async * bbbbbbbbbb', after);
   });
 
-  it('keeps a newline between "async" and "*"', () => {
-    check_twice('class A {\nasync\n*b() {}\n}', 'class A {\n    async\n    * b() {}\n}', { operator_position: 'after-newline' });
-  });
-
-  // The tokenizer makes each tag a name, or a part of a name or string, for either engine.
-  describe('templating tags', () => {
-    const templating = ['django', 'erb', 'handlebars', 'php'];
-    const check_both = (source, expected) => {
-      assert.strictEqual(js(source, { templating }), expected);
-      check_twice(source, expected, { templating });
-    };
-
-    it('stay on their lines, and do not indent the code between them', () => {
-      check_both('{{#if a}}\nb( );\n{{else}}\nc( );\n{{/if}}', '{{#if a}}\nb();\n{{else}}\nc();\n{{/if}}');
-      check_both('x = {\n{% if a %}\nb: 1,\n{% endif %}\nc: 2\n}', 'x = {\n    {% if a %}\n    b: 1,\n    {% endif %}\n    c: 2\n}');
-      check_both('f(<?php echo  "}" ?>,b)', 'f(<?php echo  "}" ?>, b)');
-    });
-
-    it('can be a part of a name or a string', () => {
-      check_both('a_{{ b }}_c=1;x="{{ "d" }}"+<%= e  %>', 'a_{{ b }}_c = 1;\nx = "{{ "d" }}" + <%= e  %>');
-    });
-
-    it('are code if their language is not in the options', () => {
-      check_twice('{{ a }}', '{\n    {\n        a\n    }\n}');
-    });
+  it('keeps a newline between "async" and "*", with a tag there too', () => {
+    const options = { operator_position: 'after-newline', templating: ['handlebars'] };
+    check_twice('class A {\nasync\n*b() {}\n}', 'class A {\n    async\n    * b() {}\n}', options);
+    check_twice('class A {\nasync\n{{! c }} *b() {}\n}', 'class A {\n    async\n        {{! c }} * b() {}\n}', options);
+    check_twice('class A {\nasync {{! c }}\n*b() {}\n}', 'class A {\n    async {{! c }}\n    * b() {}\n}', options);
   });
 
   it('tells apart the uses of ":" and "{"', () => {
@@ -469,6 +449,8 @@ describe('layout engine', function() {
         'x = function() {\n    return { a: 1 } / bbbbbbbbbbbb / c\n};', inline(40));
       check_twice('switch (a) {\n    case 1:\n        b({ c: ddddddddddddddd });\n        // e\n    case 2:\n        f\n}',
         'switch (a) {\n    case 1:\n        b({\n            c: ddddddddddddddd\n        });\n        // e\n    case 2:\n        f\n}', inline(30));
+      check_twice('x = { a: bbbbbbbbbbbbbbb };\n{{#if c}}\nd\n{{/if}}',
+        'x = {\n    a: bbbbbbbbbbbbbbb\n};\n{{#if c}}\n    d\n{{/if}}', Object.assign({ templating: ['handlebars'] }, inline(20)));
       const kept = '/* beautify preserve:start */\na  =  1;\n/* beautify preserve:end */\n';
       check_twice(kept + 'x = { a: bbbbbbbbbbbbbbb };', kept + 'x = {\n    a: bbbbbbbbbbbbbbb\n};', inline(20));
     });

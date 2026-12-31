@@ -76,6 +76,7 @@ class Expression {
     this.is_class = false; // the next `{` starts the body of a class
     this.needs_body = false; // after `function` or `class`, until the `{`
     this.is_method = false; // after `name() {}`, if in an object
+    this.sections = undefined; // for each one around the current token, the state before it
   }
 
   // Returns the nodes, or a generator that does: see run_nested.
@@ -108,7 +109,11 @@ class Expression {
   }
 
   note_previous() {
-    this.previous = this.parser.tokens[this.parser.position - 1];
+    const token = this.parser.tokens[this.parser.position - 1];
+    if (token.type === TOKEN.TAG && !token.is_operand) {
+      return;
+    }
+    this.previous = token;
     this.last = this.previous.text;
     this.after_restricted = this.previous.type === TOKEN.RESERVED && restricted.has(this.last);
   }
@@ -127,6 +132,8 @@ class Expression {
 
   ends_before(token) {
     switch (token.type) {
+      case TOKEN.TAG:
+        return this.ends_before_tag(token);
       case TOKEN.SEMICOLON:
         return true;
       case TOKEN.COMMA:
@@ -135,6 +142,10 @@ class Expression {
         return this.ends_case(token) || this.ends_without_separator(token);
     }
     return this.ends_without_separator(token);
+  }
+
+  ends_before_tag(token) {
+    return !!token.place || (!!token.starts_member && !!this.previous) || (token.is_operand && this.ends_without_separator(token));
   }
 
   // At the `:` of `case a:`.
@@ -228,6 +239,8 @@ class Expression {
   // Adds the token, or returns a generator that reads the node which starts with it.
   add(token) {
     switch (token.type) {
+      case TOKEN.TAG:
+        return this.add_tag(token);
       case TOKEN.COMMA:
         return this.add_comma();
       case TOKEN.EQUALS:
@@ -246,9 +259,54 @@ class Expression {
     return this.add_operand(token);
   }
 
+  // A tag that is part of the expression. Its spaces stay as they were.
+  add_section_tag(token) {
+    const starts_value = !this.parser.follows_tag() && !!this.previous && this.previous.type === TOKEN.EQUALS;
+    const node = this.parser.take_tag('separator', 'tag');
+    if (starts_value) {
+      node.spaceBefore = 'prefer';
+    }
+    node.wrapBefore = this.after_restricted && is_on_new_line(token) ? 'require' : this.wrap_before();
+    this.nodes.push(node);
+    this.glued = false;
+    this.follow_section(token.tag);
+  }
+
+  // The code after a tag follows what is before it, but each branch follows what is
+  // before the section.
+  follow_section(tag) {
+    if (!tag) {
+      return;
+    }
+    this.sections = this.sections || [];
+    const section = this.sections[this.sections.length - 1];
+    if (tag.closer) {
+      const { previous, last, is_operand, after_restricted, ternary_depth } = this;
+      this.sections.push({ closer: tag.closer, before: { previous, last, is_operand, after_restricted, ternary_depth } });
+    } else if (section && tag === section.closer) {
+      this.sections.pop();
+    } else if (section && tag.opener && tag.opener.closer === section.closer) {
+      Object.assign(this, section.before);
+    }
+  }
+
+  add_tag(token) {
+    return token.is_operand ? this.add_value_tag() : this.add_section_tag(token);
+  }
+
+  // Such as `{% url "a" %}`. It may be only a part of a name.
+  add_value_tag() {
+    const spaced = this.is_operand ? this.parser.is_spaced() : !this.glued;
+    this.push(this.parser.take(spaced, this.wrap_before()), true);
+  }
+
   add_comma() {
     const parser = this.parser;
+    const follows_tag = parser.follows_tag();
     const comma = parser.take(false, undefined, 'separator', this.is_declaration && this.assigned ? 'declaration' : 'comma');
+    if (follows_tag) {
+      comma.newlinesBefore = 0; // it would go before the tag
+    }
     if (parser.options.comma_first && parser.at_word('function')) {
       comma.wrapBefore = 'require';
     }
@@ -330,6 +388,7 @@ class Expression {
   }
 
   add_infix(text) {
+    const starts_branch = this.parser.follows_tag() && is_on_new_line(this.parser.current);
     let kind = positionable.has(text) ? 'operator' : 'otherOperator';
     if (text === '?') {
       this.ternary_depth++;
@@ -341,7 +400,8 @@ class Expression {
     }
     // On a new line after `async`, a `*` would start another member or statement.
     const wrap_before = text === '*' ? this.wrap_before() : undefined;
-    this.push(this.parser.take(true, wrap_before, 'separator', kind), false);
+    // After a tag, it stays on its line whatever `operator_position` says.
+    this.push(this.parser.take(true, wrap_before, 'separator', starts_branch ? 'tag' : kind), false);
   }
 
   braces() {
@@ -367,6 +427,10 @@ class Expression {
   }
 
   is_object() {
+    const { holds } = this.parser.current; // see parser_tags.js
+    if (holds) {
+      return holds === 'object';
+    }
     return this.parser.looks_like_object() ||
       (!this.is_operand && this.last !== '=>' && this.label_end !== this.parser.position && this.needs_operand());
   }
@@ -393,7 +457,7 @@ class Expression {
     const parser = this.parser;
     const before = parser.tokens[this.start - 1];
     return !!before.directives || // see ends_preserved
-      (before.type === TOKEN.COMMA && (this.list_kind === 'array' || parser.current.comments_before));
+      before.type === TOKEN.TAG || (before.type === TOKEN.COMMA && (this.list_kind === 'array' || parser.current.comments_before));
   }
 
   brackets(token) {
@@ -401,7 +465,7 @@ class Expression {
     const follows = this.is_operand || this.is_called(text);
     const spaced = (text === '(' && this.space_after_function()) || (!this.glued && !follows);
     const kind = text !== '[' ? 'call' : this.is_operand ? 'index' : 'array';
-    return this.parser.bracket(kind, spaced, follows ? 'forbid' : this.wrap_before());
+    return this.parser.bracket(kind, spaced, follows && !this.parser.follows_tag() ? 'forbid' : this.wrap_before());
   }
 
   template(token) {
@@ -422,7 +486,7 @@ class Expression {
 
   // `in() {}`
   names_method() {
-    return (this.context === 'member' || this.context === 'property') &&
+    return !!this.previous && (this.context === 'member' || this.context === 'property') &&
       (word_operators.has(this.last) || this.previous.type === TOKEN.RESERVED);
   }
 
@@ -472,8 +536,14 @@ class Expression {
     // In `a, function() {}` outside brackets, the function gets a new line.
     const starts_line = is_function && this.is_statement && this.last === ',' && !this.parser.options.comma_first;
     const wrap_before = starts_line ? 'require' : this.wrap_before();
-    const spaced = (!this.glued || is_function) && !this.is_tagged(token);
-    return this.parser.take(spaced, wrap_before);
+    return this.parser.take(this.is_spaced_operand(token), wrap_before);
+  }
+
+  is_spaced_operand(token) {
+    if (this.is_operand && this.previous && this.previous.type === TOKEN.TAG) { // it may go on with a value
+      return this.parser.is_spaced();
+    }
+    return (!this.glued || token.text === 'function') && !this.is_tagged(token);
   }
 
   // Whether the token is the template string of a tagged one, with no space.

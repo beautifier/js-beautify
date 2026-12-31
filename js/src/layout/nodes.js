@@ -24,4 +24,13 @@ function make_nothing() {
   return { ...make_token('', 0, false), wrapBefore: 'forbid' };
 }
 
-module.exports = { make_block, make_nothing, make_token, space_word };
+// Makes the block of a section, given its tags and what is between them. What comes right after
+// the opening tag is indented. So if the first branch is empty, something has to stand for it, or
+// the middle tag that ends it would not line up with the others.
+function make_section(kind, children) {
+  const { 1: second } = children;
+  const is_empty = !!second && second.kind === 'section.middle';
+  return make_block(kind, is_empty ? [children[0], make_nothing(), ...children.slice(1)] : children);
+}
+
+module.exports = { make_block, make_nothing, make_section, make_token, space_word };
