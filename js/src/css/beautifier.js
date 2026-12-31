@@ -419,6 +419,7 @@ Beautifier.prototype.handle_at_keyword = function(token) {
 
 Beautifier.prototype.handle_block_open = function(token) {
   this._bracketLevel = 0;
+  token.inside_rule = this._insideRule;
   this._insideAtRulePrelude = false;
   if (this._insidePropertyValue) {
     this._insidePropertyValue = false;
@@ -493,7 +494,8 @@ Beautifier.prototype.handle_block_close = function(token) {
     // only the "}" is outdented, what follows is still inside whatever is around the block
     this.indent();
   }
-  this._insideRule = false;
+  // back to what is around the block, more declarations can follow in a rule
+  this._insideRule = token.opened !== null && token.opened.inside_rule;
   // the last declaration in a block may not have a ";"
   this._insideNonSemiColonValues = false;
   if (this._nestedLevel) {
@@ -517,6 +519,13 @@ Beautifier.prototype.handle_block_close = function(token) {
       this._output.add_new_line(true);
     }
   }
+};
+
+// True for the colon in "@media (max-width : 1px)", but not in "@supports selector(a :hover)"
+Beautifier.prototype.is_feature_colon = function(token) {
+  var paren = token.parent;
+  return this._enteringConditionalGroup && paren && paren.type === TOKEN.PAREN_OPEN &&
+    (paren.previous.type !== TOKEN.WORD || paren.full_whitespace_before);
 };
 
 Beautifier.prototype.handle_colon = function(token) {
@@ -549,10 +558,11 @@ Beautifier.prototype.handle_colon = function(token) {
     // sass nested pseudo-class don't use a space
 
     // preserve space before pseudoclasses/pseudoelements, as it means "in any child"
-    // QUIRK: a space counts here even if it was already skipped, and it is also kept in
-    // media features such as "(max-width : 1px)" (#1737)
+    // QUIRK: a space counts here even if it was already skipped
     // A space after a comma is up to handle_comma
-    if (token.previous.type !== TOKEN.COMMA &&
+    if (this.is_feature_colon(token)) {
+      this._output.space_before_token = false;
+    } else if (token.previous.type !== TOKEN.COMMA &&
       (this._is_after_space || / $/.test(token.full_whitespace_before))) {
       this._output.space_before_token = true;
     }

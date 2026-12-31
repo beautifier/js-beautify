@@ -398,6 +398,7 @@ class Beautifier:
 
     def handle_block_open(self, token):
         self._bracketLevel = 0
+        token.inside_rule = self._insideRule
         self._insideAtRulePrelude = False
         if self._insidePropertyValue:
             self._insidePropertyValue = False
@@ -463,7 +464,8 @@ class Beautifier:
         if token.parent and token.opened and self.skips_block_indent(token.opened):
             # only the "}" is outdented, what follows is still inside whatever is around the block
             self.indent()
-        self._insideRule = False
+        # back to what is around the block, more declarations can follow in a rule
+        self._insideRule = token.opened is not None and token.opened.inside_rule
         # the last declaration in a block may not have a ";"
         self._insideNonSemiColonValues = False
         if self._nestedLevel:
@@ -490,6 +492,16 @@ class Beautifier:
             self._output.trim(True)
             if self._options.brace_style == "expand" and not next_argument:
                 self._output.add_new_line(True)
+
+    # True for the colon in "@media (max-width : 1px)", but not in "@supports selector(a :hover)"
+    def is_feature_colon(self, token):
+        paren = token.parent
+        return (
+            self._enteringConditionalGroup
+            and paren is not None
+            and paren.type == TOKEN.PAREN_OPEN
+            and (paren.previous.type != TOKEN.WORD or paren.full_whitespace_before)
+        )
 
     def handle_colon(self, token):
         if not token.full_whitespace_before and not token.block_ahead:
@@ -524,10 +536,11 @@ class Beautifier:
             # sass nested pseudo-class don't use a space
 
             # preserve space before pseudoclasses/pseudoelements, as it means "in any child"
-            # QUIRK: a space counts here even if it was already skipped, and it is also kept in
-            # media features such as "(max-width : 1px)" (#1737)
+            # QUIRK: a space counts here even if it was already skipped
             # A space after a comma is up to handle_comma
-            if token.previous.type != TOKEN.COMMA and (
+            if self.is_feature_colon(token):
+                self._output.space_before_token = False
+            elif token.previous.type != TOKEN.COMMA and (
                 self._is_after_space or token.full_whitespace_before.endswith(" ")
             ):
                 self._output.space_before_token = True

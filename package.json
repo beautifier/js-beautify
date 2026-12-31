@@ -1,6 +1,6 @@
 {
   "name": "js-beautify",
-  "version": "2.0.3",
+  "version": "2.1.0",
   "description": "beautifier.io for node",
   "main": "js/index.js",
   "browser": {
@@ -74,10 +74,6 @@
     "glob": "^15.0.8",
     "js-cookie": "^3.0.8",
     "nopt": "^10.0.1"
-  },
-  "overrides": {
-    "diff": "^8.0.4",
-    "serialize-javascript": "^7.1.5"
   },
   "devDependencies": {
     "@codemirror/commands": "^6.11.2",
