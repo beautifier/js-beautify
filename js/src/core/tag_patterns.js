@@ -23,21 +23,21 @@ function any_tag(patterns, languages) {
 const can_precede_string = /[\s([{,:.=+\-!?&|<>*\/%"'`]$/;
 const ends_value = /^(?:,?[^\S\n]*(?:\n|$)|\s*[+;)\]}])/;
 const is_only_start = /^\W*$|\w\s+$/; // or only a name after that, such as `{% if `
-const goes_on = /^\s*[,.:=?!|&]/;
+const goes_on = /^\s*[,.:=?!|&]/; // unless a language has fewer operators
 
 // Whether the quote of a string ends it, given what is around that in a tag. Either the
 // string has text such as `{{`, or the tag has a string of its own. No such string starts
 // after a name, a closing bracket or a `;`, or is likely to start before a `+`, a `;`, a
 // closing bracket or the end of the line. Near the start of the tag, one is not likely to
 // start before a comma or another operator either.
-function ends_string(before, after) {
-  return !can_precede_string.test(before) || ends_value.test(after) || (is_only_start.test(before) && goes_on.test(after));
+function ends_string(before, after, operators) {
+  return !can_precede_string.test(before) || ends_value.test(after) || (is_only_start.test(before) && operators.test(after));
 }
 
 // Whether the tag is in a string with those quotes, not some of its text and code after it.
-function is_in_string(tag, quote) {
+function is_in_string(tag, quote, operators = goes_on) {
   const position = tag.replace(/\\[^]/g, '  ').search(quote === '`' ? /`|\$\{/ : quote);
-  return position < 0 || (tag[position] === quote && !ends_string(tag.slice(0, position), tag.slice(position + 1)));
+  return position < 0 || (tag[position] === quote && !ends_string(tag.slice(0, position), tag.slice(position + 1), operators));
 }
 
 // The text of a string and the tags in it, up to where `pattern` stops for something else.
