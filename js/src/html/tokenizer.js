@@ -127,12 +127,13 @@ Tokenizer.prototype._get_next_token = function(previous_token, open_token) { // 
     return this._create_token(TOKEN.EOF, '');
   }
 
+  // Raw content comes first, because the content of a <pre> can start with "{{"
+  token = token || this._read_raw_content(c, previous_token, open_token);
   token = token || this._read_open_handlebars(c, open_token);
   token = token || this._read_attribute(c, previous_token, open_token);
   token = token || this._read_close(c, open_token);
   token = token || this._read_script_and_style(c, previous_token);
   token = token || this._read_control_flows(c, open_token);
-  token = token || this._read_raw_content(c, previous_token, open_token);
   token = token || this._read_content_word(c, open_token);
   token = token || this._read_comment_or_cdata(c);
   token = token || this._read_processing(c);
