@@ -26,6 +26,7 @@
     "!js/src/core/smarty_tags.js",
     "!js/src/css/layout_*.js",
     "!js/src/layout/README.md",
+    "!js/src/layout/frames.js",
     "!js/src/layout/index.ts"
   ],
   "scripts": {
