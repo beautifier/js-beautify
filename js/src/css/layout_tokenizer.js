@@ -8,7 +8,7 @@
 
 const { Tokenizer, TOKEN } = require('./tokenizer');
 const { Pattern } = require('../core/pattern');
-const { any_tag, code_tags, is_in_string, quoted, read_text, tag_start, tags_in_text, value_of } = require('../core/tag_patterns');
+const { any_tag, code_tags, is_in_string, is_brace, quoted, read_text, tags_in_text, value_of } = require('../core/tag_patterns');
 const { TemplateReader } = require('../core/template_reader');
 const { make_token } = require('../layout/nodes');
 
@@ -26,16 +26,20 @@ function is_value({ text, prints }) {
   return prints || (text.startsWith('{{') && !text.startsWith('{{!'));
 }
 
+const brace_types = { '{': TOKEN.BLOCK_OPEN, '}': TOKEN.BLOCK_CLOSE };
+
 class LayoutTokenizer extends Tokenizer {
-  // `languages` has some of 'django', 'erb', 'handlebars' and 'php'.
-  constructor(source_text, languages) {
+  // `languages` has some of 'django', 'erb', 'handlebars' and 'php'. create_reader(input)
+  // returns the TemplateReader, for a caller that has one of its own.
+  constructor(source_text, languages, create_reader = input => new TemplateReader(input, languages)) {
     super(source_text);
-    this._templates = new TemplateReader(this._input, languages);
+    this._templates = create_reader(this._input);
     this._tag_in_code = any_tag(tags_in_code, languages);
     const tag_in_text = any_tag(tags_in_text, languages);
+    const { text_tag_start } = this._templates;
     // They have to end on the same line.
     const read_up_to = (end, is_part) => {
-      const pattern = new Pattern(this._input).until(new RegExp(`[${end}\\n\\\\]|${tag_start.source}`));
+      const pattern = new Pattern(this._input).until(new RegExp(`[${end}\\n\\\\]|${text_tag_start.source}`));
       return { read: () => this._read_text(pattern, tag_in_text, tag => !tag.includes('\n') && is_part(tag)) };
     };
     this.__patterns.single_quote = read_up_to("'", tag => is_in_string(tag, "'", no_string_after));
@@ -50,7 +54,7 @@ class LayoutTokenizer extends Tokenizer {
   }
 
   _read_text(...args) {
-    const text = read_text(this._input, ...args);
+    const text = read_text(this._templates, ...args);
     this._text_end = this._input.__position;
     return text;
   }
@@ -70,19 +74,28 @@ class LayoutTokenizer extends Tokenizer {
   }
 
   _read_tag() {
-    if (!this._input.test(this._tag_in_code)) {
+    if (!this._at_tag(0)) {
       return null;
     }
     const found = this._templates.read();
+    if (is_brace(found, this.__previous)) {
+      const brace = this._create_token(brace_types[found.brace], found.brace);
+      brace.source = found.text;
+      return brace;
+    }
     const token = this._create_token(TOKEN.WORD, found.text);
     token.is_tag = !!found.tag || !is_value(found);
     token.tag = found.tag;
     return token;
   }
 
+  _at_tag(offset) {
+    return !!this._templates.peek_known(offset) || this._input.test(this._tag_in_code, offset);
+  }
+
   // `#{{ id }}` is not `#{` and then something else.
   _read_interpolation(c, open_token) {
-    if (/[#@]/.test(c) && this._input.test(this._tag_in_code, 1)) {
+    if (/[#@]/.test(c) && this._at_tag(1)) {
       return this._create_token(TOKEN.WORD, this._input.next());
     }
     return super._read_interpolation(c, open_token);
@@ -123,11 +136,13 @@ function is_unfinished(token) {
   return next.type !== TOKEN.PAREN_CLOSE && is_url(token);
 }
 
+const source_of = ({ source, text }) => source || text;
+
 function text_up_to(token, last) {
-  let { text } = token;
+  let text = source_of(token);
   while (token !== last) {
     token = token.next;
-    text += token.full_whitespace_before + token.text;
+    text += token.full_whitespace_before + source_of(token);
   }
   return text;
 }
@@ -142,10 +157,11 @@ function make_comment({ type, newlines }, text) {
 //   is_value    whether it is such a value
 //   place       set by layout_tags.js
 //   is_kept     whether it has several tokens of the source in it, and ends with a block
+//   source      what it prints, if that is not its text, as for a tag that stands for a brace
 //   text_start  its position in the source
 //   end
-function make_css_token({ newlines, full_whitespace_before, tag, is_tag }, last, text, comments, text_start) {
-  const token = make_token(text, newlines, full_whitespace_before !== '');
+function make_css_token({ newlines, full_whitespace_before, tag, is_tag, source, text: own_text }, last, text, comments, text_start) {
+  const token = make_token(source ? own_text : text, newlines, full_whitespace_before !== '');
   token.commentsBefore = comments;
   token.wrapAfter = is_unfinished(last) ? 'require' : undefined;
   return Object.assign(token, {
@@ -154,14 +170,16 @@ function make_css_token({ newlines, full_whitespace_before, tag, is_tag }, last,
     is_value: is_tag === false,
     place: undefined,
     is_kept: false,
+    source,
     text_start,
     end: text_start + text.length
   });
 }
 
 // The end of the input is an empty token, which holds any comments before it.
-function tokenize(source_text, languages) {
-  const tokenizer = languages.length ? new LayoutTokenizer(source_text, languages) : new Tokenizer(source_text);
+function tokenize(source_text, languages, create_reader) {
+  const has_tags = create_reader || languages.length;
+  const tokenizer = has_tags ? new LayoutTokenizer(source_text, languages, create_reader) : new Tokenizer(source_text);
   const tokens = [];
   let comments = [];
   let position = 0;

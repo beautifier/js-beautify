@@ -8,6 +8,7 @@
 const { Pattern } = require('./pattern');
 const { django_tag, handlebars_tag } = require('./template_tags');
 const { read_erb, read_php } = require('./code_tags');
+const { tag_start } = require('./tag_patterns');
 const { StepPairer, pair_tags } = require('../layout/sections');
 
 class TemplateReader {
@@ -18,6 +19,7 @@ class TemplateReader {
     this.has_handlebars = languages.includes('handlebars');
     this.has_erb = languages.includes('erb');
     this.has_php = languages.includes('php');
+    this.text_tag_start = tag_start; // where a tag can start in a string
     this.tags = { django: [], handlebars: [] };
     this.pairers = { erb: new StepPairer(), php: new StepPairer() };
 
@@ -25,6 +27,21 @@ class TemplateReader {
     this.django = pattern(/{%/, /%}/);
     this.django_comment = pattern(/{#/, /#}/);
     this.values = [pattern(/{{!--/, /--}}/), pattern(/{{{/, /}}}/), pattern(/{{/, /}}/)];
+  }
+
+  // The tag that starts that many places ahead, if a list of tags has it. Those are tags
+  // wherever they are, and whatever they look like. They have `prints`, `brace` and `is_flat`
+  // too: see smarty_tags.js. This class has no such list.
+  peek_known() {
+    return undefined;
+  }
+
+  read_known() {
+    const found = this.peek_known(0);
+    if (found) {
+      this.input.__position += found.text.length;
+    }
+    return found;
   }
 
   // Finds the partners of the tags read so far, once there are no more. Those of ERB and PHP
