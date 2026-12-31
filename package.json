@@ -21,8 +21,13 @@
     "js/lib/unpackers/",
     "js/index.js",
     "js/src/",
+    "!js/src/core/angular_blocks.js",
+    "!js/src/core/page_language.js",
+    "!js/src/core/smarty_tags.js",
     "!js/src/css/layout_*.js",
+    "!js/src/html/layout_*.js",
     "!js/src/layout/README.md",
+    "!js/src/layout/frames.js",
     "!js/src/layout/index.ts"
   ],
   "scripts": {

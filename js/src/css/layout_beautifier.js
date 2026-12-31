@@ -1,7 +1,7 @@
 /*jshint esversion: 11, node: true */
 
 // A trial: tokenize, parse to a tree, then let layout/index.ts decide where lines wrap. Only
-// tests use it. See index.js for the current beautifier.
+// the HTML trial and tests use it. See index.js for the current beautifier.
 
 'use strict';
 
@@ -146,10 +146,11 @@ function create_settings(options) {
 
 const tag_languages = new Set(['django', 'erb', 'handlebars', 'php']);
 
-function parse_source(source_text, options) {
+// `create_reader` is for tags that only the caller can read. See layout_tokenizer.js.
+function parse_source(source_text, options, create_reader) {
   const languages = options.templating.filter(language => tag_languages.has(language));
-  const tokens = tokenize(source_text, languages);
-  return parse(languages.length ? place_tags(tokens, source_text) : tokens);
+  const tokens = tokenize(source_text, languages, create_reader);
+  return parse(create_reader || languages.length ? place_tags(tokens, source_text) : tokens);
 }
 
 function beautify(source_text, raw_options) {

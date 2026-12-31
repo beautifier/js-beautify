@@ -52,7 +52,7 @@ function keep_splits(tokens, source_text) {
     const [first] = parts;
     const last = last_of(parts);
     const text = source_text.slice(first.text_start, last.end);
-    return { ...first, text, tag: undefined, is_tag: false, is_kept: last.text === '}', end: last.end };
+    return { ...first, text, tag: undefined, is_tag: false, source: undefined, is_kept: last.text === '}', end: last.end };
   });
 }
 

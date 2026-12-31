@@ -7,8 +7,9 @@ language supplies a tree of blocks and tokens; the user supplies settings.
 
 It is experimental. JavaScript uses it with the undocumented `layout_engine`
 option, from the API, a config file or the options for a page with scripts. The command
-line has no flag for it yet. `../css/layout_beautifier.js` is a trial for CSS, which only
-tests use. Nothing in this folder depends on a language, or on the rest of js-beautify.
+line has no flag for it yet. `../html/layout_beautifier.js` is a trial for HTML, and
+`../css/layout_beautifier.js` is one for CSS. Nothing in this
+folder depends on a language, or on the rest of js-beautify.
 
 - `index.ts` is the engine. The build compiles it to `index.js`, which git
   ignores: run `make js` after changing it.
@@ -17,6 +18,7 @@ tests use. Nothing in this folder depends on a language, or on the rest of js-be
 - `sections.js` pairs templating tags, such as `{{#if a}}` and `{{/if}}`, and makes blocks of
   them. See [the design](../../../docs/layout/templating-design.md).
 - `section_tokens.js` finds those sections in a list of tokens, before a parser reads it.
+- `frames.js` finds the elements that have such a section for a start or an end.
 - [examples](../../../docs/layout/examples/README.md) compares the output of different settings.
 - The tests are in `js/test/layout`: `node --test js/test/layout/*.test.ts`.
 
@@ -246,7 +248,9 @@ The types are in [index.ts](index.ts).
 | `newline_restricted_tokens`                 | `wrapBefore: 'forbid'` on the token after it |
 | `raw` output, unknown tokens                | a token with any text in it      |
 
-The JavaScript adapter uses all of these, and js-beautify's own tests cover them.
+The JavaScript adapter uses all of these, and js-beautify's own tests cover them. In the
+HTML trial, `wrap_attributes: force` is `always`, `wrap_attributes_min_attrs` is
+`minItems`, and the `aligned` values are `indentMode: aligned`.
 
 With `brace_preserve_inline`, braces with more text than fits in the width are ordinary
 braces from the start. If others do not stay on one line after all, the adapter changes
@@ -276,21 +280,22 @@ Blocks remember their indent until a wrap changes one. The engine fits the lines
 if a wrap that it chose would count as the source's own the next time, which keeps
 repeated formatting stable. It skips that if it could not change anything.
 
-Nesting has no limit of its own in the engine or the JavaScript parser. The CSS trial's
-parser runs out of stack at about 1,900 blocks, 1,300 parentheses or 2,500 templating
-sections. That is with Node 26.15. It depends on the version of Node and the size of its
-stack, and changes with the code of the parser.
+Nesting has no limit of its own in the engine or the JavaScript parser. The HTML trial's
+parser runs out of stack at about 1,300 elements or templating sections, and the CSS trial's
+at about 1,900 blocks, 1,300 parentheses or 2,500 templating sections. That is with Node
+26.15. It depends on the version of Node and the size of its stack, and changes with the code
+of the parsers.
 
 Tokenizing stays outside the engine.
 
 ## A trial for CSS
 
 `js/src/css/layout_beautifier.js` lays out CSS, with some Less and Sass, using the
-same engine. Only its tests use it, and it is not in the npm package.
+same engine. The HTML trial uses it for the styles of a page, and its tests use it alone.
 It matches js-beautify on most of the generated CSS cases; `js/test/layout/css.test.ts`
 lists what it misses. `layout_tokenizer.js` beside it reads the tokens, `layout_tags.js`
 finds where templating tags stand, and `layout_parser.js` makes the tree. Its kinds of block
-start with `css.`, so they cannot clash with those of another language in the same tree.
+start with `css.`, so they cannot clash with those of a script in the same page.
 CSS needed three additions to the engine, none of them about CSS: `blankLines`, the
 `after` style, and keeping blank lines around a comment that is alone in a block.
 CSS cases do not wrap long lines, so they test newlines, blank lines, comments and
@@ -347,8 +352,9 @@ ends of lines, `=` and tables.
 
 ## Several languages in one file
 
-Being tried in the JavaScript parser, outside this engine, which only
-sees blocks and tokens. The script of a page is still laid out on its own.
+Being tried in the HTML and JavaScript parsers, outside this engine, which only
+sees blocks and tokens, so a script is a block inside the tree for the page, and
+the whole file is laid out once.
 
 **One stack of languages.** Each entry is a tokenizer and its parser together. A
 tokenizer can depend on what its parser knows, such as whether a `/` starts a
@@ -386,13 +392,67 @@ outer one, like any other comments.
 Their tags have to be allowed between any two tokens of the other languages, and
 inside one, as in `class="a {{b}}"`. [The design](../../../docs/layout/templating-design.md)
 makes a tag a token, and a section that nests a block. The JavaScript parser and the
-CSS trial do that for Handlebars, Django, ERB and PHP. ERB and PHP tags are
-paired by count.
+trials for HTML and CSS do that for Handlebars, Django, ERB and PHP. The HTML trial does it for
+Smarty too, also in scripts and styles, and for Angular. ERB, PHP and Angular tags are
+paired by count. The HTML trial also does it for sections that cross
+elements, as above, if it is clear which elements each section starts and ends.
 
 **Needed in this engine later:** settings for each language where they are now
 shared by the whole tree (`width`, `maxBlankLines`, `wrapOrder`).
+
+## To review later
+
+Choices in the HTML trial that differ from js-beautify. They stay for now.
+
+**Text that wraps goes on its own lines.** js-beautify keeps the start and end of the text
+next to the tags. This changes the output for many pages. With `wrap_attributes: force`:
+
+```html
+<!-- js-beautify -->
+<p>Read <a href="/docs"
+        class="link">the docs</a> first. With some
+    other text</p>
+
+<!-- the trial -->
+<p>
+    Read <a href="/docs"
+        class="link">the docs</a> first. With some
+    other text
+</p>
+```
+
+**Attributes that wrap are one level in from the line their tag is on**, if nothing else in
+the text wraps. js-beautify adds a level for the `<p>` too:
+
+```html
+<!-- js-beautify -->
+<p>Read <a href="/docs"
+        class="link">the docs</a> first.</p>
+
+<!-- the trial -->
+<p>Read <a href="/docs"
+    class="link">the docs</a> first.</p>
+```
+
+**Aligned attributes line up wherever the tag is.** js-beautify counts from the start of
+the line, so they only line up if the tag starts it. With `wrap_attributes: force-aligned`:
+
+```html
+<!-- js-beautify -->
+<p>Read <a href="/docs"
+       class="link">the docs</a> first.</p>
+
+<!-- the trial -->
+<p>Read <a href="/docs"
+           class="link">the docs</a> first.</p>
+```
+
+The first attribute also stays with its tag if the line is too long, since a line of its own
+would start at the same column. js-beautify wraps it.
 
 ## Not built yet
 
 - A flag for `layout_engine` on the command line
 - Settings for each language in one tree (above)
+- Templating sections that cross elements, if it is not clear which ones each starts and
+  ends. [The design](../../../docs/layout/templating-design.md#where-it-does-badly) has examples.

@@ -136,10 +136,15 @@ function aligned_text(text, indent) {
   return undefined;
 }
 
+// A tag that stands for a brace has the text of that, and its own as `source`.
+function printed_text({ source, text }) {
+  return source || text;
+}
+
 // With no `beautify ignore:end`, ignored text goes on to the end of the input. The
 // newlines there are not kept: `end_with_newline` decides about them.
 function own_text(token) {
-  return token.directives ? token.text.replace(/\n+$/, '') : token.text;
+  return token.directives ? token.text.replace(/\n+$/, '') : printed_text(token);
 }
 
 function convert_comment(comment, swallowed, keep_indent, is_first) {
@@ -265,6 +270,7 @@ module.exports = {
   never_starts,
   prefix_operators,
   print_as_is,
+  printed_text,
   source_indent,
   source_text_of,
   starts_labelled,
