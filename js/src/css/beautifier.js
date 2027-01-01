@@ -580,7 +580,10 @@ Beautifier.prototype.handle_string = function(token) {
   this.add_space_after_string();
   this.preserve_single_space();
   this.print_token(token);
-  this.skip_whitespace(true);
+  // Without a newline, the next token decides whether to keep the space
+  if (this._tokens.peek().newlines) {
+    this.skip_whitespace(true);
+  }
 };
 
 // QUIRK: this adds a space even if there was none, so '"a"+b' becomes '"a" +b'
