@@ -555,7 +555,9 @@ class Beautifier:
         self.add_space_after_string()
         self.preserve_single_space()
         self.print_token(token)
-        self.skip_whitespace(True)
+        # Without a newline, the next token decides whether to keep the space
+        if self._tokens.peek().newlines:
+            self.skip_whitespace(True)
 
     # QUIRK: this adds a space even if there was none, so '"a"+b' becomes '"a" +b'
     def add_space_after_string(self):
