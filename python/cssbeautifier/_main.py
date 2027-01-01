@@ -28,6 +28,7 @@ import os
 import io
 import re
 import copy
+import errno
 import getopt
 from cssbeautifier.__version__ import __version__
 from jsbeautifier.cli import *
@@ -217,7 +218,14 @@ def main():
 
             pretty = beautify_file(filepath, css_options)
 
-            write_beautified_output(pretty, css_options, outfile)
+            try:
+                write_beautified_output(pretty, css_options, outfile)
+            except OSError as ex:
+                # Skip unwritable files, but still exit with an error code
+                if ex.errno not in (errno.EACCES, errno.EPERM, errno.EROFS):
+                    raise
+                print(outfile + " is not writable. Skipping!", file=sys.stderr)
+                all_beautified = False
 
     except MissingInputStreamError:
         print("Must pipe input or define at least one file.\n", file=sys.stderr)

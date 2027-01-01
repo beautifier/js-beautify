@@ -581,15 +581,17 @@ function cleanOptions(data, types) {
     return data;
 }
 
-// error handler for output stream that swallows errors silently,
-// allowing the loop to continue over unwritable files.
+// error handler for output files. Unwritable files are skipped, allowing the
+// loop to continue over them, but the process still exits with an error code.
+// Windows reports read-only files as EPERM.
 
 function onOutputError(err) {
-    if (err.code === 'EACCES') {
+    if (['EACCES', 'EPERM', 'EROFS'].includes(err.code)) {
         console.error(err.path + " is not writable. Skipping!");
+        process.exitCode = 1;
     } else {
         console.error(err);
-        process.exit(0);
+        process.exit(1);
     }
 }
 

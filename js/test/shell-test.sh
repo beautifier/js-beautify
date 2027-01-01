@@ -741,6 +741,48 @@ test_cli_check()
     cleanup
 }
 
+test_cli_unwritable()
+{
+    echo ----------------------------------------
+    echo Testing cli behavior for files that cannot be written...
+    JS_CLI=${1:-$SCRIPT_DIR/../bin/js-beautify.js}
+
+    setup_temp
+    mkdir -p $TEST_TEMP/directory
+    printf 'function a(){return 1;}\n' > $TEST_TEMP/writable.js
+    cp $TEST_TEMP/writable.js $TEST_TEMP/readonly1.js
+    cp $TEST_TEMP/writable.js $TEST_TEMP/readonly2.js
+    chmod a-w $TEST_TEMP/readonly1.js $TEST_TEMP/readonly2.js
+
+    $JS_CLI -o $TEST_TEMP/directory $TEST_TEMP/writable.js > /dev/null 2>&1 && {
+        echo "[js-beautify -o directory writable.js] Return code should be error when the output cannot be written."
+        cleanup 1
+    }
+
+    # root can write to read-only files
+    if (: >> $TEST_TEMP/readonly1.js) 2> /dev/null; then
+        echo "Read-only files are writable for this user, skipping the rest of this test."
+        cleanup
+        return
+    fi
+
+    $JS_CLI -r $TEST_TEMP/readonly1.js $TEST_TEMP/readonly2.js $TEST_TEMP/writable.js > /dev/null 2> $TEST_TEMP/err.txt && {
+        echo "[js-beautify -r readonly1.js readonly2.js writable.js] Return code should be error when a file cannot be written."
+        cleanup 1
+    }
+    grep -q "readonly1.js is not writable" $TEST_TEMP/err.txt && grep -q "readonly2.js is not writable" $TEST_TEMP/err.txt || {
+        cat $TEST_TEMP/err.txt
+        echo "[js-beautify -r readonly1.js readonly2.js writable.js] Stderr should name every file that cannot be written."
+        cleanup 1
+    }
+    cmp -s $TEST_TEMP/writable.js $TEST_TEMP/readonly1.js && {
+        echo "[js-beautify -r readonly1.js readonly2.js writable.js] The writable file should still be beautified."
+        cleanup 1
+    }
+
+    cleanup
+}
+
 main() {
     test_cli_common css-beautify
     test_cli_common html-beautify
@@ -754,6 +796,7 @@ main() {
     test_cli_js_beautify
     test_cli_check
     test_cli_check $SCRIPT_DIR/../../build/node_modules/.bin/js-beautify $SCRIPT_DIR/../../build/node_modules/.bin/css-beautify $SCRIPT_DIR/../../build/node_modules/.bin/html-beautify
+    test_cli_unwritable
 
     echo ----------------------------------------
     echo $0 - PASSED.
