@@ -310,7 +310,14 @@ def main():
 
             pretty = beautify_file(filepath, js_options)
 
-            write_beautified_output(pretty, js_options, outfile)
+            try:
+                write_beautified_output(pretty, js_options, outfile)
+            except OSError as ex:
+                # Skip unwritable files, but still exit with an error code
+                if ex.errno not in (errno.EACCES, errno.EPERM, errno.EROFS):
+                    raise
+                print(outfile + " is not writable. Skipping!", file=sys.stderr)
+                all_beautified = False
 
     except MissingInputStreamError:
         print("Must pipe input or define at least one file.\n", file=sys.stderr)
