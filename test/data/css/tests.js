@@ -1831,6 +1831,56 @@ exports.test_data = {
         ]
       }]
     }, {
+      name: "Space after a string",
+      description: "A space between a string and the next value is kept, whatever that value starts with",
+      tests: [{
+        comment: "line names of a grid row",
+        input: [
+          'a {',
+          '    grid-template: [top] "a   a"     [bottom]',
+          '        [main] "b   b" 1fr [end] / auto 1fr;',
+          '}'
+        ],
+        output: [
+          'a {',
+          '    grid-template: [top] "a   a" [bottom]',
+          '        [main] "b   b" 1fr [end] / auto 1fr;',
+          '}'
+        ]
+      }, {
+        comment: "media query of an import",
+        unchanged: '@import "print.css" (min-width: 100px);'
+      }, {
+        comment: "SCSS variables, interpolation and expressions",
+        unchanged: [
+          'a {',
+          '    content: "(" $name ")" #{$x};',
+          '    content: "a" (1 + 2);',
+          '}'
+        ]
+      }, {
+        comment: "LESS variables",
+        unchanged: [
+          'a {',
+          '    .mixin("a" @b);',
+          '}'
+        ]
+      }, {
+        comment: "no space is added, and none is kept before punctuation",
+        input: [
+          'a {',
+          '    content: "a"$b "c" , "d" ;',
+          '    content: "a"[b] attr( "c" );',
+          '}'
+        ],
+        output: [
+          'a {',
+          '    content: "a"$b "c", "d";',
+          '    content: "a"[b] attr("c");',
+          '}'
+        ]
+      }]
+    }, {
       name: "Issue #2214",
       description: "",
       tests: [{
