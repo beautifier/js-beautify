@@ -33,6 +33,7 @@
 */
 /*jshint strict:false */
 
+const { isUtf8 } = require('buffer');
 const { globSync } = require('glob');
 
 var debug = process.env.DEBUG_JSBEAUTIFY || process.env.JSBEAUTIFY_DEBUG ? function() {
@@ -484,22 +485,26 @@ function processInputSync(filepath) {
     }
 
     if (filepath === '-') {
+        var chunks = [];
         input = process.stdin;
-
-        input.setEncoding('utf8');
 
         input.on('error', function() {
             throw 'Must pipe input or define at least one file.';
         });
 
         input.on('data', function(chunk) {
-            data = data || '';
-            data += chunk;
+            chunks.push(chunk);
         });
 
         input.on('end', function() {
-            if (data === null) {
+            if (!chunks.length) {
                 throw 'Must pipe input or define at least one file.';
+            }
+            try {
+                data = decodeInput(Buffer.concat(chunks), 'stdin');
+            } catch (ex) {
+                onPretty(ex);
+                return;
             }
             makePretty(fileType, data, config, outfile, onPretty); // Where things get beautified
         });
@@ -507,9 +512,18 @@ function processInputSync(filepath) {
         input.resume();
 
     } else {
-        data = fs.readFileSync(filepath, 'utf8');
+        data = decodeInput(fs.readFileSync(filepath), '"' + filepath + '"');
         makePretty(fileType, data, config, outfile, onPretty);
     }
+}
+
+// Decoding invalid UTF-8 replaces bytes with U+FFFD, and writing the result would lose the original text
+
+function decodeInput(buffer, name) {
+    if (!isUtf8(buffer)) {
+        throw 'Unable to read ' + name + ': input is not valid UTF-8';
+    }
+    return buffer.toString('utf8');
 }
 
 function makePretty(fileType, code, config, outfile, callback) {
