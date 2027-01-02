@@ -741,6 +741,75 @@ test_cli_check()
     cleanup
 }
 
+test_cli_invalid_utf8()
+{
+    echo ----------------------------------------
+    echo Testing input that is not valid UTF-8...
+    JS_CLI=${1:-$SCRIPT_DIR/../bin/js-beautify.js}
+    CSS_CLI=${2:-$SCRIPT_DIR/../bin/css-beautify.js}
+    HTML_CLI=${3:-$SCRIPT_DIR/../bin/html-beautify.js}
+
+    setup_temp
+
+    # windows-1251 text: decoding it as UTF-8 would replace the letters with U+FFFD
+    printf 'var s="\317\360\350";a(s)\n' > $TEST_TEMP/invalid.js
+    printf 'a{content:"\317\360\350"}\n' > $TEST_TEMP/invalid.css
+    printf '<div><p>\317\360\350</p></div>\n' > $TEST_TEMP/invalid.html
+
+    for INVALID_TYPE in js css html; do
+        case $INVALID_TYPE in
+            js)   INVALID_CLI=$JS_CLI ;;
+            css)  INVALID_CLI=$CSS_CLI ;;
+            html) INVALID_CLI=$HTML_CLI ;;
+        esac
+        INVALID_FILE=$TEST_TEMP/invalid.$INVALID_TYPE
+        cp $INVALID_FILE $TEST_TEMP/original
+
+        $INVALID_CLI -r $INVALID_FILE > /dev/null 2> $TEST_TEMP/err.txt && {
+            echo "[$INVALID_TYPE-beautify -r invalid.$INVALID_TYPE] Return code should be error."
+            cleanup 1
+        }
+        grep -q "invalid.$INVALID_TYPE.*not valid UTF-8" $TEST_TEMP/err.txt || {
+            cat $TEST_TEMP/err.txt
+            echo "[$INVALID_TYPE-beautify -r invalid.$INVALID_TYPE] Stderr should name the file that is not valid UTF-8."
+            cleanup 1
+        }
+        cmp -s $INVALID_FILE $TEST_TEMP/original || {
+            echo "[$INVALID_TYPE-beautify -r invalid.$INVALID_TYPE] File should not be modified."
+            cleanup 1
+        }
+
+        cat $INVALID_FILE | $INVALID_CLI - > $TEST_TEMP/out.txt 2> $TEST_TEMP/err.txt && {
+            echo "[$INVALID_TYPE-beautify -] Return code should be error for stdin that is not valid UTF-8."
+            cleanup 1
+        }
+        grep -q "stdin.*not valid UTF-8" $TEST_TEMP/err.txt || {
+            cat $TEST_TEMP/err.txt
+            echo "[$INVALID_TYPE-beautify -] Stderr should say that stdin is not valid UTF-8."
+            cleanup 1
+        }
+        if [ -s $TEST_TEMP/out.txt ]; then
+            echo "[$INVALID_TYPE-beautify -] Stdout should be empty for stdin that is not valid UTF-8."
+            cleanup 1
+        fi
+    done
+
+    # valid UTF-8 outside ASCII, with a byte order mark, is still accepted from a file and from stdin
+    printf '\357\273\277a = "\303\251\360\237\230\200";' > $TEST_TEMP/valid.js
+    $JS_CLI $TEST_TEMP/valid.js > $TEST_TEMP/out-file.txt
+    cat $TEST_TEMP/valid.js | $JS_CLI - > $TEST_TEMP/out-stdin.txt
+    grep -q "$(printf '\303\251\360\237\230\200')" $TEST_TEMP/out-file.txt || {
+        echo "[js-beautify valid.js] Output should keep the UTF-8 text."
+        cleanup 1
+    }
+    cmp -s $TEST_TEMP/out-file.txt $TEST_TEMP/out-stdin.txt || {
+        echo "[js-beautify -] Output should be the same for a file and for stdin."
+        cleanup 1
+    }
+
+    cleanup
+}
+
 main() {
     test_cli_common css-beautify
     test_cli_common html-beautify
@@ -754,6 +823,8 @@ main() {
     test_cli_js_beautify
     test_cli_check
     test_cli_check $SCRIPT_DIR/../../build/node_modules/.bin/js-beautify $SCRIPT_DIR/../../build/node_modules/.bin/css-beautify $SCRIPT_DIR/../../build/node_modules/.bin/html-beautify
+    test_cli_invalid_utf8
+    test_cli_invalid_utf8 $SCRIPT_DIR/../../build/node_modules/.bin/js-beautify $SCRIPT_DIR/../../build/node_modules/.bin/css-beautify $SCRIPT_DIR/../../build/node_modules/.bin/html-beautify
 
     echo ----------------------------------------
     echo $0 - PASSED.
